@@ -57,7 +57,7 @@ Built for the **Starfield Labs Ultimate AI Game Hackathon** (deadline 31 Jan 202
 
 ## Play
 
-- **Live demo:** *(add the hosted URL here before submission)*
+- **Play it now:** https://soujas447.github.io/deadhand-second-light/ (free, no login, no key; best with headphones on a desktop browser)
 - **Run locally:** Node 20+.
   ```bash
   npm install
