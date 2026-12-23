@@ -1,0 +1,44 @@
+import type { Profile } from '../ai/types';
+import type { PlayerDecision } from '../engine/types';
+
+/**
+ * Refresh recovery. The run is fully determined by (seed, profile at start,
+ * player decisions), so we persist only that and rebuild by deterministic
+ * replay. The adversary's sealed move for the round in progress is therefore
+ * identical after a refresh: reloading cannot be used to re-roll it.
+ */
+export interface SessionRecord {
+  v: 1;
+  seed: number;
+  profile: Profile;
+  decisions: PlayerDecision[];
+}
+
+const KEY = 'deadhand.session.v1';
+
+export function loadSession(): SessionRecord | null {
+  try {
+    const raw = sessionStorage.getItem(KEY);
+    if (!raw) return null;
+    const s = JSON.parse(raw) as SessionRecord;
+    return s.v === 1 && Array.isArray(s.decisions) ? s : null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveSession(s: SessionRecord): void {
+  try {
+    sessionStorage.setItem(KEY, JSON.stringify(s));
+  } catch {
+    /* ignore */
+  }
+}
+
+export function clearSession(): void {
+  try {
+    sessionStorage.removeItem(KEY);
+  } catch {
+    /* ignore */
+  }
+}

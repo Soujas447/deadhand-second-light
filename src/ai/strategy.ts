@@ -158,6 +158,12 @@ export function decide(input: DecideInput): Decision {
   const sum = ws.reduce((x, y) => x + y, 0);
   options.forEach((o, i) => (o.prob = ws[i]! / sum));
   const chosen = options[rng.pick(ws)]!;
+  const best = options.reduce((b, o) => (o.score > b.score ? o : b));
+  reasons.push(
+    chosen === best
+      ? `chose ${chosen.move} with claim ${chosen.claim} (highest score, p=${(chosen.prob * 100).toFixed(0)}%)`
+      : `sampled ${chosen.move}/${chosen.claim} (p=${(chosen.prob * 100).toFixed(0)}%) over best ${best.move}/${best.claim} (p=${(best.prob * 100).toFixed(0)}%): persona temperature ${temp} keeps it unpredictable`,
+  );
 
   // Stance relabel: a retreat chosen because the player is likely to escalate.
   if (chosen.move === 'D' && (neutral.p.E >= 0.4 || state.tension >= 68) && stance !== 'TEST') {
