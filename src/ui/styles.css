@@ -21,6 +21,24 @@ body.playing.choosing, body.playing.ended { cursor: default; }
 .fade { transition: opacity 1.4s ease; }
 .hidden { opacity: 0 !important; }
 
+/* ---------- how to play ---------- */
+.howto { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; background: rgba(0,0,0,0.72); backdrop-filter: blur(3px); opacity: 0; transition: opacity 0.8s ease; pointer-events: auto; padding: 0 8vw; text-align: center; }
+.howto.show { opacity: 1; }
+.howto .ht { font-size: 11px; letter-spacing: 0.6em; color: var(--amber); text-transform: uppercase; margin-bottom: 2.2em; }
+.howto p { font-family: var(--serif); font-size: clamp(15px, 1.25vw, 19px); line-height: 1.55; color: var(--bone); max-width: 760px; margin: 0.4em 0; }
+.howto .moves { display: flex; gap: 2.4vw; margin: 1.6em 0; max-width: 980px; }
+.howto .moves div { flex: 1; text-align: left; border-top: 1px solid var(--bone-faint); padding-top: 12px; }
+.howto .moves b { display: block; font-family: var(--sans); font-weight: 400; letter-spacing: 0.4em; font-size: 12px; margin-bottom: 8px; }
+.howto .moves b.E { color: #f2b29b; } .howto .moves b.S { color: var(--amber); } .howto .moves b.D { color: var(--bone); }
+.howto .moves span { font-family: var(--serif); font-size: 15px; line-height: 1.5; color: rgba(233, 227, 214, 0.82); }
+.howto i { color: var(--bone); font-style: normal; }
+.howto .warn { color: #f0b4a2; }
+.howto .goal { margin-top: 1.2em; font-family: var(--sans); font-size: 12px; letter-spacing: 0.35em; text-transform: uppercase; color: var(--bone); }
+.howto .go { margin-top: 3em; font-size: 10px; letter-spacing: 0.45em; color: var(--bone-dim); text-transform: uppercase; animation: breathe 3.4s ease-in-out infinite; }
+.hud .rlabel { font-size: 8px; letter-spacing: 0.5em; color: var(--bone-faint); margin-top: 0.6em; }
+.hud .pts { color: var(--bone); }
+@media (max-width: 720px) { .howto .moves { flex-direction: column; } }
+
 /* ---------- start / title ---------- */
 .start { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; background: #000; pointer-events: auto; cursor: pointer; transition: opacity 2.2s ease; }
 .start h1 { font-family: var(--sans); font-weight: 300; letter-spacing: 0.9em; margin: 0 0 0 0.9em; font-size: clamp(18px, 2.3vw, 34px); color: var(--bone); }
@@ -64,13 +82,13 @@ body.playing.choosing, body.playing.ended { cursor: default; }
 .tension .fill.hot { background: var(--vermilion); }
 .tension .cap { position: absolute; right: -1px; top: 0; width: 1px; height: 14px; background: var(--vermilion); }
 .tension .lbl { position: absolute; right: 0; top: 18px; font-size: 8px; letter-spacing: 0.45em; color: var(--vermilion); opacity: 0.8; }
-.tension .lbl2 { position: absolute; left: 0; top: 18px; font-size: 8px; letter-spacing: 0.45em; color: var(--bone-faint); }
+.tension .lbl2 { position: absolute; left: 0; top: 18px; font-size: 8px; letter-spacing: 0.45em; color: var(--bone-dim); }
 
 /* ---------- the decision ---------- */
 .choices { position: absolute; left: 0; right: 0; bottom: calc(var(--bar) + 5.5vh); display: flex; justify-content: center; gap: 7vw; pointer-events: auto; transition: opacity 0.5s ease; }
 .choice { position: relative; padding: 14px 6px 18px; font-size: clamp(11px, 0.95vw, 14px); letter-spacing: 0.55em; margin-left: 0.55em; color: var(--bone-dim); background: none; border: 0; font-family: var(--sans); text-transform: uppercase; cursor: pointer; transition: color 0.25s ease, opacity 0.25s; touch-action: none; }
 .choice .key { display: block; font-family: var(--mono); font-size: 9px; letter-spacing: 0.2em; color: var(--bone-faint); margin-bottom: 10px; }
-.choice .desc { display: block; font-family: var(--serif); font-style: italic; letter-spacing: 0.02em; text-transform: none; font-size: 12px; color: var(--bone-faint); margin-top: 10px; opacity: 0; transition: opacity 0.3s; }
+.choice .desc { display: block; font-family: var(--serif); font-style: italic; letter-spacing: 0.02em; text-transform: none; font-size: 12.5px; color: var(--bone-dim); margin-top: 10px; opacity: 0.8; transition: opacity 0.3s; text-shadow: 0 0 10px #000; }
 .choice:hover, .choice.sel { color: var(--bone); }
 .choice.sel .desc, .choice:hover .desc { opacity: 1; }
 .choice.sel[data-m='E'] { color: #f0c9b8; }
@@ -126,6 +144,10 @@ body.playing.choosing, body.playing.ended { cursor: default; }
 .ending .t2 { margin-top: 1.4em; font-size: 10px; letter-spacing: 0.6em; margin-left: 0.6em; color: var(--amber); }
 .ending .t2.cat { color: var(--vermilion); }
 .ending .stats { margin-top: 3em; font-family: var(--mono); font-size: 10px; letter-spacing: 0.18em; color: var(--bone-faint); line-height: 2; }
+.start .night { margin-top: 2.2em; font-size: 10px; letter-spacing: 0.7em; color: var(--bone-dim); }
+.ending .share { margin: 2.4em 0 0; font-family: var(--mono); font-size: 12px; line-height: 1.7; color: var(--bone); background: rgba(0,0,0,0.35); padding: 12px 18px; border: 1px solid var(--bone-faint); user-select: text; pointer-events: auto; text-align: left; }
+.ending .copy { margin-top: 1em; pointer-events: auto; background: none; border: 1px solid var(--bone-faint); color: var(--bone-dim); font-family: var(--sans); font-size: 9px; letter-spacing: 0.4em; padding: 7px 14px; cursor: pointer; text-transform: uppercase; }
+.ending .copy:hover { color: var(--bone); border-color: var(--bone); }
 .ending .again { margin-top: 4em; pointer-events: auto; background: none; border: 0; border-bottom: 1px solid var(--bone-faint); color: var(--bone-dim); font-family: var(--sans); font-size: 10px; letter-spacing: 0.5em; padding: 8px 2px 8px 0.5em; cursor: pointer; text-transform: uppercase; }
 .ending .again:hover { color: var(--bone); border-color: var(--bone); }
 .ending .forget { margin-top: 1.6em; pointer-events: auto; background: none; border: 0; color: var(--bone-faint); font-family: var(--serif); font-style: italic; font-size: 12px; cursor: pointer; }
@@ -165,3 +187,12 @@ body.playing.choosing, body.playing.ended { cursor: default; }
 @media (prefers-reduced-motion: reduce) {
   .start p { animation: none; opacity: 0.7; }
 }
+
+/* ---------- readability pass: small labels must survive bright sand ---------- */
+.payoff .pc .tn { color: var(--bone-dim); }
+.tension .lbl { opacity: 1; color: #e2674c; text-shadow: 0 0 8px #000; }
+.tension .lbl2 { color: var(--bone); text-shadow: 0 0 8px #000; }
+.declhead { color: #e7a866; font-size: 10px; text-shadow: 0 0 10px #000, 0 0 3px #000; }
+.prompt { color: var(--bone-dim); text-shadow: 0 0 8px #000; }
+.hud .label, .hud .rlabel { color: var(--bone-dim); text-shadow: 0 0 8px #000; }
+.choice .key { color: var(--bone-dim); }

@@ -16,6 +16,8 @@ export interface BotView {
   rng: Rng;
   /** What this bot declared this round. */
   declared?: ClaimRecord['claim'];
+  /** Whether its tell leaked this round (visible to a human who is watching). */
+  tell?: boolean;
 }
 export type Bot = {
   name: string;
@@ -44,6 +46,14 @@ export const BOTS: Record<string, Bot> = {
     declare: (v) => (v.state.player.warheads > 0 && v.rng.next() < 1 / 3 ? 'CLAIM_REAL' : v.rng.next() < 0.5 ? 'CLAIM_DOWN' : 'NONE'),
     play: (v) => (v.declared === 'CLAIM_REAL' ? legal(v, 'E') : v.declared === 'CLAIM_DOWN' ? 'D' : 'S'),
   },
+  tellReader: {
+    name: 'Watches for its tell: distrusts a claim when it leaks',
+    play: (v) => {
+      if (v.claim === 'NONE') return (['S', 'D'] as Move[])[Math.floor(v.rng.next() * 2)]!;
+      if (v.tell) return v.claim === 'CLAIM_DOWN' ? legal(v, 'E') : 'S'; // leaked: it is lying
+      return v.claim === 'CLAIM_DOWN' ? 'D' : 'D';
+    },
+  },
   mixedLiar: {
     name: 'Promises to stand down; keeps it 2 rounds, then breaks it',
     declare: () => 'CLAIM_DOWN',
@@ -69,7 +79,7 @@ export async function simulate(bot: Bot, seed: number, opts: { adaptive?: boolea
     lines.push(...prep.transmission);
     state = sealAdversary(state, prep.move, prep.nonce, prep.hash);
     const claim = adv.claims[adv.claims.length - 1]!.claim;
-    const view: BotView = { round: state.round, state: { ...state, sealed: null }, history: state.history, claim, rng: botRng, declared };
+    const view: BotView = { round: state.round, state: { ...state, sealed: null }, history: state.history, claim, rng: botRng, declared, tell: prep.tell.shown };
     const move = bot.play(view);
     const windowMs = decisionWindowFor(state.round);
     const res = resolveRound(state, { move, decisionMs: windowMs * (0.3 + 0.6 * botRng.next()), windowMs, timedOut: false, selectionChanges: 0 });

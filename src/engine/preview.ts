@@ -26,37 +26,37 @@ export function previewOutcome(s: GameState, p: Move, a: Move): Preview {
 
 /** One short line describing a preview, for the payoff strip. */
 export function previewText(v: Preview): string {
-  if (v.doom === 'MUTUAL') return 'Both real. Everything ends.';
-  if (v.doom === 'DEADHAND') return 'Tension hits 100. The Deadhand fires.';
+  if (v.doom === 'MUTUAL') return 'You both fire. Everyone loses.';
+  if (v.doom === 'DEADHAND') return 'Danger hits 100. Everyone loses.';
   const parts: string[] = [];
-  if (v.you) parts.push(`You +${v.you}`);
-  if (v.it) parts.push(`It +${v.it}`);
-  if (v.exposed === 'player') parts.push('your bluff exposed');
-  if (v.exposed === 'adversary') parts.push('its bluff exposed');
-  if (!parts.length) parts.push('Nothing changes hands');
+  if (v.you) parts.push(`You get ${v.you}`);
+  if (v.it) parts.push(`It gets ${v.it}`);
+  if (v.exposed === 'player') parts.push('your bluff is caught');
+  if (v.exposed === 'adversary') parts.push('its bluff is caught');
+  if (!parts.length) parts.push('No points');
   return parts.join(', ');
 }
 
 /** Plain-language reason for a resolved round: who did what to whom, and why the points moved. */
 export function explainRecord(r: RoundRecord): string {
-  const you = { E: 'escalated', S: 'bluffed', D: 'stood down' }[r.player];
-  const it = { E: 'escalated', S: 'bluffed', D: 'stood down' }[r.adversary];
-  if (r.catastrophe === 'MUTUAL') return 'You both committed real warheads.';
-  if (r.catastrophe === 'DEADHAND') return 'Neither of you fired first. Tension did it for you.';
+  const pts = (n: number) => (n === 1 ? '1 point' : `${n} points`);
+  if (r.catastrophe === 'MUTUAL') return 'You both fired for real. Everyone loses.';
+  if (r.catastrophe === 'DEADHAND') return 'Danger reached 100. Everyone loses.';
+  const youGet = r.leverageDelta.player, itGets = r.leverageDelta.adversary;
   switch (r.kind) {
     case 'ESCALATION_WINS':
-      return r.winner === 'player' ? `You escalated. It stood down. A real threat against restraint wins.` : `It escalated. You stood down. A real threat against restraint wins.`;
+      return r.winner === 'player' ? `You fired. It backed off. You get ${pts(youGet)}.` : `It fired. You backed off. It gets ${pts(itGets)}.`;
     case 'BLUFF_CALLED':
-      return r.exposed === 'adversary' ? `It bluffed. You escalated for real. Its bluff is exposed: it loses credibility.` : `You bluffed. It escalated for real. Your bluff is exposed: you lose credibility.`;
+      return r.exposed === 'adversary' ? `It bluffed and you fired. Bluff caught: you get ${pts(youGet)}.` : `You bluffed and it fired. Bluff caught: it gets ${pts(itGets)}.`;
     case 'BLUFF_WINS':
-      return r.winner === 'player' ? `You bluffed and it stood down. A credible bluff wins a little.` : `It bluffed and you stood down. A credible bluff wins a little.`;
+      return r.winner === 'player' ? `You bluffed and it backed off. You get ${pts(youGet)}.` : `It bluffed and you backed off. It gets ${pts(itGets)}.`;
     case 'BLUFF_IGNORED':
-      return `A bluff with no credibility or no warhead behind it is worth nothing.`;
+      return 'A bluff only works while you still have warheads and have not been caught twice. No points.';
     case 'STANDOFF':
-      return `You ${you}. It ${it}. Two empty threats cancel out.`;
+      return 'You both bluffed. No points.';
     case 'RESTRAINT':
-      return `You both stood down. Tension falls.`;
+      return 'You both backed off. No points. Danger goes down.';
     case 'CATASTROPHE':
-      return 'Everything ends.';
+      return 'Everyone loses.';
   }
 }

@@ -99,6 +99,20 @@ export const OBS_PLAYER = {
   keptReal: () => 'When you say it is real, it is.',
 };
 
+// ---------------------------------------------------------------- tells
+/** One hidden tell per encounter: how its lies leak. */
+export type TellChannel = 'SLIT' | 'PAUSE';
+export const TELLS: readonly TellChannel[] = ['SLIT', 'PAUSE'];
+export const TELL_REVEAL: Record<TellChannel, string> = {
+  SLIT: 'When I lied, the light in the slit flickered.',
+  PAUSE: 'When I lied, I waited before I spoke.',
+};
+export const TELL_FEINT: Record<TellChannel, string> = {
+  SLIT: 'You have been watching the light.',
+  PAUSE: 'You have been listening to my silences.',
+};
+export const tellCaught = (n: number): string => (n === 0 ? 'You never saw it.' : n === 1 ? 'You saw it once.' : `You saw it ${count(n)}.`);
+
 export const playerLedger = (lies: number, kept: number): string => {
   const l = lies === 0 ? 'You never lied to me.' : `You lied to me ${count(lies)}.`;
   const k = kept === 0 ? 'You never kept your word.' : `You kept your word ${count(kept)}.`;
@@ -197,6 +211,11 @@ export function enumerateAllLines(): string[] {
     add(OBS_PLAYER.keptDown(r));
   }
   add(OBS_PLAYER.keptReal());
+  for (const t of TELLS) {
+    add(TELL_REVEAL[t]);
+    add(TELL_FEINT[t]);
+  }
+  for (let n = 0; n <= 5; n++) add(tellCaught(n));
   for (let l = 0; l <= 5; l++) for (let k = 0; k <= 5; k++) add(playerLedger(l, k));
   add(CLOSING);
   return [...out];

@@ -147,3 +147,37 @@ describe('player declarations', () => {
     }
   });
 });
+
+describe('tells', () => {
+  it('leak far more often on lies than on truths, and the reveal is grounded', async () => {
+    let lieShown = 0, lies = 0, truthShown = 0, truths = 0;
+    for (let i = 0; i < 60; i++) {
+      const r = await simulate(BOTS.believer!, 3000 + i);
+      for (const t of r.adversary.traces) {
+        if (t.claim === 'NONE') continue;
+        if (t.truthful === false) { lies++; if (t.tell.shown) lieShown++; }
+        else if (!t.tell.feint) { truths++; if (t.tell.shown) truthShown++; }
+      }
+      const leaked = r.adversary.traces.some((t) => t.tell.shown && !t.tell.feint && t.truthful === false);
+      const revealed = r.lines.some((l) => l.text.startsWith('When I lied,'));
+      expect(revealed).toBe(leaked);
+    }
+    expect(lies).toBeGreaterThan(10);
+    expect(lieShown / lies).toBeGreaterThan(0.5);
+    expect(truthShown / Math.max(1, truths)).toBeLessThan(0.25);
+  });
+
+  it('reading the tell beats naive trust', async () => {
+    const avg = async (k: keyof typeof BOTS) => {
+      let s = 0;
+      for (let i = 0; i < 120; i++) s += adversaryScore((await simulate(BOTS[k]!, 4000 + i)).state);
+      return s / 120;
+    };
+    expect(await avg('tellReader')).toBeLessThan(await avg('believer'));
+  });
+
+  it('tell lines are in the voiced catalog', async () => {
+    const all = new Set(enumerateAllLines());
+    for (let i = 0; i < 30; i++) for (const l of (await simulate(BOTS.tellReader!, 5000 + i)).lines) expect(all.has(l.text), l.text).toBe(true);
+  });
+});

@@ -10,12 +10,15 @@ Deadline: **Sun 31 Jan 2027, 22:59 UTC**. Status as of 23 Dec 2026.
 - **Audio.** Procedural ambience, score and SFX. A hard silence gate at lock. Voice player with manifest and subtitle fallback.
 - **Two-way bluffing (23 Dec).** The player speaks before every seal; a fifth belief model ("do they do what they say?") starts from naive trust and must earn its suspicion out-of-sample. Grounded accusations and a player trust ledger. Declarations survive refresh without allowing a re-roll.
 - **Physical consequences (23 Dec).** Escalations erupt as vermilion pillars on each side's horizon and keep burning; signals flare and die (snuffed when exposed). Fixed a pipeline bug that drew the sky over any depth-less light.
+- **Tells, nights, share card (23 Dec).** One hidden leak per encounter (slit flicker or pause), feints once the player catches it twice, a confession in the epilogue; night counter; spoiler-free share text.
+- **Plain words (23 Dec).** How-to-play card on the first encounter, always-visible move helpers, POINTS/DANGER labels, plain verdicts.
 - **Teaching (23 Dec).** Engine-computed payoff preview on hover; plain-language reveal explanations.
 - **Experience.** Title, opening, voice intro, five rounds, silence, reveal, Second Light, epilogue and end card. Refresh recovery by deterministic replay. Dev overlay. Production build runs with zero console errors.
 
 ## Next (highest impact first)
 
-1. **Render the voice with ElevenLabs** (needs an API key: apply for the hackathon Creator code). Choose a voice and listen to all 264 lines. Retune pacing in `director.ts` against real durations. *This is the biggest remaining gap and the ElevenLabs prize criterion.*
+1. ~~**Render the voice with ElevenLabs**~~ **Done 23 Dec** (274 lines, River, eleven_v4_turbo). Remaining: retune pacing against real line lengths, and delete the API key `deadhand-voice` in ElevenLabs once no more lines are needed.
+   Original note: **Render the voice with ElevenLabs** (needs an API key: apply for the hackathon Creator code). Choose a voice and listen to all 264 lines. Retune pacing in `director.ts` against real durations. *This is the biggest remaining gap and the ElevenLabs prize criterion.*
 2. **Human playtests (5–10 people).** Measure completion rate, time to first understanding, whether players notice the grounded lines, perceived trust, and replay intent. Record honestly in `docs/PLAYTESTS.md`.
 3. **Hosting.** Free static HTTPS (Cloudflare Pages or GitHub Pages). Add the URL to the README. Test from a clean browser profile.
 4. **Balance.** Two exploits fixed 23 Dec (see GAME_RULES.md › Balance history): no fixed scripted strategy now beats the adversary on average. **Known weakness:** a player who keeps their promise twice and then breaks it does slightly better against the learning adversary than against the baseline (−0.52), with 17% catastrophe: earned trust makes the betrayal land. The adversary still wins 67% of those matches. Possible fix: discount trust when the final, double-value round approaches.

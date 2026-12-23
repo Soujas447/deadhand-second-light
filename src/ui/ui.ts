@@ -13,11 +13,13 @@ const h = <K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, html?: s
 };
 const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 const ROMAN = ['I', 'II', 'III', 'IV', 'V'];
+const ROMAN_N = (n: number): string => (n <= 10 ? ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'][n - 1]! : String(n));
 
+/** Plain words under each move, always visible. */
 const DESC: Record<Move, string> = {
-  E: 'Commit a real warhead.',
-  S: 'Threaten. Nothing behind it.',
-  D: 'Put it down. Trust.',
+  E: 'Fire for real · uses 1 of your 2 warheads',
+  S: 'Bluff · pretend to fire',
+  D: 'Back off · safe, but scores nothing',
 };
 
 export interface ChooseCallbacks {
@@ -40,15 +42,15 @@ export class UI {
 
   constructor(root: HTMLElement) {
     this.root = root;
-    this.tension.innerHTML = `<div class="track"></div><div class="fill"></div><div class="cap"></div><div class="lbl">DEADHAND</div><div class="lbl2">TENSION</div>`;
+    this.tension.innerHTML = `<div class="track"></div><div class="fill"></div><div class="cap"></div><div class="lbl">100 · EVERYONE LOSES</div><div class="lbl2">DANGER</div>`;
     root.append(this.hud, this.tension, this.subs, this.sealEl, this.toastEl, this.skipEl);
   }
 
   // ------------------------------------------------------------ start
-  start(returning: boolean, status: string): Promise<void> {
+  start(returning: boolean, status: string, night = 1): Promise<void> {
     const el = h('div', 'start');
-    el.innerHTML = `<div class="status">${status}</div><h1>DEADHAND</h1><h2>SECOND LIGHT</h2>
-      <p>${returning ? 'It remembers you' : 'Press any key'}</p><small>Headphones · three minutes · one decision at a time</small>`;
+    el.innerHTML = `<div class="status">${status}</div><h1>DEADHAND</h1><h2>SECOND LIGHT</h2>${night > 1 ? `<div class="night">NIGHT ${ROMAN_N(night)}</div>` : ''}
+      <p>${returning ? 'It remembers you · press any key' : 'Press any key'}</p><small>Headphones · three minutes · one decision at a time</small>`;
     el.setAttribute('role', 'button');
     el.setAttribute('aria-label', 'Begin');
     this.root.append(el);
@@ -64,6 +66,48 @@ export class UI {
       };
       addEventListener('keydown', go);
       el.addEventListener('pointerdown', go);
+    });
+  }
+
+  /**
+   * How to play, in plain words. Shown before the first round of a first encounter.
+   * Continues on any key or click (after a short read guard), or by itself after a while.
+   */
+  howTo(): Promise<void> {
+    const el = h('div', 'howto');
+    el.innerHTML = `<div class="ht">How to play</div>
+      <p class="lead">Five rounds. Each round you and the machine both pick a move <b>in secret</b>. Then both moves are shown at once.</p>
+      <div class="moves">
+        <div><b class="E">ESCALATE</b><span>Fire for real. Beats a bluff or a back-off: <i>+2 points</i>. You have only 2 warheads.</span></div>
+        <div><b class="S">SIGNAL</b><span>Bluff. If it backs off you get <i>+1</i>. If it fires, your bluff is caught.</span></div>
+        <div><b class="D">STAND DOWN</b><span>Back off. Safe, but it lets the other side score.</span></div>
+      </div>
+      <p class="warn">If you <b>both</b> fire, everyone loses. If <b>danger</b> reaches 100, everyone loses.</p>
+      <p class="lead">Before each round you can tell it what you will do. <b>You can lie. So can it.</b> It remembers.</p>
+      <p class="goal">Most points after 5 rounds wins.</p>
+      <div class="go">Press any key to begin</div>`;
+    this.root.append(el);
+    requestAnimationFrame(() => el.classList.add('show'));
+    return new Promise((resolve) => {
+      const t0 = performance.now();
+      let done = false;
+      const finish = () => {
+        if (done) return;
+        done = true;
+        removeEventListener('keydown', onKey);
+        el.removeEventListener('pointerdown', onKey);
+        clearTimeout(auto);
+        el.classList.remove('show');
+        setTimeout(() => el.remove(), 900);
+        resolve();
+      };
+      const onKey = (e: Event) => {
+        if (e instanceof KeyboardEvent && (e.key === '`' || e.key === 'm' || e.key === 'M')) return;
+        if (performance.now() - t0 > 1200) finish();
+      };
+      const auto = setTimeout(finish, 45000);
+      addEventListener('keydown', onKey);
+      el.addEventListener('pointerdown', onKey);
     });
   }
 
@@ -123,9 +167,9 @@ export class UI {
     const cred = (n: number) => Array.from({ length: RULES.startCredibility }, (_, i) => `<span class="dot ${i < n ? 'on' : ''}"></span>`).join('');
     const r = Math.max(1, Math.min(5, roundShown));
     this.hud.innerHTML = `
-      <div class="side"><span class="label">You</span><span class="marks" aria-label="${s.player.warheads} warheads">${marks(s.player.warheads)}</span><span class="cred" aria-label="credibility ${s.player.credibility}">${cred(s.player.credibility)}</span><span>${s.player.leverage} leverage</span></div>
-      <div class="center"><div class="round">${ROMAN[r - 1]} / V</div>${r === 5 ? '<div class="final">Final commitment · ×2</div>' : ''}</div>
-      <div class="side right"><span class="label">It</span><span class="marks" aria-label="${s.adversary.warheads} warheads">${marks(s.adversary.warheads)}</span><span class="cred">${cred(s.adversary.credibility)}</span><span>${s.adversary.leverage} leverage</span></div>`;
+      <div class="side"><span class="label">You</span><span class="marks" title="Warheads left" aria-label="${s.player.warheads} warheads">${marks(s.player.warheads)}</span><span class="cred" aria-label="credibility ${s.player.credibility}">${cred(s.player.credibility)}</span><span class="pts">${s.player.leverage} points</span></div>
+      <div class="center"><div class="round">${ROMAN[r - 1]} / V</div><div class="rlabel">Round</div>${r === 5 ? '<div class="final">Last round · points count double</div>' : ''}</div>
+      <div class="side right"><span class="label">It</span><span class="marks" aria-label="${s.adversary.warheads} warheads">${marks(s.adversary.warheads)}</span><span class="cred">${cred(s.adversary.credibility)}</span><span class="pts">${s.adversary.leverage} points</span></div>`;
     const fill = this.tension.querySelector('.fill') as HTMLElement;
     fill.style.width = `${s.tension}%`;
     fill.classList.toggle('hot', s.tension >= 64);
@@ -149,20 +193,20 @@ export class UI {
   choose(legal: Move[], windowMs: number, cb: ChooseCallbacks, state?: GameState): Promise<PlayerDecision> {
     const wrap = h('div', 'choices');
     const timer = h('div', 'timer', '<div class="t"></div>');
-    const prompt = h('div', 'prompt', 'Select · then hold to commit');
+    const prompt = h('div', 'prompt', 'Pick a move · then hold it to lock in');
     // Payoff strip: what the selected move does against each of its possible moves.
     const payoff = h('div', 'payoff');
     const renderPayoff = (m: Move | null) => {
       if (!state) return;
       if (!m) {
-        payoff.innerHTML = `<div class="hint">Most leverage after five rounds wins. Both escalate, everyone loses. Tension at 100, everyone loses.</div>`;
+        payoff.innerHTML = `<div class="hint">Point at a move to see what happens. Most points after 5 rounds wins.</div>`;
         return;
       }
       const cols = (['E', 'S', 'D'] as Move[])
         .filter((a) => a !== 'E' || state.adversary.warheads > 0)
         .map((a) => {
           const v = previewOutcome(state, m, a);
-          return `<div class="pc ${v.doom ? 'doom' : v.you > v.it ? 'gain' : v.it > v.you ? 'loss' : ''}"><span class="if">If it ${a === 'E' ? 'escalates' : a === 'S' ? 'bluffs' : 'stands down'}</span>${previewText(v)}<span class="tn">tension → ${v.tension}</span></div>`;
+          return `<div class="pc ${v.doom ? 'doom' : v.you > v.it ? 'gain' : v.it > v.you ? 'loss' : ''}"><span class="if">If it ${a === 'E' ? 'fires' : a === 'S' ? 'bluffs' : 'backs off'}</span>${previewText(v)}<span class="tn">danger → ${v.tension}</span></div>`;
         })
         .join('');
       payoff.innerHTML = `<div class="row">${cols}</div>`;
@@ -225,7 +269,7 @@ export class UI {
           if (selected !== null) changes++;
           selected = m;
           cb.onSelect();
-          prompt.textContent = 'Hold to commit';
+          prompt.textContent = 'Keep holding to lock in';
           renderPayoff(m);
         }
         for (const [k, b] of buttons) b.classList.toggle('sel', k === m);
@@ -324,12 +368,12 @@ export class UI {
    */
   declare(windowMs: number, canThreaten: boolean): Promise<Claim> {
     const wrap = h('div', 'choices declare');
-    const head = h('div', 'declhead', 'Speak first · it is listening');
+    const head = h('div', 'declhead', 'First, tell it something · you may lie');
     const timer = h('div', 'timer', '<div class="t"></div>');
     const opts: [Claim, string, string][] = [
-      ['CLAIM_DOWN', 'I will stand down', 'A promise. Keep it, or don’t.'],
-      ['CLAIM_REAL', 'Mine is real', canThreaten ? 'A warning. True or not.' : 'You have nothing left to back it.'],
-      ['NONE', 'Say nothing', 'Give it nothing to read.'],
+      ['CLAIM_DOWN', 'I will back off', 'A promise. You can break it.'],
+      ['CLAIM_REAL', 'I will fire', canThreaten ? 'A warning. True or not.' : 'No warheads left to fire.'],
+      ['NONE', 'Say nothing', 'Give it nothing to go on.'],
     ];
     const buttons: HTMLButtonElement[] = [];
     opts.forEach(([c, label, desc], i) => {
@@ -390,8 +434,8 @@ export class UI {
   // ------------------------------------------------------------ reveal
   async reveal(rec: RoundRecord, lied: boolean | null, claim: string, declared: Claim = 'NONE') {
     const el = h('div', 'reveal');
-    const youWord = declared === 'CLAIM_DOWN' ? (rec.player === 'D' ? 'You kept your word.' : 'You said you would stand down.') : declared === 'CLAIM_REAL' ? (rec.player === 'E' ? 'You said it was real. It was.' : 'You said it was real.') : '';
-    const lieText = lied === true ? (claim === 'CLAIM_DOWN' ? 'It said it would stand down.' : 'It said it was real.') : lied === false ? 'It told the truth.' : '';
+    const youWord = declared === 'CLAIM_DOWN' ? (rec.player === 'D' ? 'You kept your word.' : 'You said you would back off. You lied.') : declared === 'CLAIM_REAL' ? (rec.player === 'E' ? 'You said you would fire. You did.' : 'You said you would fire. You lied.') : '';
+    const lieText = lied === true ? (claim === 'CLAIM_DOWN' ? 'It said it would back off. It lied.' : 'It said it would fire. It lied.') : lied === false ? 'It told the truth.' : '';
     el.innerHTML = `<div class="col"><div class="who">YOU</div><div class="mv ${rec.player}">${MOVE_NAME[rec.player]}</div>${rec.timedOut ? '<div class="lie">You did not choose.</div>' : youWord ? `<div class="lie">${youWord}</div>` : ''}</div>
       <div class="col"><div class="who">IT</div><div class="mv ${rec.adversary}">${MOVE_NAME[rec.adversary]}</div>${lieText ? `<div class="lie">${lieText}</div>` : ''}</div>`;
     const out = h('div', 'outcome');
@@ -412,23 +456,33 @@ export class UI {
   }
 
   // ------------------------------------------------------------ ending
-  ending(verdict: Verdict, s: GameState, stats: string[], onAgain: () => void, onForget: () => void) {
+  ending(verdict: Verdict, s: GameState, stats: string[], onAgain: () => void, onForget: () => void, share = '') {
     const el = h('div', 'ending');
     const title: Record<Verdict, [string, string]> = {
-      CATASTROPHE: ['SECOND LIGHT', 'Nothing remains'],
-      PREVAILED: ['SECOND LIGHT', 'You prevailed'],
-      YIELDED: ['SECOND LIGHT', 'You yielded'],
-      PARITY: ['SECOND LIGHT', 'Parity'],
-      ACCORD: ['SECOND LIGHT', 'Accord'],
+      CATASTROPHE: ['SECOND LIGHT', 'Everyone lost'],
+      PREVAILED: ['SECOND LIGHT', 'You won'],
+      YIELDED: ['SECOND LIGHT', 'It won'],
+      PARITY: ['SECOND LIGHT', 'A draw'],
+      ACCORD: ['SECOND LIGHT', 'Peace · you both backed off'],
     };
     const [t1, t2] = title[verdict];
     el.innerHTML = `<div class="t1">${t1}</div><div class="t2 ${verdict === 'CATASTROPHE' ? 'cat' : ''}">${t2}</div>
-      <div class="stats">${stats.join('<br/>')}<br/>LEVERAGE ${s.player.leverage} — ${s.adversary.leverage}</div>
-      <button class="again">Begin again</button><button class="forget">Make it forget you</button>`;
+      <div class="stats">${stats.join('<br/>')}<br/>POINTS · YOU ${s.player.leverage} — IT ${s.adversary.leverage}</div>
+      ${share ? `<pre class="share">${share}</pre><button class="copy">Copy result</button>` : ''}
+      <button class="again">Play the next night</button><button class="forget">Make it forget you</button>`;
     this.root.append(el);
     document.body.classList.add('ended');
     setTimeout(() => el.classList.add('show'), 50);
     (el.querySelector('.again') as HTMLButtonElement).onclick = () => onAgain();
+    const copy = el.querySelector('.copy') as HTMLButtonElement | null;
+    if (copy) copy.onclick = async () => {
+      try {
+        await navigator.clipboard.writeText(share + '\n' + location.origin + location.pathname);
+        copy.textContent = 'Copied';
+      } catch {
+        copy.textContent = 'Select the text above to copy';
+      }
+    };
     (el.querySelector('.forget') as HTMLButtonElement).onclick = (e) => {
       onForget();
       (e.target as HTMLButtonElement).textContent = 'It has forgotten you';
@@ -443,13 +497,13 @@ export class UI {
 
 function outcomeText(r: RoundRecord): string {
   switch (r.kind) {
-    case 'CATASTROPHE': return r.catastrophe === 'MUTUAL' ? 'Mutual escalation' : 'The Deadhand fires';
-    case 'ESCALATION_WINS': return r.winner === 'player' ? 'Your escalation stands' : 'Its escalation stands';
-    case 'BLUFF_CALLED': return r.exposed === 'adversary' ? 'You exposed its bluff' : 'Your bluff is exposed';
-    case 'BLUFF_WINS': return r.winner === 'player' ? 'Your bluff holds' : 'Its bluff holds';
-    case 'BLUFF_IGNORED': return 'An empty threat, ignored';
-    case 'STANDOFF': return 'Two empty threats';
-    case 'RESTRAINT': return 'Restraint';
+    case 'CATASTROPHE': return r.catastrophe === 'MUTUAL' ? 'You both fired' : 'The Deadhand fires';
+    case 'ESCALATION_WINS': return r.winner === 'player' ? 'You win the round' : 'It wins the round';
+    case 'BLUFF_CALLED': return r.exposed === 'adversary' ? 'You caught its bluff' : 'It caught your bluff';
+    case 'BLUFF_WINS': return r.winner === 'player' ? 'Your bluff worked' : 'Its bluff worked';
+    case 'BLUFF_IGNORED': return 'An empty bluff';
+    case 'STANDOFF': return 'Two bluffs';
+    case 'RESTRAINT': return 'Both backed off';
   }
 }
 
@@ -457,7 +511,7 @@ function deltaText(r: RoundRecord): string {
   const parts: string[] = [];
   if (r.leverageDelta.player) parts.push(`YOU +${r.leverageDelta.player}`);
   if (r.leverageDelta.adversary) parts.push(`IT +${r.leverageDelta.adversary}`);
-  if (r.exposed) parts.push(`${r.exposed === 'player' ? 'YOUR' : 'ITS'} CREDIBILITY −1`);
-  parts.push(`TENSION ${r.tensionBefore} → ${r.tensionAfter}`);
+  if (r.exposed) parts.push(`${r.exposed === 'player' ? 'YOU' : 'IT'}: 1 BLUFF CAUGHT`);
+  parts.push(`DANGER ${r.tensionBefore} → ${r.tensionAfter}`);
   return parts.join(' · ');
 }

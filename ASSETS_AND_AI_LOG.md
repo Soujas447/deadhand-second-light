@@ -12,7 +12,7 @@ The competition asks that every tool, model and API is listed with what it did, 
 | Score (pads, pulse, glass tone) | Synthesised live with Web Audio (`audioDirector.ts`) | Original | Dec 2026 |
 | Ambience and SFX | Synthesised live with Web Audio | Original | Dec 2026 |
 | Reverb impulse | Generated noise decay in code | Original | Dec 2026 |
-| Adversary voice | ElevenLabs TTS via `scripts/render-voice.ts` | **Not yet rendered.** Record the plan used and the date here when rendered. Paid ElevenLabs plans grant commercial use; free-tier output requires attribution (verify current ElevenLabs terms at render time). | — |
+| Adversary voice | ElevenLabs TTS via `scripts/render-voice.ts` | **Rendered 23 Dec 2026**: 274 lines, premade voice *River* (`SAz9YHcvj6GT2YYXdXww`), model `eleven_v4_turbo`, 6,161 credits on the owner's **Free** plan. The subscription page listed a commercial licence for speech on Free at render time; attribution is shown on the title screen ("VOICE · ELEVENLABS"). Re-verify ElevenLabs terms before any commercial use. | — |
 | Typography | System font stacks only (no web fonts shipped) | n/a | — |
 | three.js | npm `three@0.188.0` | MIT | — |
 

@@ -80,7 +80,7 @@ export class Director {
     await this.voice.load();
     this.profile = loadProfile(store);
     const resume = loadSession();
-    await this.ui.start(this.profile.encounters > 0 || !!resume, this.voice.available ? 'VOICE · ELEVENLABS' : '');
+    await this.ui.start(this.profile.encounters > 0 || !!resume, this.voice.available ? 'VOICE · ELEVENLABS' : '', this.profile.encounters + 1);
     await this.audio.init();
     document.body.classList.add('playing');
 
@@ -95,6 +95,8 @@ export class Director {
       this.newEncounter();
       if (new URLSearchParams(location.search).has('skip')) this.skipRequested = true;
       await this.opening();
+      // First encounter: the rules in plain words, once, before anything is at stake.
+      if (this.profile.encounters === 0 || new URLSearchParams(location.search).has('howto')) await this.ui.howTo();
     }
     await this.rounds();
     await this.secondLight();
@@ -227,7 +229,10 @@ export class Director {
       await wait(600);
       this.audio.transmission();
       await wait(350);
-      for (const line of prep.transmission) await this.speak(line, 'IT');
+      for (const line of prep.transmission) {
+        if (line.kind === 'CLAIM' && prep.tell.shown) await this.showTell(prep.tell.channel);
+        await this.speak(line, 'IT');
+      }
 
       // THE COMMITMENT
       w.rig.go('COMMIT', 2.5);
@@ -295,6 +300,34 @@ export class Director {
       this.state = advance(this.state);
       this.ui.seal(null);
     }
+  }
+
+  /** A spoiler-free result, Wordle style: what you did, not what it did. */
+  private shareText(): string {
+    const sq: Record<string, string> = { E: '🟥', S: '🟧', D: '⬜' };
+    const night = this.profile.encounters + 1;
+    const v = this.state.verdict;
+    const word = v === 'PREVAILED' ? 'I won' : v === 'YIELDED' ? 'It won' : v === 'PARITY' ? 'Draw' : v === 'ACCORD' ? 'Peace' : 'Everyone lost';
+    const my = this.state.history.map((r) => sq[r.player]).join('');
+    const lies = this.state.history.filter((r) => {
+      const d = this.declarations[r.round - 1];
+      return (d === 'CLAIM_DOWN' && r.player !== 'D') || (d === 'CLAIM_REAL' && r.player !== 'E');
+    }).length;
+    const itLies = this.adversary.claims.filter((c) => c.truthful === false).length;
+    return `DEADHAND · NIGHT ${night} · ${word} ${this.state.player.leverage}–${this.state.adversary.leverage}\n${my}\nI lied ${lies}× · it lied ${itLies}× · I caught its tell ${this.adversary.tellsCaught.length}×`;
+  }
+
+  /** A leak, played just before the claim. Subtle on purpose: it is a read, not a sign. */
+  private async showTell(channel: 'SLIT' | 'PAUSE') {
+    if (channel === 'PAUSE') {
+      await wait(1300);
+      return;
+    }
+    for (const v of [0.55, 0, 0.4, 0]) {
+      this.sig.slitFlare = v;
+      await wait(110);
+    }
+    await wait(250);
   }
 
   /** The horizon keeps score: real warheads burn on, empty threats flare and die. */
@@ -379,6 +412,7 @@ export class Director {
       stats,
       () => location.reload(),
       () => clearProfile(store),
+      this.shareText(),
     );
   }
 }

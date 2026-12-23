@@ -14,6 +14,12 @@ import type { Manifest } from '../src/audio/voice';
 import type { Persona } from '../src/ai/types';
 import { catalog } from './voice-catalog';
 
+// Secrets live in .env.local (gitignored), never in the repo or the browser bundle.
+try {
+  process.loadEnvFile('.env.local');
+} catch {
+  /* no .env.local: fall back to the shell environment */
+}
 const KEY = process.env.ELEVENLABS_API_KEY;
 const VOICE = process.env.ELEVENLABS_VOICE_ID;
 const MODEL = process.env.ELEVENLABS_MODEL ?? 'eleven_multilingual_v2';

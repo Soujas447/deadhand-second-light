@@ -5,7 +5,7 @@ import type { Belief } from './beliefs';
 import { buildMemory, type BehaviourMemory } from './memory';
 import { deriveObservations, selectObservation, type Observation } from './observations';
 import { evolvePersona } from './persona';
-import { CLAIM_LINES, CLOSING, FINAL_ROUND_OPENER, INTRO_FIRST, INTRO_RETURNING, OBS, RESPONSE, VERDICT_LINES, aftermathLines, playerLedger, trustLedger } from './phrases';
+import { CLAIM_LINES, CLOSING, FINAL_ROUND_OPENER, INTRO_FIRST, INTRO_RETURNING, OBS, RESPONSE, TELLS, TELL_FEINT, TELL_REVEAL, VERDICT_LINES, aftermathLines, playerLedger, tellCaught, trustLedger, type TellChannel } from './phrases';
 import { decide, type Decision, type StrategyConfig } from './strategy';
 import type { Claim, ClaimRecord, DeclarationRecord, Persona, Profile, Stance } from './types';
 
@@ -37,7 +37,25 @@ export interface RoundTrace {
   options: Decision['options'];
   observation: Observation | null;
   transmission: Line[];
+  tell: Tell;
 }
+
+/**
+ * Its lies leak. One hidden channel per encounter; shown on most lies and some
+ * truths (so it is a read, not a certainty). As WITNESS it hides them better.
+ * Once the player has twice acted against a lie it leaked, it starts faking the
+ * tell on truths, and says so.
+ */
+export interface Tell {
+  channel: TellChannel;
+  shown: boolean;
+  /** True when this tell is a deliberate fake on a truthful claim. */
+  feint: boolean;
+}
+
+const TELL_ON_LIE: Record<Persona, number> = { DIPLOMAT: 0.85, ANALYST: 0.75, WITNESS: 0.5 };
+const TELL_ON_TRUTH = 0.12;
+const TELL_FEINT_RATE = 0.55;
 
 export interface PreparedRound {
   move: Move;
@@ -45,6 +63,7 @@ export interface PreparedRound {
   hash: string;
   transmission: Line[];
   trace: RoundTrace;
+  tell: Tell;
 }
 
 /**
@@ -59,12 +78,22 @@ export class Adversary {
   readonly traces: RoundTrace[] = [];
   private used = new Set<string>();
   private lineVariant = 0;
+  /** Separate stream: tells never perturb decisions, so evaluation and replay stay comparable. */
+  private readonly tellRng: Rng;
+  readonly tellChannel: TellChannel;
+  /** Rounds where a real tell leaked on a lie and the player acted against the claim. */
+  readonly tellsCaught: number[] = [];
+  private feinting = false;
+  private feintAnnounced = false;
 
   constructor(
     readonly profile: Profile,
     private readonly rng: Rng,
     private readonly config: StrategyConfig = { adaptive: true },
-  ) {}
+  ) {
+    this.tellRng = forkRng(rng, 0x7e11);
+    this.tellChannel = TELLS[Math.floor(this.tellRng.next() * TELLS.length)]!;
+  }
 
   memory(state: GameState): BehaviourMemory {
     return buildMemory(state.history, this.claims, this.profile, this.declarations);
@@ -122,6 +151,18 @@ export class Adversary {
       this.used.add(obs.id).add(obs.text);
       transmission.push({ text: obs.text, kind: 'OBSERVATION', persona: this.persona, evidence: obs.evidence });
     }
+    // ---- The tell (decided after the seal; it can only leak what is already committed)
+    let tell: Tell = { channel: this.tellChannel, shown: false, feint: false };
+    if (d.claim !== 'NONE') {
+      if (truthful === false) tell = { ...tell, shown: this.tellRng.next() < TELL_ON_LIE[this.persona] };
+      else if (this.feinting) tell = { ...tell, shown: this.tellRng.next() < TELL_FEINT_RATE, feint: true };
+      else tell = { ...tell, shown: this.tellRng.next() < TELL_ON_TRUTH };
+      if (!tell.shown) tell.feint = false;
+    }
+    if (this.feinting && !this.feintAnnounced && d.claim !== 'NONE') {
+      this.feintAnnounced = true;
+      transmission.push({ text: TELL_FEINT[this.tellChannel], kind: 'RESPONSE', persona: this.persona, evidence: [...this.tellsCaught] });
+    }
     const pool = CLAIM_LINES[this.persona][d.claim];
     transmission.push({ text: pool[this.lineVariant++ % pool.length]!, kind: 'CLAIM', persona: this.persona });
 
@@ -141,12 +182,19 @@ export class Adversary {
       options: d.options,
       observation: obs,
       transmission,
+      tell,
     };
     this.traces.push(trace);
-    return { move: d.move, nonce, hash, transmission, trace };
+    return { move: d.move, nonce, hash, transmission, trace, tell };
   }
 
   aftermath(record: RoundRecord): Line[] {
+    // Did the player read a leaked lie? (acted against the claim: did not back off)
+    const t = this.traces.find((x) => x.round === record.round);
+    if (t && t.tell.shown && !t.tell.feint && t.truthful === false && record.player !== 'D') {
+      this.tellsCaught.push(record.round);
+      if (this.tellsCaught.length >= 2) this.feinting = true;
+    }
     const pool = aftermathLines(record.kind, record.winner, record.exposed);
     if (!pool.length) return [];
     return [{ text: pool[record.round % pool.length]!, kind: 'AFTERMATH', persona: this.persona }];
@@ -167,6 +215,12 @@ export class Adversary {
       const obs = selectObservation(deriveObservations(mem, state.history), 'WITNESS', this.used) ?? selectObservation(deriveObservations(mem, state.history), 'ANALYST', this.used);
       if (obs) out.push({ text: obs.text, kind: 'OBSERVATION', persona, evidence: obs.evidence });
       else if (mem.counts.D === mem.rounds && mem.rounds > 0) out.push({ text: OBS.repeat('D', mem.rounds), kind: 'OBSERVATION', persona, evidence: state.history.map((r) => r.round) });
+    }
+    // Reveal its tell, so the next encounter can be played better.
+    const leaked = this.traces.filter((x) => x.tell.shown && !x.tell.feint && x.truthful === false);
+    if (leaked.length) {
+      out.push({ text: TELL_REVEAL[this.tellChannel], kind: 'LEDGER', persona, evidence: leaked.map((x) => x.round) });
+      out.push({ text: tellCaught(Math.min(5, this.tellsCaught.length)), kind: 'LEDGER', persona, evidence: [...this.tellsCaught] });
     }
     const h = mem.honesty;
     const said = h.saidDown.length + h.saidReal.length;
@@ -201,9 +255,9 @@ function responseTo(declared: Claim, mem: BehaviourMemory): { text: string; evid
 }
 
 /** Independent RNG stream for the persona pre-pass so it does not perturb the main stream. */
-function forkRng(rng: Rng): Rng {
+function forkRng(rng: Rng, salt = 0x5bd1e995): Rng {
   const Ctor = rng.constructor as new (seed: number) => Rng;
-  return new Ctor(rng.state ^ 0x5bd1e995);
+  return new Ctor(rng.state ^ salt);
 }
 
 /** Helper for tests / evaluation. */

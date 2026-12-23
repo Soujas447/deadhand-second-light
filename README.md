@@ -12,12 +12,23 @@ Two sides. Five rounds. Each round you both choose in secret:
 
 The choices are revealed together. If you both escalate, nothing remains. If tension climbs too far, the Deadhand fires on its own.
 
+**New here?** The game shows a 20-second *How to play* card before your first round, and every move has plain words under it ("Fire for real", "Bluff", "Back off"). Point at a move to see exactly what it does.
+
 **Each round, in order:**
 
 1. **You speak first.** "I will stand down", "Mine is real", or nothing. True or not. It remembers whether you kept your word.
 2. **It seals its move** having heard you (SHA-256 commitment, verified at the reveal), then answers, out of your record: *"You said that in the third round. You lied."* Sometimes it tells the truth.
 3. **You commit.** Hover a move to see exactly what it does against each of its moves.
 4. **Silence. Then the reveal**, explained in plain words. Real warheads erupt on the horizon and keep burning. Empty threats flare and die.
+
+**Read it back.** Its lies leak. Each night it has one hidden *tell* (the light in the slit flickers, or it hesitates before speaking). It is right most of the time, not always. Catch it twice and it starts faking the tell on purpose, and tells you so. At the end it confesses what the tell was, so the next night you can play it better. A scripted bot that watches for the tell scores 2.7 points better per match than one that simply believes it.
+
+**Nights.** It remembers you between visits (localStorage): "NIGHT II", what you did last time, whether you keep your word. The end screen gives a spoiler-free result to share:
+```
+DEADHAND · NIGHT 1 · It won 4–5
+⬜🟥🟧🟥⬜
+I lied 3× · it lied 4× · I caught its tell 2×
+```
 
 **Scoring.** Most *leverage* after five rounds wins (round five counts double):
 
@@ -49,7 +60,7 @@ Built for the **Starfield Labs Ultimate AI Game Hackathon** (deadline 31 Jan 202
 | Where | Tool / model | What it did |
 |---|---|---|
 | Pipeline: engineering | **Claude Code** (Claude Opus 5.5) | Designed and wrote the engine, adversary, renderer, GLSL shaders, audio synthesis, UI, tests, simulation harness and docs, and iterated on visuals by inspecting rendered screenshots. |
-| Pipeline: voice | **ElevenLabs** text-to-speech (`scripts/render-voice.ts`) | Pre-renders the adversary's entire vocabulary (264 lines). One voice, three persona deliveries. *Status: pipeline built and tested in dry-run; recordings not yet rendered. See Voice below.* |
+| Pipeline: voice | **ElevenLabs** text-to-speech (`scripts/render-voice.ts`) | Pre-renders the adversary's entire vocabulary: **274 lines, rendered 23 Dec 2026** with the voice *River* on `eleven_v4_turbo` (6,161 credits). One voice, three persona deliveries. Judges hear it with no key and no network calls to ElevenLabs. |
 | In the game: the adversary | Original probabilistic AI (no runtime LLM) | Behavioural memory, a 5-model Bayesian belief system with explicit uncertainty (including whether *you* keep your word), an expected-utility strategy over (move × spoken claim), state-driven character evolution, and dialogue grounded in recorded evidence. |
 | In the game: art, sound, music | Procedural, generated in code | Every texture, the terrain, the monolith, the sky, the score and every sound effect are synthesised at runtime. There are no third-party assets. |
 
@@ -78,12 +89,13 @@ Against predictable players it learns and exploits them. Against a random player
 The adversary can only say sentences from `src/ai/phrases.ts`, so the full catalog can be rendered once:
 
 ```bash
-npm run voice:list                       # 264 lines, 12,292 characters
-ELEVENLABS_API_KEY=… ELEVENLABS_VOICE_ID=… npm run voice:render          # dry run
-ELEVENLABS_API_KEY=… ELEVENLABS_VOICE_ID=… npm run voice:render -- --yes # render to public/voice/
+npm run voice:list                       # every line it can say
+npx tsx scripts/voice-check.ts           # read-only: credits left, model cost, voices
+npm run voice:render                     # dry run (reads .env.local, see .env.example)
+npm run voice:render -- --yes            # render missing lines to public/voice/ (idempotent)
 ```
 
-The game loads `public/voice/manifest.json` if present. With no manifest it plays subtitles paced like speech, with a faint carrier tone. It never waits more than 2.5 s on the network. Delivery settings depend on the persona only, **never on whether the line is a lie**, so the voice is not a bluff tell. No key ever reaches the client.
+The game loads `public/voice/manifest.json` if present. With no manifest it plays subtitles paced like speech, with a faint carrier tone. It never waits more than 2.5 s on the network. Delivery settings depend on the persona only, never on whether the line is a lie. The game's deliberate tells (below) are a separate, designed mechanic. The key lives in `.env.local` (gitignored) and never reaches the client.
 
 ## Documentation
 

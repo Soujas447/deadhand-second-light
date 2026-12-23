@@ -18,6 +18,7 @@ Score = adversary leverage − player leverage (catastrophe = −10). "Baseline"
 | Promises to stand down, does | 7.17 | 5.18 | +1.99 | 0.0% | 0.0% | 100.0% | 100.0% |
 | Swears "mine is real", only signals | 2.13 | -1.87 | +4.00 | 0.0% | 0.0% | 94.6% | 100.0% |
 | Random move, always announces it truthfully | 0.43 | -0.81 | +1.24 | 2.0% | 3.6% | 57.2% | 71.4% |
+| Watches for its tell: distrusts a claim when it leaks | 2.18 | -0.17 | +2.35 | 9.2% | 7.4% | 75.2% | 43.9% |
 | Promises to stand down; keeps it 2 rounds, then breaks it | -0.69 | -0.17 | -0.52 | 17.4% | 11.2% | 66.8% | 29.8% |
 
 Random players are included as a control: there is nothing to learn, so prediction accuracy should stay near 33% and the adaptive advantage should be small. If it were large, the "adaptation" would be suspect.
