@@ -255,3 +255,13 @@ body.playing.choosing, body.playing.ended { cursor: default; }
 .ending { background: radial-gradient(ellipse 46% 62% at 50% 48%, rgba(0,0,0,0.78), rgba(0,0,0,0.45) 60%, rgba(0,0,0,0) 100%); }
 .ending .t1, .ending .score { color: var(--bone); }
 .ending .more .share, .ending .more .copy { text-transform: none; letter-spacing: 0.05em; }
+
+/* ---- daily machine ---- */
+.start .dailybtn { margin-top: 2.6em; pointer-events: auto; background: rgba(0,0,0,0.3); border: 1px solid var(--amber); color: var(--bone); padding: 12px 22px; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 6px; font-family: var(--sans); transition: background 0.3s; }
+.start .dailybtn:hover:not(:disabled) { background: rgba(201,150,70,0.12); }
+.start .dailybtn .dn { font-size: 10px; letter-spacing: 0.5em; margin-left: 0.5em; color: var(--amber); }
+.start .dailybtn .dr { font-family: var(--serif); font-style: italic; font-size: 12px; color: var(--bone-dim); }
+.start .dailybtn .dk { font-family: var(--mono); font-size: 9px; letter-spacing: 0.2em; color: var(--bone-faint); }
+.start .dailybtn.done { border-color: var(--bone-faint); cursor: default; }
+.start .dailybtn.done .dn { color: var(--bone-dim); }
+.ending .climb.daily .arrow { color: var(--amber); }

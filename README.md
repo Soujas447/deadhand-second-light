@@ -25,6 +25,10 @@ The choices are revealed together. If you both escalate, nothing remains. If ten
 
 **The mind duel.** Every round, before you choose, it **seals a guess of your move** (a separate SHA-256 commitment). At the reveal it opens the guess: *IT READ YOU* or *YOU FOOLED IT*. The HUD keeps count. The guess is the most likely move under the same belief it used to pick its own move, so if it reads you it usually beats you. Measured against scripted bots (200 matches each): it reads an always-back-off player 100% of the time, an always-bluff player 80%, a copycat 60%, and a random player 35% (chance is about 33%). Being hard to read is a real skill.
 
+After every round it answers its own guess out loud: it gloats when it read you (*"I knew you would."* → *"Again. I knew."* → *"Three times now. I can see you."*), and admits it when you fooled it (*"You surprised me."* → *"Again you surprised me. I am adjusting."*). A low sting plays on a read, and its slit flares like an eye opening. At the end it tells you how often it read you.
+
+**Today's machine.** One daily match (Daily #1 = 23 Dec 2026). Everyone faces the same machine: same seed, no memory of anyone. The same moves give the same match, whoever plays them (tested), so results can be compared with friends. One try a day; the daily never moves your rank. It has its own greeting, its own share header (`DEADHAND DAILY #N`) and a daily streak. Press **D** on the title screen.
+
 **The ladder.** You start at **DEFCON 5**. A win moves you up one, a loss or catastrophe moves you down one, and a draw or peace holds. Win at DEFCON 1 and you **break the Deadhand**. The higher you climb, the less its lies leak: the tell rate is ×1.0 at DEFCON 5 and ×0.5 at DEFCON 1. The title screen shows your rank, record, win streak, days in a row, and how often it reads you overall.
 
 **So close.** After a loss or a draw, the end screen replays the match through the real engine and names the single move that would have won it: *"In round IV, ESCALATE instead of STAND DOWN would have won it 5–3 (if it had played the same)."* Press **Enter** to go straight back in. Replays skip the title, and you can hold Space to skip the ending.
@@ -67,7 +71,7 @@ Built for the **Starfield Labs Ultimate AI Game Hackathon** (deadline 31 Jan 202
 | Where | Tool / model | What it did |
 |---|---|---|
 | Pipeline: engineering | **Claude Code** (Claude Opus 5.5) | Designed and wrote the engine, adversary, renderer, GLSL shaders, audio synthesis, UI, tests, simulation harness and docs, and iterated on visuals by inspecting rendered screenshots. |
-| Pipeline: voice | **ElevenLabs** text-to-speech (`scripts/render-voice.ts`) | Pre-renders the adversary's entire vocabulary: **274 lines, rendered 23 Dec 2026** with the voice *River* on `eleven_v4_turbo` (6,161 credits). One voice, three persona deliveries. Judges hear it with no key and no network calls to ElevenLabs. |
+| Pipeline: voice | **ElevenLabs** text-to-speech (`scripts/render-voice.ts`) | Pre-renders the adversary's entire vocabulary: **292 lines, rendered 23 Dec 2026** with the voice *River* on `eleven_v4_turbo` (6,530 credits in total). One voice, three persona deliveries. Judges hear it with no key and no network calls to ElevenLabs. |
 | In the game: the adversary | Original probabilistic AI (no runtime LLM) | Behavioural memory, a 5-model Bayesian belief system with explicit uncertainty (including whether *you* keep your word), an expected-utility strategy over (move × spoken claim), state-driven character evolution, and dialogue grounded in recorded evidence. |
 | In the game: art, sound, music | Procedural, generated in code | Every texture, the terrain, the monolith, the sky, the score and every sound effect are synthesised at runtime. There are no third-party assets. |
 

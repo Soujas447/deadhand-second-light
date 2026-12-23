@@ -4,7 +4,14 @@ import { RULES } from '../engine/rules';
 import type { GameState, Move, PlayerDecision, RoundRecord, Verdict } from '../engine/types';
 import { MOVE_NAME } from '../engine/types';
 import { explainRecord, previewOutcome, previewText, type NearMiss } from '../engine/preview';
-import { rankName, type Career, type CareerUpdate } from '../director/career';
+import { rankName, type Career, type CareerUpdate, type DailyResult } from '../director/career';
+
+export interface DailyInfo {
+  num: number;
+  played: boolean;
+  result: DailyResult | null;
+  streak: number;
+}
 
 /** Its sealed guess of your move, opened at the reveal. */
 export interface ReadResult {
@@ -16,7 +23,8 @@ export interface ReadResult {
 }
 
 export interface EndingExtras {
-  climb: CareerUpdate;
+  climb: CareerUpdate | null;
+  daily: { num: number; streak: number } | null;
   reads: number;
   rounds: number;
   near: NearMiss | null;
@@ -65,29 +73,53 @@ export class UI {
   }
 
   // ------------------------------------------------------------ start
-  start(returning: boolean, status: string, night = 1, career?: Career): Promise<void> {
+  start(returning: boolean, status: string, night = 1, career?: Career, daily?: DailyInfo): Promise<'LADDER' | 'DAILY'> {
     const el = h('div', 'start');
     const ladder = career ? ladderHtml(career.rank) : '';
     const streaks = career && career.wins + career.losses + career.draws > 0
       ? `<div class="streaks">${career.wins}W · ${career.losses}L${career.winStreak >= 2 ? ` · <b>${career.winStreak} WIN STREAK</b>` : ''}${career.dayStreak >= 2 ? ` · <b>${career.dayStreak} DAYS IN A ROW</b>` : ''}${career.rounds ? ` · it reads you ${Math.round((100 * career.reads) / career.rounds)}%` : ''}</div>`
       : '';
     el.innerHTML = `<div class="status">${status}</div><h1>DEADHAND</h1><h2>SECOND LIGHT</h2>${night > 1 ? `<div class="night">NIGHT ${ROMAN_N(night)}</div>` : ''}${ladder}${streaks}
-      <p>${returning ? 'It remembers you · press any key' : 'Press any key'}</p><small>Headphones · three minutes · one decision at a time</small>`;
+      <p>${returning ? `It remembers you · press any key to play ${career ? rankName(career.rank) : ''}` : 'Press any key'}</p><small>Headphones · three minutes · one decision at a time</small>`;
     el.setAttribute('role', 'button');
     el.setAttribute('aria-label', 'Begin');
+    let dailyBtn: HTMLButtonElement | null = null;
+    if (daily) {
+      const r = daily.result;
+      dailyBtn = h('button', `dailybtn ${daily.played ? 'done' : ''}`, daily.played && r
+        ? `<span class="dn">TODAY'S MACHINE #${daily.num} · DONE</span><span class="dr">${verdictWord(r.verdict)} ${r.you}–${r.it} · it read you ${r.reads}/${r.rounds}</span><span class="dr">A new machine tomorrow${daily.streak >= 2 ? ` · ${daily.streak}-day streak` : ''}</span>`
+        : `<span class="dn">TODAY'S MACHINE #${daily.num}</span><span class="dr">Everyone faces the same machine today. It knows no one. One try.</span><span class="dk">Press D</span>`);
+      dailyBtn.disabled = daily.played;
+      el.append(dailyBtn);
+    }
     this.root.append(el);
     return new Promise((resolve) => {
-      const go = (e: Event) => {
-        if (e instanceof KeyboardEvent && (e.key === 'Tab' || e.key === '`' || e.metaKey || e.ctrlKey)) return;
-        removeEventListener('keydown', go);
-        el.removeEventListener('pointerdown', go);
+      const go = (mode: 'LADDER' | 'DAILY') => {
+        removeEventListener('keydown', onKey);
+        el.removeEventListener('pointerdown', onPointer);
         el.style.opacity = '0';
         el.style.pointerEvents = 'none';
         setTimeout(() => el.remove(), 2300);
-        resolve();
+        resolve(mode);
       };
-      addEventListener('keydown', go);
-      el.addEventListener('pointerdown', go);
+      const canDaily = () => !!daily && !daily.played;
+      const onKey = (e: KeyboardEvent) => {
+        if (e.key === 'Tab' || e.key === '`' || e.metaKey || e.ctrlKey) return;
+        if ((e.key === 'd' || e.key === 'D') && daily) {
+          if (canDaily()) go('DAILY');
+          return;
+        }
+        go('LADDER');
+      };
+      const onPointer = (e: Event) => {
+        if (dailyBtn && dailyBtn.contains(e.target as Node)) {
+          if (canDaily()) go('DAILY');
+          return;
+        }
+        go('LADDER');
+      };
+      addEventListener('keydown', onKey);
+      el.addEventListener('pointerdown', onPointer);
     });
   }
 
@@ -518,7 +550,11 @@ export class UI {
     let climb = '';
     let near = '';
     let againLabel = 'Play again';
-    if (x) {
+    if (x?.daily) {
+      climb = `<div class="climb daily"><div class="arrow">TODAY'S MACHINE #${x.daily.num}</div><div class="sub">Everyone faced this machine today. Compare with friends.${x.daily.streak >= 2 ? ` · ${x.daily.streak}-day streak` : ''}<br/>A new machine tomorrow.</div></div>`;
+      againLabel = 'Play the ladder';
+    }
+    if (x?.climb) {
       const { before, after, outcome } = x.climb;
       const moved = after.rank !== before.rank;
       const arrow = outcome === 'WIN' ? (after.rank === 0 ? 'YOU BROKE THE DEADHAND' : 'RANK UP') : outcome === 'LOSS' ? (moved ? 'RANK DOWN' : 'RANK HELD') : 'RANK HELD';
@@ -576,6 +612,10 @@ export class UI {
   error(msg: string) {
     this.root.append(h('div', 'error', msg));
   }
+}
+
+function verdictWord(v: Verdict): string {
+  return v === 'PREVAILED' ? 'You won' : v === 'YIELDED' ? 'It won' : v === 'PARITY' ? 'Draw' : v === 'ACCORD' ? 'Peace' : 'Everyone lost';
 }
 
 const VERB: Record<Move, string> = { E: 'fire', S: 'bluff', D: 'back off' };

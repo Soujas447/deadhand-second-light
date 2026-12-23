@@ -2,7 +2,7 @@
  * npm run voice:list — the complete, enumerable line catalog with persona tags
  * and the ElevenLabs character (credit) cost of rendering all of it.
  */
-import { CLAIM_LINES, CLOSING, FINAL_ROUND_OPENER, INTRO_FIRST, INTRO_RETURNING, VERDICT_LINES, enumerateAllLines } from '../src/ai/phrases';
+import { CLAIM_LINES, CLOSING, FINAL_ROUND_OPENER, INTRO_DAILY, INTRO_FIRST, INTRO_RETURNING, VERDICT_LINES, enumerateAllLines } from '../src/ai/phrases';
 import type { Persona } from '../src/ai/types';
 import { lineId } from '../src/audio/voice';
 
@@ -15,7 +15,7 @@ export interface CatalogEntry {
 /** Delivery is chosen by persona only — never by whether a line is true. */
 export function catalog(): CatalogEntry[] {
   const tag = new Map<string, Persona>();
-  for (const t of [...INTRO_FIRST, ...INTRO_RETURNING]) tag.set(t, 'DIPLOMAT');
+  for (const t of [...INTRO_FIRST, ...INTRO_RETURNING, ...INTRO_DAILY]) tag.set(t, 'DIPLOMAT');
   for (const [p, claims] of Object.entries(CLAIM_LINES)) for (const arr of Object.values(claims)) for (const t of arr) tag.set(t, p as Persona);
   for (const t of [...FINAL_ROUND_OPENER, ...Object.values(VERDICT_LINES), CLOSING]) tag.set(t, 'WITNESS');
   return enumerateAllLines().map((text) => ({ id: lineId(text), text, persona: tag.get(text) ?? 'ANALYST' }));

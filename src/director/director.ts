@@ -15,7 +15,8 @@ import type { World } from '../render/world';
 import { targetParams, type VisualSignals } from '../render/visualDirector';
 import { DevPanel } from '../ui/devPanel';
 import type { UI } from '../ui/ui';
-import { TELL_SCALE, clearCareer, loadCareer, rankName, recordMatch, saveCareer, type Career } from './career';
+import { DAILY_TELL_SCALE, TELL_SCALE, clearCareer, dailyNumber, dailySeed, loadCareer, playedToday, rankName, recordDaily, recordMatch, saveCareer, type Career } from './career';
+import { emptyProfile } from '../ai/types';
 import { clearSession, loadSession, saveSession } from './session';
 import { computeSignals } from './signals';
 
@@ -44,6 +45,8 @@ export class Director {
   private career!: Career;
   /** Rank this match is played at (fixed at its start; drives how readable its lies are). */
   private rank = 5;
+  private mode: 'LADDER' | 'DAILY' = 'LADDER';
+  private dailyNum = dailyNumber();
   private predictions = new Map<number, Prediction>();
   private seed = 0;
   private decisions: PlayerDecision[] = [];
@@ -89,7 +92,10 @@ export class Director {
     this.rank = this.career.rank;
     const resume = loadSession();
     const again = new URLSearchParams(location.search).has('again');
-    await this.ui.start(this.profile.encounters > 0 || !!resume, this.voice.available ? 'VOICE · ELEVENLABS' : '', this.profile.encounters + 1, this.career);
+    const resuming = !!resume && resume.decisions.length > 0 && resume.decisions.length < 5;
+    const daily = { num: this.dailyNum, played: playedToday(this.career), result: this.career.daily, streak: this.career.dailyStreak };
+    const picked = await this.ui.start(this.profile.encounters > 0 || !!resume, this.voice.available ? 'VOICE · ELEVENLABS' : '', this.profile.encounters + 1, this.career, resuming ? undefined : daily);
+    this.mode = resuming ? (resume!.mode ?? 'LADDER') : picked;
     await this.audio.init();
     document.body.classList.add('playing');
 
@@ -114,7 +120,7 @@ export class Director {
   }
 
   private newEncounter() {
-    this.seed = (Math.random() * 2 ** 31) >>> 0;
+    this.seed = this.mode === 'DAILY' ? dailySeed(this.dailyNum) : (Math.random() * 2 ** 31) >>> 0;
     this.adversary = this.makeAdversary(this.profile, this.seed);
     this.state = createGame(this.seed);
     this.decisions = [];
@@ -122,12 +128,14 @@ export class Director {
     this.save();
   }
 
+  /** The daily machine knows no one, so everyone faces exactly the same opponent. */
   private makeAdversary(profile: Profile, seed: number) {
+    if (this.mode === 'DAILY') return new Adversary(emptyProfile(), new Rng(seed), { adaptive: true }, { tellScale: DAILY_TELL_SCALE, daily: true });
     return new Adversary(profile, new Rng(seed), { adaptive: true }, { tellScale: TELL_SCALE[this.rank] ?? 1 });
   }
 
   private save() {
-    saveSession({ v: 1, seed: this.seed, profile: this.profile, decisions: this.decisions, declarations: this.declarations, rank: this.rank });
+    saveSession({ v: 1, seed: this.seed, profile: this.profile, decisions: this.decisions, declarations: this.declarations, rank: this.rank, mode: this.mode });
   }
 
   /** Rounds so far where its sealed guess of your move was right. */
@@ -311,7 +319,9 @@ export class Director {
       const claim = this.adversary.claims.find((c) => c.round === res.record.round)!;
       const verified = await this.verify(res.record);
       this.ui.seal(res.record.seal.hash, verified);
-      void this.ui.reveal(res.record, claim.truthful === null ? null : !claim.truthful, claim.claim, declared, await this.readFor(res.record));
+      const read = await this.readFor(res.record);
+      void this.ui.reveal(res.record, claim.truthful === null ? null : !claim.truthful, claim.claim, declared, read);
+      this.stingFor(read);
       this.launchStrikes(res.record);
       w.rig.go('GAME', 6);
       this.hideSealedInDev = false;
@@ -326,6 +336,15 @@ export class Director {
       this.state = advance(this.state);
       this.ui.seal(null);
     }
+  }
+
+  /** Timed with the guess appearing on screen: the slit opens like an eye when it read you. */
+  private stingFor(read: { read: boolean } | undefined) {
+    if (!read) return;
+    setTimeout(() => {
+      this.audio.readSting(read.read);
+      if (read.read) this.sig.slitFlare = Math.max(this.sig.slitFlare, 0.85);
+    }, 1800);
   }
 
   /** Open its sealed guess for a round and check it against the commitment. */
@@ -350,7 +369,8 @@ export class Director {
     const itLies = this.adversary.claims.filter((c) => c.truthful === false).length;
     const reads = this.adversary.readsOf(this.state.history);
     const mind = this.state.history.map((r) => (reads.includes(r.round) ? '👁' : '✖')).join('');
-    return `DEADHAND · ${rankName(this.rank)} · ${word} ${this.state.player.leverage}–${this.state.adversary.leverage}\n${my}\n${mind}  it read me ${reads.length}/${this.state.history.length}\nI lied ${lies}× · it lied ${itLies}× · caught its tell ${this.adversary.tellsCaught.length}×`;
+    const head = this.mode === 'DAILY' ? `DEADHAND DAILY #${this.dailyNum}` : `DEADHAND · ${rankName(this.rank)}`;
+    return `${head} · ${word} ${this.state.player.leverage}–${this.state.adversary.leverage}\n${my}\n${mind}  it read me ${reads.length}/${this.state.history.length}\nI lied ${lies}× · it lied ${itLies}× · caught its tell ${this.adversary.tellsCaught.length}×`;
   }
 
   /** A leak, played just before the claim. Subtle on purpose: it is a read, not a sign. */
@@ -399,8 +419,11 @@ export class Director {
     // Save memory now: the adversary remembers even if the player closes the tab during the ending.
     const updated = recordEncounter(this.profile, this.state);
     saveProfile(store, updated);
-    const climb = recordMatch(this.career, verdict, this.reads(), this.state.history.length);
-    saveCareer(store, climb.after);
+    // The daily never moves your rank: it is the same test for everyone.
+    const isDaily = this.mode === 'DAILY';
+    const climb = isDaily ? null : recordMatch(this.career, verdict, this.reads(), this.state.history.length);
+    const dailyAfter = isDaily ? recordDaily(this.career, { num: this.dailyNum, verdict, you: this.state.player.leverage, it: this.state.adversary.leverage, reads: this.reads(), rounds: this.state.history.length }) : null;
+    saveCareer(store, climb ? climb.after : dailyAfter!);
     clearSession();
     // Hold Space to skip the ending (after the first time, it is long).
     this.skipRequested = false;
@@ -423,7 +446,9 @@ export class Director {
     // The consequences are revealed as the light begins to spread.
     await wait(3200);
     const claim = this.adversary.claims.find((c) => c.round === last.round)!;
-    void this.ui.reveal(last, claim.truthful === null ? null : !claim.truthful, claim.claim, this.declarations[last.round - 1] ?? 'NONE', await this.readFor(last));
+    const read = await this.readFor(last);
+    void this.ui.reveal(last, claim.truthful === null ? null : !claim.truthful, claim.claim, this.declarations[last.round - 1] ?? 'NONE', read);
+    this.stingFor(read);
     this.launchStrikes(last);
     await wait(1000);
     this.audio.unsilence(2.5);
@@ -466,7 +491,7 @@ export class Director {
         clearCareer(store);
       },
       this.shareText(),
-      { climb, reads: this.reads(), rounds: this.state.history.length, near: verdict === 'PREVAILED' ? null : nearMiss(this.state.history, this.seed) },
+      { climb, daily: dailyAfter ? { num: this.dailyNum, streak: dailyAfter.dailyStreak } : null, reads: this.reads(), rounds: this.state.history.length, near: verdict === 'PREVAILED' ? null : nearMiss(this.state.history, this.seed) },
     );
   }
 }

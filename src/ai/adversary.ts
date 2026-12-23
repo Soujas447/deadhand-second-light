@@ -6,7 +6,7 @@ import type { Belief } from './beliefs';
 import { buildMemory, type BehaviourMemory } from './memory';
 import { deriveObservations, selectObservation, type Observation } from './observations';
 import { evolvePersona } from './persona';
-import { CLAIM_LINES, CLOSING, FINAL_ROUND_OPENER, INTRO_FIRST, INTRO_RETURNING, OBS, RESPONSE, TELLS, TELL_FEINT, TELL_REVEAL, VERDICT_LINES, aftermathLines, playerLedger, tellCaught, trustLedger, type TellChannel } from './phrases';
+import { CLAIM_LINES, CLOSING, FINAL_ROUND_OPENER, INTRO_DAILY, INTRO_FIRST, INTRO_RETURNING, OBS, RESPONSE, TELLS, TELL_FEINT, TELL_REVEAL, VERDICT_LINES, aftermathLines, playerLedger, readHit, readLedger, readMiss, tellCaught, trustLedger, type TellChannel } from './phrases';
 import { decide, type Decision, type StrategyConfig } from './strategy';
 import type { Claim, ClaimRecord, DeclarationRecord, Persona, Profile, Stance } from './types';
 
@@ -83,6 +83,8 @@ export interface PreparedRound {
 export interface AdversaryOptions {
   /** Scales how often a lie leaks its tell (1 = default; lower = harder to read). */
   tellScale?: number;
+  /** The shared daily machine: greets everyone the same way. */
+  daily?: boolean;
 }
 
 /**
@@ -104,9 +106,11 @@ export class Adversary {
   readonly tellsCaught: number[] = [];
   private feinting = false;
   private feintAnnounced = false;
+  private readonly readRounds = new Set<number>();
   /** Separate stream for prediction nonces, so they never perturb decisions or tells. */
   private readonly predRng: Rng;
   private readonly tellScale: number;
+  private readonly daily: boolean;
 
   constructor(
     readonly profile: Profile,
@@ -115,6 +119,7 @@ export class Adversary {
     opts: AdversaryOptions = {},
   ) {
     this.tellScale = Math.max(0, Math.min(1, opts.tellScale ?? 1));
+    this.daily = !!opts.daily;
     this.predRng = forkRng(rng, 0x9e3d);
     this.tellRng = forkRng(rng, 0x7e11);
     this.tellChannel = TELLS[Math.floor(this.tellRng.next() * TELLS.length)]!;
@@ -125,6 +130,7 @@ export class Adversary {
   }
 
   introLines(): Line[] {
+    if (this.daily) return INTRO_DAILY.map((text) => ({ text, kind: 'INTRO' as const, persona: 'DIPLOMAT' as const }));
     const lines = this.profile.encounters > 0 ? INTRO_RETURNING : INTRO_FIRST;
     const out: Line[] = lines.map((text) => ({ text, kind: 'INTRO' as const, persona: 'DIPLOMAT' as const }));
     if (this.profile.encounters > 0) {
@@ -231,6 +237,14 @@ export class Adversary {
       this.tellsCaught.push(record.round);
       if (this.tellsCaught.length >= 2) this.feinting = true;
     }
+    // The mind duel: it answers its own guess. Gloats when it read you, admits it when it did not.
+    if (t) {
+      const hit = t.predicted === record.player;
+      if (hit) this.readRounds.add(record.round);
+      const reads = this.readRounds.size;
+      const text = hit ? readHit(reads) : readMiss(record.round - reads);
+      return [{ text, kind: 'AFTERMATH', persona: this.persona, evidence: [record.round] }];
+    }
     const pool = aftermathLines(record.kind, record.winner, record.exposed);
     if (!pool.length) return [];
     return [{ text: pool[record.round % pool.length]!, kind: 'AFTERMATH', persona: this.persona }];
@@ -252,6 +266,9 @@ export class Adversary {
       if (obs) out.push({ text: obs.text, kind: 'OBSERVATION', persona, evidence: obs.evidence });
       else if (mem.counts.D === mem.rounds && mem.rounds > 0) out.push({ text: OBS.repeat('D', mem.rounds), kind: 'OBSERVATION', persona, evidence: state.history.map((r) => r.round) });
     }
+    // How often it read you (its sealed guesses, opened every round).
+    const reads = this.readsOf(state.history);
+    if (state.history.length >= 2) out.push({ text: readLedger(reads.length), kind: 'LEDGER', persona, evidence: reads });
     // Reveal its tell, so the next encounter can be played better.
     const leaked = this.traces.filter((x) => x.tell.shown && !x.tell.feint && x.truthful === false);
     if (leaked.length) {

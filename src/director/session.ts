@@ -20,6 +20,8 @@ export interface SessionRecord {
   declarations?: Claim[];
   /** Ladder rank the match is played at (it changes how readable the machine is). */
   rank?: number;
+  /** DAILY: the shared machine of the day (no memory of the player). */
+  mode?: 'LADDER' | 'DAILY';
 }
 
 const KEY = 'deadhand.session.v1';

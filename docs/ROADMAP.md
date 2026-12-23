@@ -12,13 +12,14 @@ Deadline: **Sun 31 Jan 2027, 22:59 UTC**. Status as of 23 Dec 2026.
 - **Physical consequences (23 Dec).** Escalations erupt as vermilion pillars on each side's horizon and keep burning; signals flare and die (snuffed when exposed). Fixed a pipeline bug that drew the sky over any depth-less light.
 - **Tells, nights, share card (23 Dec).** One hidden leak per encounter (slit flicker or pause), feints once the player catches it twice, a confession in the epilogue; night counter; spoiler-free share text.
 - **The replay loop (23 Dec).** A sealed guess of the player's move every round (IT READ YOU / YOU FOOLED IT, verified), a DEFCON 5→1 ladder where higher ranks leak fewer tells, win and day streaks, a "so close" counterfactual on the end screen, Enter to replay, replays skip the title, and the ending can be skipped. 9 new tests.
+- **It talks back about its guesses, and the daily machine (23 Dec).** Spoken reactions after every round (16 new voiced lines), a sting and slit flare on a read, a read ledger in the epilogue. A shared daily machine (fixed seed, no player memory, one try, its own streak and greeting); 2 more voiced lines. 292 lines in total.
 - **Plain words (23 Dec).** How-to-play card on the first encounter, always-visible move helpers, POINTS/DANGER labels, plain verdicts.
 - **Teaching (23 Dec).** Engine-computed payoff preview on hover; plain-language reveal explanations.
 - **Experience.** Title, opening, voice intro, five rounds, silence, reveal, Second Light, epilogue and end card. Refresh recovery by deterministic replay. Dev overlay. Production build runs with zero console errors.
 
 ## Next (highest impact first)
 
-1. ~~**Render the voice with ElevenLabs**~~ **Done 23 Dec** (274 lines, River, eleven_v4_turbo). Remaining: retune pacing against real line lengths, and delete the API key `deadhand-voice` in ElevenLabs once no more lines are needed.
+1. ~~**Render the voice with ElevenLabs**~~ **Done 23 Dec** (292 lines, River, eleven_v4_turbo). Remaining: retune pacing against real line lengths, and delete the API key `deadhand-voice` in ElevenLabs once no more lines are needed.
    Original note: **Render the voice with ElevenLabs** (needs an API key: apply for the hackathon Creator code). Choose a voice and listen to all 264 lines. Retune pacing in `director.ts` against real durations. *This is the biggest remaining gap and the ElevenLabs prize criterion.*
 2. **Human playtests (5–10 people).** Measure completion rate, time to first understanding, whether players notice the grounded lines, perceived trust, and replay intent. Record honestly in `docs/PLAYTESTS.md`.
 3. **Hosting.** Free static HTTPS (Cloudflare Pages or GitHub Pages). Add the URL to the README. Test from a clean browser profile.

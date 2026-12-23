@@ -177,3 +177,71 @@ describe('so close after a catastrophe', () => {
     if (m.kind === 'WIN') expect(alt.verdict).toBe('PREVAILED');
   });
 });
+
+describe('the daily machine', () => {
+  it('numbers days from 23 Dec 2026 and gives each day its own fixed seed', async () => {
+    const { dailyNumber, dailySeed } = await import('../src/director/career');
+    expect(dailyNumber(new Date('2026-12-23T00:00:01Z'))).toBe(1);
+    expect(dailyNumber(new Date('2026-12-23T23:59:59Z'))).toBe(1);
+    expect(dailyNumber(new Date('2027-01-31T12:00:00Z'))).toBe(40);
+    expect(dailySeed(7)).toBe(dailySeed(7));
+    expect(dailySeed(7)).not.toBe(dailySeed(8));
+  });
+
+  it('is the same opponent for everyone: same moves give the same match, whatever it remembers of you', async () => {
+    const { dailySeed, DAILY_TELL_SCALE } = await import('../src/director/career');
+    const seed = dailySeed(12);
+    const veteran = { ...emptyProfile(), encounters: 9, moveCounts: { E: 20, S: 3, D: 1 } };
+    const play = async (_profile: typeof veteran) => {
+      // The director builds the daily adversary from an empty profile, never the player's.
+      const adv = new Adversary(emptyProfile(), new Rng(seed), { adaptive: true }, { tellScale: DAILY_TELL_SCALE, daily: true });
+      const intro = adv.introLines().map((l) => l.text);
+      let s = createGame(seed);
+      const moves: Move[] = ['S', 'D', 'E', 'S', 'D'];
+      const seen: string[] = [];
+      while (s.phase !== 'OVER') {
+        const prep = await adv.prepareRound(s, 'NONE');
+        seen.push(prep.hash, prep.prediction.move, String(prep.tell.shown));
+        s = sealAdversary(s, prep.move, prep.nonce, prep.hash);
+        const res = resolveRound(s, dec(moves[s.round - 1]!));
+        adv.aftermath(res.record);
+        s = res.state.phase === 'RESOLVED' ? advance(res.state) : res.state;
+      }
+      return { intro, seen, score: [s.player.leverage, s.adversary.leverage] };
+    };
+    const a = await play(emptyProfile() as typeof veteran);
+    const b = await play(veteran);
+    expect(a).toEqual(b);
+    expect(a.intro[0]).toMatch(/everyone/);
+  });
+
+  it('records a daily streak by consecutive numbers', async () => {
+    const { recordDaily } = await import('../src/director/career');
+    let c = emptyCareer();
+    const r = (num: number) => ({ num, verdict: 'PREVAILED' as const, you: 3, it: 1, reads: 2, rounds: 5 });
+    c = recordDaily(c, r(4));
+    c = recordDaily(c, r(5));
+    expect(c.dailyStreak).toBe(2);
+    c = recordDaily(c, r(7));
+    expect(c.dailyStreak).toBe(1);
+    expect(c.rank).toBe(5); // the daily never moves your rank
+  });
+});
+
+describe('it answers its own guess', () => {
+  it('gloats when it read you and admits it when it did not, and every line is pre-rendered', async () => {
+    const { READ_HIT, READ_MISS, enumerateAllLines } = await import('../src/ai/phrases');
+    const all = new Set(enumerateAllLines());
+    for (let seed = 1; seed <= 30; seed++) {
+      const r = await simulate(BOTS.random!, seed);
+      for (const line of r.lines.filter((l) => l.kind === 'AFTERMATH')) {
+        expect(all.has(line.text)).toBe(true);
+        const round = line.evidence![0]!;
+        const t = r.adversary.traces.find((x) => x.round === round)!;
+        const rec = r.state.history.find((x) => x.round === round)!;
+        expect((READ_HIT as readonly string[]).includes(line.text)).toBe(t.predicted === rec.player);
+        if (t.predicted !== rec.player) expect((READ_MISS as readonly string[]).includes(line.text)).toBe(true);
+      }
+    }
+  });
+});

@@ -23,12 +23,50 @@ export interface Career {
   /** Rounds it guessed right / rounds played, across all matches. */
   reads: number;
   rounds: number;
+  /** The last daily machine played, and how it went. */
+  daily: DailyResult | null;
+  /** Consecutive daily numbers played. */
+  dailyStreak: number;
+}
+
+export interface DailyResult {
+  num: number;
+  verdict: Verdict;
+  you: number;
+  it: number;
+  reads: number;
+  rounds: number;
+}
+
+/** Daily #1 is 23 Dec 2026 (UTC). Everyone gets the same machine on the same day. */
+const DAILY_EPOCH = Date.UTC(2026, 11, 23);
+export function dailyNumber(now = new Date()): number {
+  const d = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+  return Math.floor((d - DAILY_EPOCH) / 86400000) + 1;
+}
+/** A fixed seed per daily number (an integer hash, so neighbouring days differ completely). */
+export function dailySeed(num: number): number {
+  let h = (num * 0x9e3779b1) >>> 0;
+  h = Math.imul(h ^ (h >>> 16), 0x85ebca6b) >>> 0;
+  h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35) >>> 0;
+  return (h ^ (h >>> 16)) >>> 0;
+}
+/** Tell visibility on the daily machine: the same for everyone, a little harder than DEFCON 5. */
+export const DAILY_TELL_SCALE = 0.8;
+
+export function recordDaily(c: Career, r: DailyResult): Career {
+  const streak = c.daily && c.daily.num === r.num - 1 ? c.dailyStreak + 1 : c.daily && c.daily.num === r.num ? c.dailyStreak : 1;
+  return { ...c, daily: r, dailyStreak: streak, reads: c.reads + r.reads, rounds: c.rounds + r.rounds };
+}
+
+export function playedToday(c: Career, now = new Date()): boolean {
+  return c.daily?.num === dailyNumber(now);
 }
 
 const KEY = 'deadhand.career.v1';
 
 export function emptyCareer(): Career {
-  return { v: 1, rank: 5, best: 5, wins: 0, losses: 0, draws: 0, winStreak: 0, bestWinStreak: 0, dayStreak: 0, lastDay: null, reads: 0, rounds: 0 };
+  return { v: 1, rank: 5, best: 5, wins: 0, losses: 0, draws: 0, winStreak: 0, bestWinStreak: 0, dayStreak: 0, lastDay: null, reads: 0, rounds: 0, daily: null, dailyStreak: 0 };
 }
 
 /** How readable its lies are at each rank (multiplies the tell-on-lie rate). */

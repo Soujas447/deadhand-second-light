@@ -431,6 +431,22 @@ export class AudioDirector {
     this.tone(220, 'sine', t, 0.01, 0.03, 0.4, this.reverbSend);
   }
 
+  /** The mind duel. Read: a low, close minor second. Fooled: an open, rising fifth. */
+  readSting(hit: boolean) {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    if (hit) {
+      this.tone(55, 'sine', t, 0.01, 0.5, 1.6, this.buses.sfx);
+      this.tone(58.27, 'sine', t, 0.01, 0.42, 1.6, this.buses.sfx);
+      this.tone(440, 'triangle', t + 0.02, 0.005, 0.05, 1.8, this.reverbSend, 415);
+    } else {
+      this.tone(330, 'sine', t, 0.02, 0.09, 1.2, this.reverbSend);
+      this.tone(495, 'sine', t + 0.12, 0.02, 0.08, 1.4, this.reverbSend);
+      this.tone(660, 'sine', t + 0.24, 0.02, 0.06, 1.6, this.reverbSend);
+    }
+  }
+
   /** The reveal: one enormous, distant impact. */
   reveal(weight: number) {
     const ctx = this.ctx;

@@ -26,6 +26,12 @@ export const INTRO_FIRST = [
   'Five times, we choose together.',
 ];
 
+/** The daily machine knows no one: everyone hears the same thing. */
+export const INTRO_DAILY = [
+  'Today I meet everyone the same way.',
+  'I know nothing about you. Not yet.',
+];
+
 export const INTRO_RETURNING = [
   'You came back.',
   'You know the rules. So do I. And now I know a little about you.',
@@ -164,12 +170,38 @@ export const trustLedger = (lies: number, believed: number): string => {
 
 export const CLOSING = 'I will remember you.';
 
+// ---------------------------------------------------------------- the mind duel
+/** Spoken after a round in which its sealed guess of your move was right; n = reads so far this match. */
+export const READ_HIT = [
+  'I knew you would.',
+  'Again. I knew.',
+  'Three times now. I can see you.',
+  'Four. You are very easy to read.',
+  'Five. I knew every move you made.',
+] as const;
+export const readHit = (n: number): string => READ_HIT[Math.min(Math.max(n, 1), 5) - 1]!;
+/** Spoken when the guess was wrong; cycles by how many times it has been fooled this match. */
+export const READ_MISS = [
+  'You surprised me.',
+  'I did not see that coming.',
+  'Again you surprised me. I am adjusting.',
+  'That was not the person I was told about.',
+  'I cannot see you at all.',
+] as const;
+export const readMiss = (n: number): string => READ_MISS[Math.min(Math.max(n, 1), 5) - 1]!;
+/** Epilogue: how often it read you. */
+export const readLedger = (n: number): string => (n === 0 ? 'I never read you. Not once.' : `I read you ${count(n)}.`);
+
 // ---------------------------------------------------------------- enumeration
 export function enumerateAllLines(): string[] {
   const out = new Set<string>();
   const moves: Move[] = ['E', 'S', 'D'];
   const add = (s: string) => out.add(s);
   INTRO_FIRST.forEach(add);
+  INTRO_DAILY.forEach(add);
+  READ_HIT.forEach(add);
+  READ_MISS.forEach(add);
+  for (let n = 0; n <= 5; n++) add(readLedger(n));
   INTRO_RETURNING.forEach(add);
   FINAL_ROUND_OPENER.forEach(add);
   for (const p of Object.values(CLAIM_LINES)) for (const arr of Object.values(p)) arr.forEach(add);
