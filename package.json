@@ -1,0 +1,29 @@
+{
+  "name": "deadhand-second-light",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "DEADHAND: SECOND LIGHT — a cinematic psychological thriller against an adaptive AI adversary.",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "eval": "tsx scripts/eval.ts",
+    "voice:list": "tsx scripts/voice-catalog.ts",
+    "voice:render": "tsx scripts/render-voice.ts",
+    "trace": "tsx scripts/trace.ts"
+  },
+  "dependencies": {
+    "three": "^0.188.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/three": "^0.188.0",
+    "tsx": "^4.23.16",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.5",
+    "vitest": "^5.1.2"
+  }
+}

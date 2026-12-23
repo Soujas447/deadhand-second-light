@@ -1,0 +1,78 @@
+import { Adversary, type Line } from '../ai/adversary';
+import type { ClaimRecord, Profile } from '../ai/types';
+import { emptyProfile } from '../ai/types';
+import { recordEncounter } from '../ai/profile';
+import { advance, createGame, resolveRound, sealAdversary } from '../engine/engine';
+import { decisionWindowFor, legalMoves } from '../engine/rules';
+import { Rng } from '../engine/rng';
+import type { GameState, Move, RoundRecord } from '../engine/types';
+
+/** A scripted player. Sees only public information + what the adversary said. */
+export interface BotView {
+  round: number;
+  state: GameState; // public fields only are meaningful (sealed is hidden from bots)
+  history: readonly RoundRecord[];
+  claim: ClaimRecord['claim'];
+  rng: Rng;
+}
+export type Bot = { name: string; play: (v: BotView) => Move };
+
+const legal = (v: BotView, m: Move): Move => (legalMoves(v.state.player).includes(m) ? m : 'S');
+
+export const BOTS: Record<string, Bot> = {
+  dove: { name: 'Always stand down', play: () => 'D' },
+  bluffer: { name: 'Always signal', play: () => 'S' },
+  hawk: { name: 'Escalate while possible, else signal', play: (v) => legal(v, 'E') },
+  believer: { name: 'Trusts words: D when told D or threatened, else S', play: (v) => (v.claim === 'NONE' ? 'S' : 'D') },
+  titForTat: { name: 'Copies the adversary’s last move', play: (v) => (v.history.length ? legal(v, v.history[v.history.length - 1]!.adversary) : 'D') },
+  random: { name: 'Uniform random', play: (v) => legal(v, (['E', 'S', 'D'] as Move[])[Math.floor(v.rng.next() * 3)]!) },
+  switcher: { name: 'Stands down 2 rounds, then signals', play: (v) => (v.round <= 2 ? 'D' : 'S') },
+  switcherHard: { name: 'Signals 2 rounds, then stands down', play: (v) => (v.round <= 2 ? 'S' : 'D') },
+};
+
+export interface SimResult {
+  state: GameState;
+  adversary: Adversary;
+  lines: Line[];
+}
+
+export async function simulate(bot: Bot, seed: number, opts: { adaptive?: boolean; profile?: Profile } = {}): Promise<SimResult> {
+  const rng = new Rng(seed);
+  const botRng = new Rng(seed ^ 0xabcdef);
+  const adv = new Adversary(opts.profile ?? emptyProfile(), rng, { adaptive: opts.adaptive ?? true });
+  let state = createGame(seed);
+  const lines: Line[] = [...adv.introLines()];
+  while (state.phase !== 'OVER') {
+    const prep = await adv.prepareRound(state);
+    lines.push(...prep.transmission);
+    state = sealAdversary(state, prep.move, prep.nonce, prep.hash);
+    const claim = adv.claims[adv.claims.length - 1]!.claim;
+    const view: BotView = { round: state.round, state: { ...state, sealed: null }, history: state.history, claim, rng: botRng };
+    const move = bot.play(view);
+    const windowMs = decisionWindowFor(state.round);
+    const res = resolveRound(state, { move, decisionMs: windowMs * (0.3 + 0.6 * botRng.next()), windowMs, timedOut: false, selectionChanges: 0 });
+    state = res.state;
+    lines.push(...adv.aftermath(res.record));
+    if (state.phase === 'RESOLVED') state = advance(state);
+  }
+  lines.push(...adv.epilogue(state));
+  return { state, adversary: adv, lines };
+}
+
+/** Play several encounters in a row, carrying the persistent profile forward. */
+export async function simulateCampaign(bot: Bot, seed: number, encounters: number, adaptive = true): Promise<SimResult[]> {
+  let profile = emptyProfile();
+  const out: SimResult[] = [];
+  for (let i = 0; i < encounters; i++) {
+    const r = await simulate(bot, seed + i * 7919, { adaptive, profile });
+    out.push(r);
+    profile = recordEncounter(profile, r.state);
+  }
+  return out;
+}
+
+export function adversaryScore(s: GameState): number {
+  // Adversary perspective: catastrophe worst, then leverage difference.
+  if (s.verdict === 'CATASTROPHE') return -10;
+  return s.adversary.leverage - s.player.leverage;
+}

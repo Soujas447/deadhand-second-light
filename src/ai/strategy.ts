@@ -1,0 +1,173 @@
+import { RULES, legalMoves, multiplierFor, resolveMatrix, tensionAfter } from '../engine/rules';
+import type { GameState, Move } from '../engine/types';
+import { MOVES } from '../engine/types';
+import type { Rng } from '../engine/rng';
+import { computeBelief, type Belief } from './beliefs';
+import type { BehaviourMemory } from './memory';
+import { CLAIMS, type Claim, type ClaimRecord, type Persona, type Profile, type Stance } from './types';
+
+/**
+ * Strategic decision system. Deterministic given (state, history, rng seed).
+ *
+ * The adversary jointly chooses (move, claim): what it will do and what it will
+ * say. For each candidate claim it asks the belief model how the player tends
+ * to respond to that claim, then scores every legal move by expected utility.
+ * Stances add explicit, logged biases (probing, testing, restoring credibility)
+ * and persona sets temperature and the cost of lying.
+ */
+export interface Option {
+  move: Move;
+  claim: Claim;
+  eu: number;
+  bias: number;
+  score: number;
+  prob: number;
+}
+
+export interface Decision {
+  move: Move;
+  claim: Claim;
+  stance: Stance;
+  persona: Persona;
+  belief: Belief; // belief under the chosen claim
+  beliefNeutral: Belief; // belief under NONE (for display)
+  options: Option[];
+  reasons: string[];
+}
+
+export interface StrategyConfig {
+  /** If false, adversary ignores history (non-adaptive baseline for evaluation). */
+  adaptive: boolean;
+}
+
+const CATASTROPHE_COST = 12;
+
+/**
+ * Adversary utility of (adversary move a, player move m) this round.
+ * `nextP` (the current belief about the player) enables a one-round lookahead:
+ * the probability that, even if the adversary stands down next round, the
+ * player's likely move pushes tension over the Deadhand threshold.
+ */
+export function utility(state: GameState, a: Move, m: Move, nextP?: Record<Move, number>): number {
+  const round = state.round;
+  const mult = multiplierFor(round);
+  const remaining = state.totalRounds - round;
+  if (a === 'E' && m === 'E') return -CATASTROPHE_COST;
+  const r = resolveMatrix(m, a, state.player.credibility, state.adversary.credibility);
+  const t = tensionAfter(state.tension, m, a);
+  if (t >= RULES.maxTension) return -CATASTROPHE_COST;
+  let u = (r.lev.adversary - r.lev.player) * mult;
+  if (remaining > 0) {
+    u -= 0.045 * Math.max(0, t - 50); // general unease as tension rises
+    if (nextP) {
+      let pDoom = 0;
+      for (const n of MOVES) if (t + RULES.tensionDelta[n] + RULES.tensionDelta.D >= RULES.maxTension) pDoom += nextP[n];
+      u -= CATASTROPHE_COST * 0.8 * pDoom;
+    }
+    if (a === 'E') u -= 0.55; // a spent warhead is future leverage lost
+    if (r.exposed === 'adversary') u -= 0.7;
+    if (r.exposed === 'player') u += 0.3;
+  }
+  return u;
+}
+
+const LIE_COST: Record<Persona, number> = { DIPLOMAT: 1.1, ANALYST: 0.35, WITNESS: 0.15 };
+const TEMPERATURE: Record<Persona, number> = { DIPLOMAT: 0.85, ANALYST: 0.45, WITNESS: 0.3 };
+
+function isLie(claim: Claim, move: Move): boolean {
+  if (claim === 'CLAIM_DOWN') return move !== 'D';
+  if (claim === 'CLAIM_REAL') return move !== 'E';
+  return false;
+}
+
+export interface DecideInput {
+  state: GameState; // phase READY, state.round = completed rounds
+  claims: readonly ClaimRecord[];
+  profile: Profile;
+  memory: BehaviourMemory;
+  persona: Persona;
+  rng: Rng;
+  config: StrategyConfig;
+}
+
+export function decide(input: DecideInput): Decision {
+  const { claims, profile, memory, persona, rng, config } = input;
+  // Score as if the upcoming round is in progress.
+  const state: GameState = { ...input.state, round: input.state.round + 1 };
+  const legal = legalMoves(state.adversary);
+  const reasons: string[] = [];
+  const history = config.adaptive ? state.history : [];
+  const claimLog = config.adaptive ? claims : [];
+  const prof = config.adaptive ? profile : { ...profile, encounters: 0, moveCounts: { E: 0, S: 0, D: 0 } };
+
+  const beliefs = {} as Record<Claim, Belief>;
+  for (const c of CLAIMS) {
+    beliefs[c] = computeBelief({ history, claims: claimLog, profile: prof, claim: c, playerWarheads: state.player.warheads });
+  }
+  const neutral = beliefs.NONE;
+  const conf = neutral.confidence;
+
+  // ---- Stance selection (explicit, logged) ----
+  let stance: Stance = conf >= 0.35 ? 'EXPLOIT' : 'PROBE';
+  const bias: Partial<Record<Move, number>> = {};
+  const last = state.history[state.history.length - 1];
+  const prev = state.history[state.history.length - 2];
+
+  if (!config.adaptive) {
+    stance = 'HOLD';
+    reasons.push('non-adaptive baseline: ignores all player history');
+  } else if (stance === 'PROBE') {
+    // Probing is worth more early and less when the player looks likely to escalate.
+    const early = state.round <= 2 ? 1 : 0.3;
+    bias.S = 0.35 * early * Math.max(0, 1 - 2 * neutral.p.E);
+    reasons.push(`low confidence (${conf.toFixed(2)}): ${bias.S > 0.05 ? 'probe with a signal to learn how they respond to threat' : 'uncertain; rely on expected utility'}`);
+  } else {
+    reasons.push(`confidence ${conf.toFixed(2)}: exploit predicted behaviour`);
+  }
+
+  if (config.adaptive && memory.adversaryExposed.length > 0 && state.adversary.warheads > 0 && neutral.p.D > 0.45 && state.adversary.credibility < RULES.startCredibility && state.tension < 56) {
+    stance = 'RESTORE_CREDIBILITY';
+    bias.E = (bias.E ?? 0) + 0.6;
+    reasons.push(`its signal was exposed in round ${memory.adversaryExposed.join(', ')}; a real escalation restores credibility`);
+  }
+
+  if (config.adaptive && last && prev && last.adversary === prev.adversary && conf >= 0.5 && state.round < state.totalRounds) {
+    const own = last.adversary;
+    if (rng.next() < 0.4) {
+      stance = 'TEST';
+      for (const m of MOVES) if (m !== own) bias[m] = (bias[m] ?? 0) + 0.5;
+      reasons.push(`it played ${own} twice; breaking its own pattern to test the player's assumption`);
+    }
+  }
+
+  // ---- Expected utility per (move, claim) ----
+  const temp = config.adaptive ? TEMPERATURE[persona] : 0.9;
+  const lieCost = LIE_COST[persona];
+  const options: Option[] = [];
+  for (const c of CLAIMS) {
+    const b = beliefs[c];
+    for (const a of legal) {
+      let eu = 0;
+      for (const m of MOVES) if (b.p[m] > 0) eu += b.p[m] * utility(state, a, m, neutral.p);
+      const bOpt = (bias[a] ?? 0) - (isLie(c, a) ? lieCost : 0) - (c === 'NONE' ? 0.05 : 0);
+      options.push({ move: a, claim: c, eu, bias: bOpt, score: eu + bOpt, prob: 0 });
+    }
+  }
+  const max = Math.max(...options.map((o) => o.score));
+  const ws = options.map((o) => Math.exp((o.score - max) / temp));
+  const sum = ws.reduce((x, y) => x + y, 0);
+  options.forEach((o, i) => (o.prob = ws[i]! / sum));
+  const chosen = options[rng.pick(ws)]!;
+
+  // Stance relabel: a retreat chosen because the player is likely to escalate.
+  if (chosen.move === 'D' && (neutral.p.E >= 0.4 || state.tension >= 68) && stance !== 'TEST') {
+    stance = 'CONCEDE';
+    reasons.push(neutral.p.E >= 0.4 ? `P(player escalates) = ${neutral.p.E.toFixed(2)}: concede rather than risk catastrophe` : `tension ${state.tension}: de-escalate before the Deadhand threshold`);
+  }
+  if (isLie(chosen.claim, chosen.move)) reasons.push(`claims ${chosen.claim === 'CLAIM_DOWN' ? 'it will stand down' : 'its threat is real'} while sealed on ${chosen.move} (deception; lie cost ${lieCost})`);
+
+  // Validation: the strategy can never emit an illegal move.
+  if (!legal.includes(chosen.move)) throw new Error(`strategy produced illegal move ${chosen.move}`);
+
+  return { move: chosen.move, claim: chosen.claim, stance, persona, belief: beliefs[chosen.claim], beliefNeutral: neutral, options, reasons };
+}

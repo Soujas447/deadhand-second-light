@@ -1,0 +1,75 @@
+# DEADHAND: SECOND LIGHT — Formal Rules (v1)
+
+The engine in `src/engine/` implements exactly these rules. The tests in `tests/engine.test.ts` cover every cell of the matrix and every edge case below.
+
+## Sides and resources
+
+Two sides, **PLAYER** and **ADVERSARY**. Each starts with:
+
+| Resource | Start | Visibility | Meaning |
+|---|---|---|---|
+| Warheads | 2 | public | Spent by ESCALATE. With 0 left, ESCALATE is illegal. |
+| Credibility | 2 | public | Lost when a SIGNAL is exposed. At 0, a successful SIGNAL earns no leverage. |
+| Leverage | 0 | public | Confrontation score. Decides the survival verdict. |
+
+Shared: **Tension** starts at 20, runs from 0 to 100, and is public. At **≥ 100** after a round resolves, the Deadhand system fires automatically: CATASTROPHE.
+
+## Moves
+
+| Move | Code | Effect on tension (per side) | Cost |
+|---|---|---|---|
+| ESCALATE | `E` | +20 | 1 warhead |
+| SIGNAL | `S` | +12 | none (risk: exposure) |
+| STAND DOWN | `D` | −8 | none |
+
+Tension change = sum of both sides' deltas, clamped to [0, 100].
+
+## Round structure
+
+5 rounds. Round 5 is **THE FINAL COMMITMENT**: leverage awards are ×2.
+
+1. **Seal.** The adversary chooses first and seals its move. The engine stores `SHA-256(move|round|nonce)` and the move cannot change afterwards. The hash is shown (dev mode) before the player chooses and is verifiable at reveal.
+2. **Transmission.** The adversary speaks. It may tell the truth or lie about its sealed move.
+3. **Decision window.** 12 s (15 s in round 5). The player may change selection freely. Holding the selection for 0.9 s locks it.
+4. **Timeout.** If the window expires with nothing locked, the player's move is **STAND DOWN** (`timedOut = true`).
+5. **Silence.** Both locked. No sound, no movement.
+6. **Reveal and resolution.**
+7. **Aftermath.** The adversary responds. Next round, or the end.
+
+## Outcome matrix (row = one side, column = the other; symmetric)
+
+| | vs E | vs S | vs D |
+|---|---|---|---|
+| **E** | **CATASTROPHE** (mutual) | E +2 leverage; S side *exposed* (credibility −1) | E +2 leverage |
+| **S** | (see E vs S) | Standoff: no leverage | S +1 leverage if its credibility > 0 (checked *before* this round), else 0 |
+| **D** | (see E vs D) | (see S vs D) | Restraint: no leverage |
+
+Leverage awards are multiplied by 2 in round 5. Credibility loss is not multiplied.
+
+### Resolution order (deterministic)
+
+1. Validate both moves (legal against warheads). Illegal moves are rejected and the round does not resolve.
+2. Spend warheads for each E.
+3. If both played E: CATASTROPHE (`cause = MUTUAL`). Stop.
+4. Apply leverage and exposure per the matrix.
+5. Apply tension delta and clamp.
+6. If tension ≥ 100: CATASTROPHE (`cause = DEADHAND`). Stop.
+7. If this was round 5: compute the verdict.
+
+## Verdicts
+
+| Verdict | Condition |
+|---|---|
+| `CATASTROPHE` | Mutual escalation, or tension ≥ 100 |
+| `ACCORD` | Survived, leverage equal, and both stood down in round 5 |
+| `PARITY` | Survived, leverage equal |
+| `PREVAILED` | Survived, player leverage > adversary leverage |
+| `YIELDED` | Survived, player leverage < adversary leverage |
+
+## Edge cases
+
+- **No warheads:** E is unavailable in the UI and rejected by the engine. The adversary's strategy masks E out before choosing.
+- **Repeated / rapid input:** only the first lock counts. Inputs after a lock are ignored. Input outside the decision window is ignored.
+- **Refresh mid-round:** the sealed move, nonce and full log are saved in `sessionStorage`. On reload the run resumes at the start of the current decision window with the *same* sealed move.
+- **Adversary dialogue never sees the player's current move.** The dialogue builder takes the behavioural memory of *completed* rounds plus the adversary's own sealed move.
+- **Honesty:** sealing protects against the adversary cheating. A client-side game can still be inspected with devtools by a determined player. That is out of scope.
