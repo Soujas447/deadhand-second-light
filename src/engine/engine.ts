@@ -49,7 +49,7 @@ export function resolveRound(state: GameState, decision: PlayerDecision): { stat
   if (p === 'E') player.warheads -= 1;
   if (a === 'E') adversary.warheads -= 1;
 
-  const m = resolveMatrix(p, a, state.player.credibility, state.adversary.credibility);
+  const m = resolveMatrix(p, a, state.player.credibility, state.adversary.credibility, state.player.warheads, state.adversary.warheads);
   const mult = multiplierFor(round);
   const tensionBefore = state.tension;
   let tension = tensionBefore;
@@ -66,7 +66,7 @@ export function resolveRound(state: GameState, decision: PlayerDecision): { stat
     adversary.leverage += leverageDelta.adversary;
     if (m.exposed === 'player') player.credibility = Math.max(0, player.credibility - 1);
     if (m.exposed === 'adversary') adversary.credibility = Math.max(0, adversary.credibility - 1);
-    tension = tensionAfter(tensionBefore, p, a);
+    tension = tensionAfter(tensionBefore, p, a, state.player.warheads, state.adversary.warheads);
     if (tension >= RULES.maxTension) catastrophe = 'DEADHAND';
   }
 

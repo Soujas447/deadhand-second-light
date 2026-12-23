@@ -6,14 +6,14 @@ Score = adversary leverage − player leverage (catastrophe = −10). "Baseline"
 
 | Player bot | Adaptive score | Baseline score | Δ | Adaptive catastrophe | Baseline catastrophe | Adv. wins (adaptive) | Prediction accuracy (rounds 2–5) |
 |---|---|---|---|---|---|---|---|
-| Always stand down | 6.76 | 4.79 | +1.97 | 0.0% | 0.0% | 100.0% | 100.0% |
+| Always stand down | 6.76 | 4.77 | +1.99 | 0.0% | 0.0% | 100.0% | 100.0% |
 | Always signal | -2.04 | -3.23 | +1.18 | 0.0% | 1.6% | 33.6% | 100.0% |
-| Escalate while possible, else signal | -6.74 | -7.13 | +0.39 | 4.8% | 14.2% | 0.0% | 75.1% |
-| Trusts words: D when told D or threatened, else S | 4.02 | 2.06 | +1.96 | 0.0% | 0.0% | 93.0% | 68.8% |
-| Copies the adversary’s last move | 3.26 | 1.41 | +1.85 | 2.2% | 1.8% | 82.0% | 54.9% |
-| Uniform random | -2.42 | -2.67 | +0.25 | 15.0% | 10.6% | 29.6% | 36.7% |
-| Stands down 2 rounds, then signals | 3.76 | 1.15 | +2.60 | 0.0% | 0.0% | 86.0% | 52.1% |
-| Signals 2 rounds, then stands down | 4.05 | 2.45 | +1.60 | 0.0% | 0.0% | 100.0% | 53.3% |
+| Escalate while possible, else signal | 0.07 | -1.18 | +1.26 | 4.4% | 10.2% | 50.4% | 75.1% |
+| Trusts words: D when told D or threatened, else S | 4.01 | 2.06 | +1.95 | 0.0% | 0.0% | 93.0% | 68.8% |
+| Copies the adversary’s last move | 3.26 | 1.40 | +1.86 | 2.2% | 1.8% | 82.0% | 54.9% |
+| Uniform random | -1.55 | -1.93 | +0.38 | 14.4% | 9.8% | 36.4% | 36.6% |
+| Stands down 2 rounds, then signals | 3.76 | 1.16 | +2.61 | 0.0% | 0.0% | 86.0% | 52.1% |
+| Signals 2 rounds, then stands down | 4.04 | 2.45 | +1.60 | 0.0% | 0.0% | 100.0% | 53.3% |
 
 Random players are included as a control: there is nothing to learn, so prediction accuracy should stay near 33% and the adaptive advantage should be small. If it were large, the "adaptation" would be suspect.
 
@@ -59,5 +59,5 @@ Reasons logged by the strategy system:
 |---|---|---|---|
 | 1 | S | 8 | You have stood down twice. |
 | 2 | D | 6 | Last time, at the end, you stood down. |
-| 3 | E | 7 | Last time, at the end, you stood down. |
-| 4 | S | 8 | Last time, at the end, you stood down. |
+| 3 | E | 4 | Last time, at the end, you stood down. |
+| 4 | S | 6 | Last time, at the end, you stood down. |

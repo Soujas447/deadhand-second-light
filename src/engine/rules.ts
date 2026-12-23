@@ -38,8 +38,13 @@ export interface MatrixResult {
   mutualCatastrophe: boolean;
 }
 
+/** A signal is a credible threat only while its side has credibility and a warhead to back it. */
+export function signalCredible(cred: number, warheads: number): boolean {
+  return cred > 0 && warheads > 0;
+}
+
 /**
- * Pure outcome matrix. Credibility values are those *before* the round.
+ * Pure outcome matrix. Credibility and warhead values are those *before* the round.
  * Returns base leverage (before final-round multiplier).
  */
 export function resolveMatrix(
@@ -47,6 +52,8 @@ export function resolveMatrix(
   a: Move,
   pCred: number,
   aCred: number,
+  pWarheads = 1,
+  aWarheads = 1,
 ): MatrixResult {
   const none = { player: 0, adversary: 0 };
   if (p === 'E' && a === 'E') {
@@ -68,19 +75,25 @@ export function resolveMatrix(
     return { kind: 'STANDOFF', winner: null, exposed: null, lev: none, mutualCatastrophe: false };
   }
   if (p === 'S' && a === 'D') {
-    return pCred > 0
+    return signalCredible(pCred, pWarheads)
       ? { kind: 'BLUFF_WINS', winner: 'player', exposed: null, lev: { player: 1, adversary: 0 }, mutualCatastrophe: false }
       : { kind: 'BLUFF_IGNORED', winner: null, exposed: null, lev: none, mutualCatastrophe: false };
   }
   if (p === 'D' && a === 'S') {
-    return aCred > 0
+    return signalCredible(aCred, aWarheads)
       ? { kind: 'BLUFF_WINS', winner: 'adversary', exposed: null, lev: { player: 0, adversary: 1 }, mutualCatastrophe: false }
       : { kind: 'BLUFF_IGNORED', winner: null, exposed: null, lev: none, mutualCatastrophe: false };
   }
   return { kind: 'RESTRAINT', winner: null, exposed: null, lev: none, mutualCatastrophe: false };
 }
 
-export function tensionAfter(before: number, p: Move, a: Move): number {
-  const t = before + RULES.tensionDelta[p] + RULES.tensionDelta[a];
+/** Tension a move adds. A signal from a side with no warheads frightens no one: it adds nothing. */
+export function tensionDeltaFor(m: Move, warheads: number): number {
+  return m === 'S' && warheads <= 0 ? 0 : RULES.tensionDelta[m];
+}
+
+/** Warheads are those held *before* the round (an escalation spends one, but still counts). */
+export function tensionAfter(before: number, p: Move, a: Move, pWarheads = 1, aWarheads = 1): number {
+  const t = before + tensionDeltaFor(p, pWarheads) + tensionDeltaFor(a, aWarheads);
   return Math.max(0, Math.min(RULES.maxTension, t));
 }

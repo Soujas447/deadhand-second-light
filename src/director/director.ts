@@ -204,7 +204,7 @@ export class Director {
         onHoldCancel: () => this.audio.holdStop(),
         onLock: () => this.audio.lock(),
         onTick: () => this.audio.tick(),
-      });
+      }, this.state);
       this.ui.clearSubs();
 
       // THE SILENCE

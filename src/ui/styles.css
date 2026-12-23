@@ -89,6 +89,17 @@ body.playing.choosing, body.playing.ended { cursor: default; }
 .seal b { color: var(--bone-dim); font-weight: normal; }
 .seal .ok { color: #9fb89a; }
 
+/* payoff strip: teaches the matrix in place, from engine-computed previews */
+.payoff { position: absolute; left: 50%; transform: translateX(-50%); bottom: calc(var(--bar) + 25vh); width: min(70vw, 900px); text-align: center; transition: opacity 0.5s; }
+.payoff .hint { font-family: var(--serif); font-style: italic; font-size: 13px; color: var(--bone-dim); text-shadow: 0 0 12px #000; }
+.payoff .row { display: flex; justify-content: center; gap: 2.4vw; }
+.payoff .pc { flex: 1; max-width: 260px; padding: 10px 12px; border-top: 1px solid var(--bone-faint); font-family: var(--serif); font-size: 13px; color: var(--bone); text-shadow: 0 0 12px #000; background: linear-gradient(rgba(0,0,0,0.28), rgba(0,0,0,0)); }
+.payoff .pc .if { display: block; font-family: var(--sans); font-size: 8.5px; letter-spacing: 0.4em; text-transform: uppercase; color: var(--bone-dim); margin-bottom: 6px; }
+.payoff .pc .tn { display: block; font-family: var(--mono); font-size: 9px; color: var(--bone-faint); margin-top: 5px; letter-spacing: 0.1em; }
+.payoff .pc.gain { border-color: #9fb89a; }
+.payoff .pc.loss { border-color: var(--amber); }
+.payoff .pc.doom { border-color: var(--vermilion); color: #f0b4a2; }
+
 /* ---------- reveal ---------- */
 .reveal { position: absolute; left: 0; right: 0; top: 50%; transform: translateY(-50%); display: flex; justify-content: center; gap: 12vw; text-align: center; opacity: 0; transition: opacity 0.25s; }
 .reveal.show { opacity: 1; }
@@ -99,6 +110,7 @@ body.playing.choosing, body.playing.ended { cursor: default; }
 .reveal .col .lie { margin-top: 1.1em; font-family: var(--serif); font-style: italic; font-size: 13px; color: var(--bone-dim); }
 .outcome { position: absolute; left: 0; right: 0; top: calc(50% + 9vh); text-align: center; font-size: 10px; letter-spacing: 0.5em; color: var(--bone-dim); opacity: 0; transition: opacity 0.8s; text-transform: uppercase; }
 .outcome.show { opacity: 1; }
+.outcome .why { display: block; margin-top: 1.3em; font-family: var(--serif); font-style: italic; text-transform: none; letter-spacing: 0.02em; font-size: 14px; color: var(--bone); }
 .outcome .delta { display: block; margin-top: 1.2em; font-family: var(--mono); letter-spacing: 0.2em; font-size: 9px; color: var(--bone-faint); }
 
 /* ---------- ending ---------- */

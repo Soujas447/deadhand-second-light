@@ -9,7 +9,7 @@ Two sides, **PLAYER** and **ADVERSARY**. Each starts with:
 | Resource | Start | Visibility | Meaning |
 |---|---|---|---|
 | Warheads | 2 | public | Spent by ESCALATE. With 0 left, ESCALATE is illegal. |
-| Credibility | 2 | public | Lost when a SIGNAL is exposed. At 0, a successful SIGNAL earns no leverage. |
+| Credibility | 2 | public | Lost when a SIGNAL is exposed. At 0, a successful SIGNAL earns no leverage. A side with **no warheads left** is in the same position: its SIGNAL is an empty threat. |
 | Leverage | 0 | public | Confrontation score. Decides the survival verdict. |
 
 Shared: **Tension** starts at 20, runs from 0 to 100, and is public. At **≥ 100** after a round resolves, the Deadhand system fires automatically: CATASTROPHE.
@@ -22,7 +22,7 @@ Shared: **Tension** starts at 20, runs from 0 to 100, and is public. At **≥ 10
 | SIGNAL | `S` | +12 | none (risk: exposure) |
 | STAND DOWN | `D` | −8 | none |
 
-Tension change = sum of both sides' deltas, clamped to [0, 100].
+Tension change = sum of both sides' deltas, clamped to [0, 100]. **Empty threats:** a SIGNAL from a side holding no warheads adds 0 tension (and, per the matrix, earns no leverage). This closes the "escalate twice, then signal" exploit: once a hawk has spent its warheads, it can no longer use the tension it built as a shield.
 
 ## Round structure
 
@@ -41,7 +41,7 @@ Tension change = sum of both sides' deltas, clamped to [0, 100].
 | | vs E | vs S | vs D |
 |---|---|---|---|
 | **E** | **CATASTROPHE** (mutual) | E +2 leverage; S side *exposed* (credibility −1) | E +2 leverage |
-| **S** | (see E vs S) | Standoff: no leverage | S +1 leverage if its credibility > 0 (checked *before* this round), else 0 |
+| **S** | (see E vs S) | Standoff: no leverage | S +1 leverage if its credibility > 0 **and** it still holds a warhead (both checked *before* this round), else 0 |
 | **D** | (see E vs D) | (see S vs D) | Restraint: no leverage |
 
 Leverage awards are multiplied by 2 in round 5. Credibility loss is not multiplied.

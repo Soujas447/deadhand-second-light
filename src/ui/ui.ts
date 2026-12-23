@@ -2,6 +2,7 @@ import type { Line } from '../ai/adversary';
 import { RULES } from '../engine/rules';
 import type { GameState, Move, PlayerDecision, RoundRecord, Verdict } from '../engine/types';
 import { MOVE_NAME } from '../engine/types';
+import { explainRecord, previewOutcome, previewText } from '../engine/preview';
 
 const h = <K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, html?: string): HTMLElementTagNameMap[K] => {
   const e = document.createElement(tag);
@@ -144,10 +145,28 @@ export class UI {
    * The commitment. Select with 1/2/3, arrows or pointer; HOLD (key, Space,
    * Enter or pointer) for RULES.lockHoldMs to lock. Times out to STAND DOWN.
    */
-  choose(legal: Move[], windowMs: number, cb: ChooseCallbacks): Promise<PlayerDecision> {
+  choose(legal: Move[], windowMs: number, cb: ChooseCallbacks, state?: GameState): Promise<PlayerDecision> {
     const wrap = h('div', 'choices');
     const timer = h('div', 'timer', '<div class="t"></div>');
     const prompt = h('div', 'prompt', 'Select · then hold to commit');
+    // Payoff strip: what the selected move does against each of its possible moves.
+    const payoff = h('div', 'payoff');
+    const renderPayoff = (m: Move | null) => {
+      if (!state) return;
+      if (!m) {
+        payoff.innerHTML = `<div class="hint">Most leverage after five rounds wins. Both escalate, everyone loses. Tension at 100, everyone loses.</div>`;
+        return;
+      }
+      const cols = (['E', 'S', 'D'] as Move[])
+        .filter((a) => a !== 'E' || state.adversary.warheads > 0)
+        .map((a) => {
+          const v = previewOutcome(state, m, a);
+          return `<div class="pc ${v.doom ? 'doom' : v.you > v.it ? 'gain' : v.it > v.you ? 'loss' : ''}"><span class="if">If it ${a === 'E' ? 'escalates' : a === 'S' ? 'bluffs' : 'stands down'}</span>${previewText(v)}<span class="tn">tension → ${v.tension}</span></div>`;
+        })
+        .join('');
+      payoff.innerHTML = `<div class="row">${cols}</div>`;
+    };
+    renderPayoff(null);
     const order: Move[] = ['E', 'S', 'D'];
     const keys: Record<Move, string> = { E: '1', S: '2', D: '3' };
     const buttons = new Map<Move, HTMLButtonElement>();
@@ -160,6 +179,7 @@ export class UI {
       buttons.set(m, b);
     }
     this.root.append(wrap, timer, prompt);
+    if (state) this.root.append(payoff);
     document.body.classList.add('choosing');
     const t0 = performance.now();
     let selected: Move | null = null;
@@ -186,6 +206,8 @@ export class UI {
         }
         prompt.style.opacity = '0';
         timer.style.opacity = '0';
+        payoff.style.opacity = '0';
+        setTimeout(() => payoff.remove(), 600);
         setTimeout(() => {
           wrap.style.opacity = '0';
           setTimeout(() => {
@@ -203,6 +225,7 @@ export class UI {
           selected = m;
           cb.onSelect();
           prompt.textContent = 'Hold to commit';
+          renderPayoff(m);
         }
         for (const [k, b] of buttons) b.classList.toggle('sel', k === m);
       };
@@ -250,7 +273,13 @@ export class UI {
           select(m);
           beginHold();
         });
-        b.addEventListener('pointerleave', () => cancelHold());
+        b.addEventListener('pointerleave', () => {
+          cancelHold();
+          renderPayoff(selected);
+        });
+        b.addEventListener('pointerenter', () => {
+          if (!done && legal.includes(m)) renderPayoff(m);
+        });
       }
       addEventListener('keydown', onKey);
       addEventListener('keyup', onKeyUp);
@@ -294,13 +323,13 @@ export class UI {
     el.innerHTML = `<div class="col"><div class="who">YOU</div><div class="mv ${rec.player}">${MOVE_NAME[rec.player]}</div>${rec.timedOut ? '<div class="lie">You did not choose.</div>' : ''}</div>
       <div class="col"><div class="who">IT</div><div class="mv ${rec.adversary}">${MOVE_NAME[rec.adversary]}</div>${lieText ? `<div class="lie">${lieText}</div>` : ''}</div>`;
     const out = h('div', 'outcome');
-    out.innerHTML = `${outcomeText(rec)}<span class="delta">${deltaText(rec)}</span>`;
+    out.innerHTML = `${outcomeText(rec)}<span class="why">${explainRecord(rec)}</span><span class="delta">${deltaText(rec)}</span>`;
     this.root.append(el, out);
     await wait(30);
     el.classList.add('show');
     await wait(1300);
     out.classList.add('show');
-    await wait(2600);
+    await wait(3400);
     el.style.transition = out.style.transition = 'opacity 1.2s';
     el.classList.remove('show');
     out.classList.remove('show');

@@ -1,4 +1,4 @@
-import { RULES, legalMoves, multiplierFor, resolveMatrix, tensionAfter } from '../engine/rules';
+import { RULES, legalMoves, multiplierFor, resolveMatrix, tensionAfter, tensionDeltaFor } from '../engine/rules';
 import type { GameState, Move } from '../engine/types';
 import { MOVES } from '../engine/types';
 import type { Rng } from '../engine/rng';
@@ -53,15 +53,16 @@ export function utility(state: GameState, a: Move, m: Move, nextP?: Record<Move,
   const mult = multiplierFor(round);
   const remaining = state.totalRounds - round;
   if (a === 'E' && m === 'E') return -CATASTROPHE_COST;
-  const r = resolveMatrix(m, a, state.player.credibility, state.adversary.credibility);
-  const t = tensionAfter(state.tension, m, a);
+  const r = resolveMatrix(m, a, state.player.credibility, state.adversary.credibility, state.player.warheads, state.adversary.warheads);
+  const t = tensionAfter(state.tension, m, a, state.player.warheads, state.adversary.warheads);
+  const pWarNext = state.player.warheads - (m === 'E' ? 1 : 0);
   if (t >= RULES.maxTension) return -CATASTROPHE_COST;
   let u = (r.lev.adversary - r.lev.player) * mult;
   if (remaining > 0) {
     u -= 0.045 * Math.max(0, t - 50); // general unease as tension rises
     if (nextP) {
       let pDoom = 0;
-      for (const n of MOVES) if (t + RULES.tensionDelta[n] + RULES.tensionDelta.D >= RULES.maxTension) pDoom += nextP[n];
+      for (const n of MOVES) if (t + tensionDeltaFor(n, pWarNext) + RULES.tensionDelta.D >= RULES.maxTension && (n !== 'E' || pWarNext > 0)) pDoom += nextP[n];
       u -= CATASTROPHE_COST * 0.8 * pDoom;
     }
     if (a === 'E') u -= 0.55; // a spent warhead is future leverage lost

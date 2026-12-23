@@ -117,3 +117,39 @@ describe('commit-reveal', () => {
     expect(await verifySeal(h, 'D', 3, 'abc')).toBe(false);
   });
 });
+
+describe('empty threats (no warheads)', () => {
+  it('a signal with no warheads earns nothing and adds no tension', async () => {
+    const { createGame, sealAdversary, resolveRound, advance } = await import('../src/engine/engine');
+    let s = createGame(3);
+    const dec = (move: 'E' | 'S' | 'D') => ({ move, decisionMs: 1000, windowMs: 12000, timedOut: false, selectionChanges: 0 });
+    const step = (p: 'E' | 'S' | 'D', a: 'E' | 'S' | 'D') => resolveRound(sealAdversary(s, a, 'n', 'h'), dec(p));
+    s = advance(step('E', 'D').state);
+    s = advance(step('E', 'D').state);
+    expect(s.player.warheads).toBe(0);
+    const before = s.tension;
+    const { record } = step('S', 'D');
+    expect(record.kind).toBe('BLUFF_IGNORED');
+    expect(record.leverageDelta.player).toBe(0);
+    expect(record.tensionAfter).toBe(before - 8);
+  });
+});
+
+describe('payoff preview matches the engine', () => {
+  it('every preview equals the real resolution', async () => {
+    const { createGame, sealAdversary, resolveRound } = await import('../src/engine/engine');
+    const { previewOutcome } = await import('../src/engine/preview');
+    const moves = ['E', 'S', 'D'] as const;
+    for (const p of moves) for (const a of moves) {
+      const s = createGame(9);
+      const v = previewOutcome(s, p, a);
+      const sealed = sealAdversary(s, a, 'n', 'h');
+      expect(previewOutcome(sealed, p, a)).toEqual(v);
+      const { record } = resolveRound(sealed, { move: p, decisionMs: 1, windowMs: 1, timedOut: false, selectionChanges: 0 });
+      expect(v.you).toBe(record.leverageDelta.player);
+      expect(v.it).toBe(record.leverageDelta.adversary);
+      expect(v.doom).toBe(record.catastrophe);
+      expect(v.tension).toBe(record.tensionAfter);
+    }
+  });
+});
