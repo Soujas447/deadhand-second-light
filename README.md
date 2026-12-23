@@ -1,0 +1,89 @@
+# DEADHAND: SECOND LIGHT
+
+*A three-minute cinematic psychological thriller. One colossal monolith. One adversary that learns how you think.*
+
+Two sides. Five rounds. Each round you both choose in secret:
+
+| | |
+|---|---|
+| **ESCALATE** | Commit a real warhead. You have two. |
+| **SIGNAL** | Threaten with nothing behind it. |
+| **STAND DOWN** | Put it down. Trust. |
+
+The choices are revealed together. If you both escalate, nothing remains. If tension climbs too far, the Deadhand fires on its own. The adversary seals its move *before* you choose and proves it at the reveal, but it will talk to you while you decide. Sometimes it tells the truth.
+
+Built for the **Starfield Labs Ultimate AI Game Hackathon** (deadline 31 Jan 2027, 22:59 UTC). See [COMPETITION_INTELLIGENCE.md](COMPETITION_INTELLIGENCE.md).
+
+## Play
+
+- **Live demo:** *(add the hosted URL here before submission)*
+- **Run locally:** Node 20+.
+  ```bash
+  npm install
+  npm run dev        # http://localhost:5173
+  npm run build      # static site in dist/ — host anywhere (HTTPS recommended for SHA-256 seals)
+  ```
+- **Controls:** press **1 / 2 / 3** (or click) to select, then **hold** for a moment to commit. Hold **Space** to skip the intro. **M** mutes. **`** opens the developer overlay.
+- **URL flags:** `?dev` opens the overlay, `?skip` skips the intro, `?q=low|medium|high` forces quality.
+- Requires WebGL2: any current Chrome, Edge, Firefox or Safari. Tested on an Intel UHD integrated GPU.
+
+## How AI is used
+
+| Where | Tool / model | What it did |
+|---|---|---|
+| Pipeline: engineering | **Claude Code** (Claude Opus 5.5) | Designed and wrote the engine, adversary, renderer, GLSL shaders, audio synthesis, UI, tests, simulation harness and docs, and iterated on visuals by inspecting rendered screenshots. |
+| Pipeline: voice | **ElevenLabs** text-to-speech (`scripts/render-voice.ts`) | Pre-renders the adversary's entire vocabulary (195 lines). One voice, three persona deliveries. *Status: pipeline built and tested in dry-run; recordings not yet rendered. See Voice below.* |
+| In the game: the adversary | Original probabilistic AI (no runtime LLM) | Behavioural memory, a 4-model Bayesian belief system with explicit uncertainty, an expected-utility strategy over (move × spoken claim), state-driven character evolution, and dialogue grounded in recorded evidence. |
+| In the game: art, sound, music | Procedural, generated in code | Every texture, the terrain, the monolith, the sky, the score and every sound effect are synthesised at runtime. There are no third-party assets. |
+
+### Is the adversary actually adaptive? Measured, not claimed
+
+`npm run eval` plays 500 seeded matches per scripted player type against the adaptive adversary and against a **baseline with the same rules and utility but no memory**. From [docs/EVALUATION.md](docs/EVALUATION.md):
+
+| Player type | Adaptive | Baseline | Δ |
+|---|---|---|---|
+| Always stands down | 6.76 | 4.79 | **+1.97** |
+| Trusts what it says | 4.02 | 2.06 | **+1.96** |
+| Changes strategy after round 2 | 3.76 | 1.15 | **+2.60** |
+| Copies its last move | 3.26 | 1.41 | **+1.85** |
+| Uniform random (control) | −2.42 | −2.67 | +0.25 |
+
+Against predictable players it learns and exploits them. Against a random player, where there is nothing to learn, the advantage almost disappears. That is the honest result. The developer overlay (**`**) shows live beliefs with uncertainty, model weights, the stance and reasons for each decision, the options it weighed, and the evidence behind every observation it voices. During your decision it hides the sealed move.
+
+### Demonstration scenarios
+
+- **Run A (predictable):** stand down every round. Watch P(stand down) and confidence climb in the overlay. It moves from probing to exploiting, then says it out loud ("Every time I signalled, you stood down.").
+- **Run B (change):** stand down twice, then switch to signalling. Its prediction collapses back toward uncertainty, it detects the shift ("Until the third round, you stood down. Then you signalled."), and it calls your bluff in the final round.
+- **Memory:** play again. It remembers you across encounters (localStorage) and opens with what you did last time. "Make it forget you" on the end screen clears it.
+
+## Voice (ElevenLabs)
+
+The adversary can only say sentences from `src/ai/phrases.ts`, so the full catalog can be rendered once:
+
+```bash
+npm run voice:list                       # 195 lines, 8,710 characters
+ELEVENLABS_API_KEY=… ELEVENLABS_VOICE_ID=… npm run voice:render          # dry run
+ELEVENLABS_API_KEY=… ELEVENLABS_VOICE_ID=… npm run voice:render -- --yes # render to public/voice/
+```
+
+The game loads `public/voice/manifest.json` if present. With no manifest it plays subtitles paced like speech, with a faint carrier tone. It never waits more than 2.5 s on the network. Delivery settings depend on the persona only, **never on whether the line is a lie**, so the voice is not a bluff tell. No key ever reaches the client.
+
+## Documentation
+
+- [docs/GAME_RULES.md](docs/GAME_RULES.md): formal rules, outcome matrix, edge cases
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): subsystems, contracts, rendering pipeline, design decisions
+- [docs/EVALUATION.md](docs/EVALUATION.md): generated adaptation report
+- [docs/ROADMAP.md](docs/ROADMAP.md): status and remaining work
+- [ASSETS_AND_AI_LOG.md](ASSETS_AND_AI_LOG.md): every asset and AI tool, with licence notes
+
+## What was reused
+
+Libraries only: three.js (MIT), Vite, TypeScript, Vitest and tsx. The game itself was written for this hackathon.
+
+## Tests
+
+```bash
+npm test          # 33 specs: rules, fairness, beliefs, grounding, determinism, adaptation, replay
+npm run typecheck
+npm run eval      # regenerates docs/EVALUATION.md
+```

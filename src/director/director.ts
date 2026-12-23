@@ -329,7 +329,7 @@ export class Director {
     this.sig.fade = 0.86;
     this.audio.fadeAmbience(0.25, 6);
     await wait(3500);
-    const stats = this.state.history.map((r) => `${['I', 'II', 'III', 'IV', 'V'][r.round - 1]} · YOU ${MOVE_NAME[r.player]} · IT ${MOVE_NAME[r.adversary]}`);
+    const stats = this.state.history.map((r) => `${['I', 'II', 'III', 'IV', 'V'][r.round - 1]} Â· YOU ${MOVE_NAME[r.player]} Â· IT ${MOVE_NAME[r.adversary]}`);
     this.ui.ending(
       verdict,
       this.state,
