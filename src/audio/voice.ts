@@ -108,7 +108,11 @@ export class VoicePlayer {
         src.connect(g).connect(send);
       }
       this.current = src;
-      const done = new Promise<void>((resolve) => (src.onended = () => resolve()));
+      // Also resolve on the wall clock: if the browser holds audio suspended, onended never fires.
+      const done = new Promise<void>((resolve) => {
+        src.onended = () => resolve();
+        window.setTimeout(resolve, buf!.duration * 1000 + 400);
+      });
       src.start();
       return { duration: buf.duration, voiced: true, done, stop: () => this.stop() };
     }

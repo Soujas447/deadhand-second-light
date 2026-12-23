@@ -54,9 +54,31 @@ export class AudioDirector {
   muted = false;
 
   /** Must be called from a user gesture. Safe to call twice. */
+  /**
+   * Never let audio block the game. Browsers may hold an AudioContext suspended
+   * (no user activation, autoplay policy): wait at most 1.5 s, then carry on
+   * silently and retry on the next key press or click.
+   */
+  private async resumeSafely(): Promise<void> {
+    const ctx = this.ctx;
+    if (!ctx || ctx.state !== 'suspended') return;
+    await Promise.race([ctx.resume().catch(() => {}), new Promise<void>((r) => setTimeout(r, 1500))]);
+    if (ctx.state === 'suspended') {
+      const retry = () => {
+        void ctx.resume().catch(() => {});
+        if (ctx.state !== 'suspended') {
+          removeEventListener('pointerdown', retry);
+          removeEventListener('keydown', retry);
+        }
+      };
+      addEventListener('pointerdown', retry);
+      addEventListener('keydown', retry);
+    }
+  }
+
   async init(): Promise<void> {
     if (this.ctx) {
-      if (this.ctx.state === 'suspended') await this.ctx.resume();
+      await this.resumeSafely();
       return;
     }
     const AC = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
@@ -92,7 +114,7 @@ export class AudioDirector {
 
     this.buildAmbience();
     this.buildMusic();
-    if (ctx.state === 'suspended') await ctx.resume();
+    await this.resumeSafely();
     this.timer = window.setInterval(() => this.schedule(), 50);
   }
 
