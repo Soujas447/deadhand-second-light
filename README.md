@@ -23,11 +23,18 @@ The choices are revealed together. If you both escalate, nothing remains. If ten
 
 **Read it back.** Its lies leak. Each night it has one hidden *tell* (the light in the slit flickers, or it hesitates before speaking). It is right most of the time, not always. Catch it twice and it starts faking the tell on purpose, and tells you so. At the end it confesses what the tell was, so the next night you can play it better. A scripted bot that watches for the tell scores 2.7 points better per match than one that simply believes it.
 
-**Nights.** It remembers you between visits (localStorage): "NIGHT II", what you did last time, whether you keep your word. The end screen gives a spoiler-free result to share:
+**The mind duel.** Every round, before you choose, it **seals a guess of your move** (a separate SHA-256 commitment). At the reveal it opens the guess: *IT READ YOU* or *YOU FOOLED IT*. The HUD keeps count. The guess is the most likely move under the same belief it used to pick its own move, so if it reads you it usually beats you. Measured against scripted bots (200 matches each): it reads an always-back-off player 100% of the time, an always-bluff player 80%, a copycat 60%, and a random player 35% (chance is about 33%). Being hard to read is a real skill.
+
+**The ladder.** You start at **DEFCON 5**. A win moves you up one, a loss or catastrophe moves you down one, and a draw or peace holds. Win at DEFCON 1 and you **break the Deadhand**. The higher you climb, the less its lies leak: the tell rate is ×1.0 at DEFCON 5 and ×0.5 at DEFCON 1. The title screen shows your rank, record, win streak, days in a row, and how often it reads you overall.
+
+**So close.** After a loss or a draw, the end screen replays the match through the real engine and names the single move that would have won it: *"In round IV, ESCALATE instead of STAND DOWN would have won it 5–3 (if it had played the same)."* Press **Enter** to go straight back in. Replays skip the title, and you can hold Space to skip the ending.
+
+**Nights and sharing.** It remembers you between visits (localStorage): what you did last time, and whether you keep your word. The result you can share gives nothing away about how to beat it:
 ```
-DEADHAND · NIGHT 1 · It won 4–5
+DEADHAND · DEFCON 3 · It won 4–5
 ⬜🟥🟧🟥⬜
-I lied 3× · it lied 4× · I caught its tell 2×
+👁✖👁👁✖  it read me 3/5
+I lied 3× · it lied 4× · caught its tell 2×
 ```
 
 **Scoring.** Most *leverage* after five rounds wins (round five counts double):

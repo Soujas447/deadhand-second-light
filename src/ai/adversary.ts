@@ -1,5 +1,6 @@
-import { seal } from '../engine/commit';
+import { seal, sealPrediction } from '../engine/commit';
 import type { Rng } from '../engine/rng';
+import { legalMoves } from '../engine/rules';
 import type { GameState, Move, RoundRecord } from '../engine/types';
 import type { Belief } from './beliefs';
 import { buildMemory, type BehaviourMemory } from './memory';
@@ -38,6 +39,18 @@ export interface RoundTrace {
   observation: Observation | null;
   transmission: Line[];
   tell: Tell;
+  /** Its sealed guess of the player's move (argmax of the belief it acted on). */
+  predicted: Move;
+}
+
+/**
+ * Its sealed guess of what the player will do. Committed (hashed) before the
+ * player chooses and revealed with the round, so "it read you" is provable.
+ */
+export interface Prediction {
+  move: Move;
+  nonce: string;
+  hash: string;
 }
 
 /**
@@ -64,6 +77,12 @@ export interface PreparedRound {
   transmission: Line[];
   trace: RoundTrace;
   tell: Tell;
+  prediction: Prediction;
+}
+
+export interface AdversaryOptions {
+  /** Scales how often a lie leaks its tell (1 = default; lower = harder to read). */
+  tellScale?: number;
 }
 
 /**
@@ -85,12 +104,18 @@ export class Adversary {
   readonly tellsCaught: number[] = [];
   private feinting = false;
   private feintAnnounced = false;
+  /** Separate stream for prediction nonces, so they never perturb decisions or tells. */
+  private readonly predRng: Rng;
+  private readonly tellScale: number;
 
   constructor(
     readonly profile: Profile,
     private readonly rng: Rng,
     private readonly config: StrategyConfig = { adaptive: true },
+    opts: AdversaryOptions = {},
   ) {
+    this.tellScale = Math.max(0, Math.min(1, opts.tellScale ?? 1));
+    this.predRng = forkRng(rng, 0x9e3d);
     this.tellRng = forkRng(rng, 0x7e11);
     this.tellChannel = TELLS[Math.floor(this.tellRng.next() * TELLS.length)]!;
   }
@@ -134,6 +159,11 @@ export class Adversary {
     const hash = await seal(d.move, round, nonce);
     const truthful = d.claim === 'NONE' ? null : d.claim === 'CLAIM_DOWN' ? d.move === 'D' : d.move === 'E';
     this.claims.push({ round, claim: d.claim, truthful });
+    // Its guess of your move: the most likely legal move under the belief it just acted on.
+    const legalP = legalMoves(state.player);
+    const predicted = legalP.reduce((best, m) => (d.belief.p[m] > d.belief.p[best] ? m : best), legalP[legalP.length - 1]!);
+    const pNonce = this.predRng.hex(16);
+    const prediction: Prediction = { move: predicted, nonce: pNonce, hash: await sealPrediction(predicted, round, pNonce) };
 
     // ---- Transmission: [final opener] [grounded observation] [claim line]
     const transmission: Line[] = [];
@@ -154,7 +184,7 @@ export class Adversary {
     // ---- The tell (decided after the seal; it can only leak what is already committed)
     let tell: Tell = { channel: this.tellChannel, shown: false, feint: false };
     if (d.claim !== 'NONE') {
-      if (truthful === false) tell = { ...tell, shown: this.tellRng.next() < TELL_ON_LIE[this.persona] };
+      if (truthful === false) tell = { ...tell, shown: this.tellRng.next() < TELL_ON_LIE[this.persona] * this.tellScale };
       else if (this.feinting) tell = { ...tell, shown: this.tellRng.next() < TELL_FEINT_RATE, feint: true };
       else tell = { ...tell, shown: this.tellRng.next() < TELL_ON_TRUTH };
       if (!tell.shown) tell.feint = false;
@@ -183,9 +213,15 @@ export class Adversary {
       observation: obs,
       transmission,
       tell,
+      predicted,
     };
     this.traces.push(trace);
-    return { move: d.move, nonce, hash, transmission, trace, tell };
+    return { move: d.move, nonce, hash, transmission, trace, tell, prediction };
+  }
+
+  /** Rounds in which its sealed guess matched the player's move. */
+  readsOf(history: readonly RoundRecord[]): number[] {
+    return history.filter((r) => this.traces.find((t) => t.round === r.round)?.predicted === r.player).map((r) => r.round);
   }
 
   aftermath(record: RoundRecord): Line[] {

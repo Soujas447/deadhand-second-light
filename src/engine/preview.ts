@@ -1,4 +1,5 @@
 import { RULES, multiplierFor, resolveMatrix, tensionAfter } from './rules';
+import { advance, createGame, resolveRound, sealAdversary } from './engine';
 import type { GameState, Move, RoundRecord } from './types';
 
 /**
@@ -59,4 +60,52 @@ export function explainRecord(r: RoundRecord): string {
     case 'CATASTROPHE':
       return 'Everyone loses.';
   }
+}
+
+/**
+ * "So close": the one change of your move, holding its moves fixed, that would
+ * have turned a non-win into a win. Replayed through the real engine. It is a
+ * what-if: the machine adapts, so it might not have played the same.
+ */
+export interface NearMiss {
+  round: number;
+  from: Move;
+  to: Move;
+  you: number;
+  it: number;
+  /** WIN: this change wins. SURVIVE: after a catastrophe, this change keeps the world alive (no win found). */
+  kind: 'WIN' | 'SURVIVE';
+}
+
+export function nearMiss(history: readonly RoundRecord[], seed = 0): NearMiss | null {
+  const replay = (swap: number, to: Move) => {
+    let s = createGame(seed);
+    for (const r of history) {
+      s = sealAdversary(s, r.adversary, 'x', 'x');
+      const move = r.round === swap ? to : r.player;
+      if (move === 'E' && s.player.warheads <= 0) return null;
+      s = resolveRound(s, { move, decisionMs: 0, windowMs: 1, timedOut: false, selectionChanges: 0 }).state;
+      if (s.phase === 'OVER') return s.history.length === history.length ? s : s.verdict === 'CATASTROPHE' ? s : null;
+      s = advance(s);
+    }
+    return null;
+  };
+  const actual = replay(-1, 'D');
+  if (!actual || actual.verdict === 'PREVAILED') return null;
+  let best: NearMiss | null = null;
+  let save: NearMiss | null = null;
+  for (const r of history) {
+    for (const to of ['E', 'S', 'D'] as Move[]) {
+      if (to === r.player) continue;
+      const s = replay(r.round, to);
+      if (s && actual.verdict === 'CATASTROPHE' && s.verdict !== 'CATASTROPHE' && (!save || r.round > save.round)) {
+        save = { round: r.round, from: r.player, to, you: s.player.leverage, it: s.adversary.leverage, kind: 'SURVIVE' };
+      }
+      if (!s || s.verdict !== 'PREVAILED') continue;
+      const cand: NearMiss = { round: r.round, from: r.player, to, you: s.player.leverage, it: s.adversary.leverage, kind: 'WIN' };
+      // Prefer the latest round (it feels closest), then the bigger margin.
+      if (!best || cand.round > best.round || (cand.round === best.round && cand.you - cand.it > best.you - best.it)) best = cand;
+    }
+  }
+  return best ?? save;
 }

@@ -1,10 +1,11 @@
-import { Adversary, type Line } from '../ai/adversary';
+import { Adversary, type Line, type Prediction } from '../ai/adversary';
 import { loadProfile, recordEncounter, saveProfile, clearProfile } from '../ai/profile';
 import type { Claim, Profile } from '../ai/types';
 import { DECLARATION_TEXT } from '../ai/phrases';
 import { AudioDirector } from '../audio/audioDirector';
 import { VoicePlayer } from '../audio/voice';
-import { verifySeal } from '../engine/commit';
+import { verifyPrediction, verifySeal } from '../engine/commit';
+import { nearMiss } from '../engine/preview';
 import { advance, createGame, playerLegalMoves, resolveRound, sealAdversary } from '../engine/engine';
 import { decisionWindowFor } from '../engine/rules';
 import { Rng } from '../engine/rng';
@@ -14,6 +15,7 @@ import type { World } from '../render/world';
 import { targetParams, type VisualSignals } from '../render/visualDirector';
 import { DevPanel } from '../ui/devPanel';
 import type { UI } from '../ui/ui';
+import { TELL_SCALE, clearCareer, loadCareer, rankName, recordMatch, saveCareer, type Career } from './career';
 import { clearSession, loadSession, saveSession } from './session';
 import { computeSignals } from './signals';
 
@@ -39,6 +41,10 @@ export class Director {
   private state!: GameState;
   private adversary!: Adversary;
   private profile!: Profile;
+  private career!: Career;
+  /** Rank this match is played at (fixed at its start; drives how readable its lies are). */
+  private rank = 5;
+  private predictions = new Map<number, Prediction>();
   private seed = 0;
   private decisions: PlayerDecision[] = [];
   private declarations: Claim[] = [];
@@ -79,12 +85,16 @@ export class Director {
   async run(): Promise<void> {
     await this.voice.load();
     this.profile = loadProfile(store);
+    this.career = loadCareer(store);
+    this.rank = this.career.rank;
     const resume = loadSession();
-    await this.ui.start(this.profile.encounters > 0 || !!resume, this.voice.available ? 'VOICE · ELEVENLABS' : '', this.profile.encounters + 1);
+    const again = new URLSearchParams(location.search).has('again');
+    await this.ui.start(this.profile.encounters > 0 || !!resume, this.voice.available ? 'VOICE · ELEVENLABS' : '', this.profile.encounters + 1, this.career);
     await this.audio.init();
     document.body.classList.add('playing');
 
     if (resume && resume.decisions.length > 0 && resume.decisions.length < 5) {
+      this.rank = resume.rank ?? this.rank;
       await this.restore(resume.seed, resume.profile, resume.decisions, resume.declarations ?? []);
       this.ui.toast('RESUMED · ROUND ' + (this.state.round + 1));
       this.audio.fadeAmbience(0.8, 2);
@@ -94,7 +104,8 @@ export class Director {
     } else {
       this.newEncounter();
       if (new URLSearchParams(location.search).has('skip')) this.skipRequested = true;
-      await this.opening();
+      await this.opening(again);
+      this.skipRequested = false;
       // First encounter: the rules in plain words, once, before anything is at stake.
       if (this.profile.encounters === 0 || new URLSearchParams(location.search).has('howto')) await this.ui.howTo();
     }
@@ -104,15 +115,24 @@ export class Director {
 
   private newEncounter() {
     this.seed = (Math.random() * 2 ** 31) >>> 0;
-    this.adversary = new Adversary(this.profile, new Rng(this.seed));
+    this.adversary = this.makeAdversary(this.profile, this.seed);
     this.state = createGame(this.seed);
     this.decisions = [];
     this.declarations = [];
     this.save();
   }
 
+  private makeAdversary(profile: Profile, seed: number) {
+    return new Adversary(profile, new Rng(seed), { adaptive: true }, { tellScale: TELL_SCALE[this.rank] ?? 1 });
+  }
+
   private save() {
-    saveSession({ v: 1, seed: this.seed, profile: this.profile, decisions: this.decisions, declarations: this.declarations });
+    saveSession({ v: 1, seed: this.seed, profile: this.profile, decisions: this.decisions, declarations: this.declarations, rank: this.rank });
+  }
+
+  /** Rounds so far where its sealed guess of your move was right. */
+  private reads(): number {
+    return this.adversary.readsOf(this.state.history).length;
   }
 
   /** Pending declaration for the round in progress (said before a refresh), if any. */
@@ -122,7 +142,7 @@ export class Director {
   private async restore(seed: number, profile: Profile, decisions: PlayerDecision[], declarations: Claim[]) {
     this.seed = seed;
     this.profile = profile;
-    this.adversary = new Adversary(profile, new Rng(seed));
+    this.adversary = this.makeAdversary(profile, seed);
     this.adversary.introLines(); // consumes the same observation as the original intro
     this.state = createGame(seed);
     this.decisions = [];
@@ -131,6 +151,7 @@ export class Director {
       const said = declarations[i] ?? 'NONE';
       this.declarations.push(said);
       const prep = await this.adversary.prepareRound(this.state, said);
+      this.predictions.set(prep.trace.round, prep.prediction);
       this.state = sealAdversary(this.state, prep.move, prep.nonce, prep.hash);
       const res = resolveRound(this.state, d);
       this.adversary.aftermath(res.record);
@@ -143,9 +164,10 @@ export class Director {
   }
 
   // ------------------------------------------------------------ THE WORLD + THE VOICE
-  private async opening() {
+  private async opening(again = false) {
     const w = this.world;
     const returning = this.profile.encounters > 0;
+    if (again) this.skipRequested = true; // straight back in: skip the title, keep its greeting
     w.rig.go('WORLD', 0);
     this.sig.fade = 1;
     w.snap();
@@ -164,6 +186,7 @@ export class Director {
     const intro = this.adversary.introLines();
     void this.voice.preload(intro.map((l) => l.text));
     await this.waitOrSkip(1500);
+    if (again) this.skipRequested = false;
     for (const line of intro) {
       if (this.skipRequested) break;
       await this.speak(line, 'IT');
@@ -195,7 +218,7 @@ export class Director {
     this.ui.showHud(true);
     while (this.state.phase !== 'OVER') {
       const roundNo = this.state.round + 1;
-      this.ui.updateHud(this.state, roundNo);
+      this.ui.updateHud(this.state, roundNo, this.reads());
       w.rig.go('GAME', 3.5);
       this.audio.setPulse(this.sig.pressure > 0.25);
 
@@ -221,8 +244,10 @@ export class Director {
       // Seal: the adversary commits, having heard you, before saying a word.
       this.hideSealedInDev = true;
       const prep = await this.adversary.prepareRound(this.state, declared);
+      this.predictions.set(prep.trace.round, prep.prediction);
       this.state = sealAdversary(this.state, prep.move, prep.nonce, prep.hash);
       this.ui.seal(prep.hash);
+      this.ui.prediction(prep.prediction.hash);
       this.dev.render(this.state, this.adversary, true);
       void this.voice.preload(prep.transmission.map((l) => l.text));
 
@@ -258,6 +283,7 @@ export class Director {
       this.world.snap(); // hard cut to darkness: the horizon goes black at the instant of the lock
       this.ui.showHud(false);
       this.ui.seal(null);
+      this.ui.prediction(null);
       await wait(120);
       w.frozen = true;
 
@@ -285,13 +311,13 @@ export class Director {
       const claim = this.adversary.claims.find((c) => c.round === res.record.round)!;
       const verified = await this.verify(res.record);
       this.ui.seal(res.record.seal.hash, verified);
-      void this.ui.reveal(res.record, claim.truthful === null ? null : !claim.truthful, claim.claim, declared);
+      void this.ui.reveal(res.record, claim.truthful === null ? null : !claim.truthful, claim.claim, declared, await this.readFor(res.record));
       this.launchStrikes(res.record);
       w.rig.go('GAME', 6);
       this.hideSealedInDev = false;
       this.dev.render(this.state, this.adversary, false);
       await wait(3600);
-      this.ui.updateHud(this.state, this.state.round);
+      this.ui.updateHud(this.state, this.state.round, this.reads());
       this.ui.showHud(true);
       this.audio.startMusic(5);
       for (const line of this.adversary.aftermath(res.record)) await this.speak(line, 'IT');
@@ -302,10 +328,18 @@ export class Director {
     }
   }
 
+  /** Open its sealed guess for a round and check it against the commitment. */
+  private async readFor(r: RoundRecord): Promise<{ predicted: RoundRecord['player']; read: boolean; verified: boolean; reads: number; rounds: number } | undefined> {
+    const p = this.predictions.get(r.round);
+    if (!p) return undefined;
+    const verified = await verifyPrediction(p.hash, p.move, r.round, p.nonce);
+    if (!verified) console.error('[deadhand] prediction verification failed', r.round);
+    return { predicted: p.move, read: p.move === r.player, verified, reads: this.reads(), rounds: this.state.history.length };
+  }
+
   /** A spoiler-free result, Wordle style: what you did, not what it did. */
   private shareText(): string {
     const sq: Record<string, string> = { E: '🟥', S: '🟧', D: '⬜' };
-    const night = this.profile.encounters + 1;
     const v = this.state.verdict;
     const word = v === 'PREVAILED' ? 'I won' : v === 'YIELDED' ? 'It won' : v === 'PARITY' ? 'Draw' : v === 'ACCORD' ? 'Peace' : 'Everyone lost';
     const my = this.state.history.map((r) => sq[r.player]).join('');
@@ -314,7 +348,9 @@ export class Director {
       return (d === 'CLAIM_DOWN' && r.player !== 'D') || (d === 'CLAIM_REAL' && r.player !== 'E');
     }).length;
     const itLies = this.adversary.claims.filter((c) => c.truthful === false).length;
-    return `DEADHAND · NIGHT ${night} · ${word} ${this.state.player.leverage}–${this.state.adversary.leverage}\n${my}\nI lied ${lies}× · it lied ${itLies}× · I caught its tell ${this.adversary.tellsCaught.length}×`;
+    const reads = this.adversary.readsOf(this.state.history);
+    const mind = this.state.history.map((r) => (reads.includes(r.round) ? '👁' : '✖')).join('');
+    return `DEADHAND · ${rankName(this.rank)} · ${word} ${this.state.player.leverage}–${this.state.adversary.leverage}\n${my}\n${mind}  it read me ${reads.length}/${this.state.history.length}\nI lied ${lies}× · it lied ${itLies}× · caught its tell ${this.adversary.tellsCaught.length}×`;
   }
 
   /** A leak, played just before the claim. Subtle on purpose: it is a read, not a sign. */
@@ -363,7 +399,12 @@ export class Director {
     // Save memory now: the adversary remembers even if the player closes the tab during the ending.
     const updated = recordEncounter(this.profile, this.state);
     saveProfile(store, updated);
+    const climb = recordMatch(this.career, verdict, this.reads(), this.state.history.length);
+    saveCareer(store, climb.after);
     clearSession();
+    // Hold Space to skip the ending (after the first time, it is long).
+    this.skipRequested = false;
+    this.ui.skipHint(this.profile.encounters > 0);
 
     // A distant light appears in the slit. Still silent.
     w.frozen = false;
@@ -382,7 +423,7 @@ export class Director {
     // The consequences are revealed as the light begins to spread.
     await wait(3200);
     const claim = this.adversary.claims.find((c) => c.round === last.round)!;
-    void this.ui.reveal(last, claim.truthful === null ? null : !claim.truthful, claim.claim, this.declarations[last.round - 1] ?? 'NONE');
+    void this.ui.reveal(last, claim.truthful === null ? null : !claim.truthful, claim.claim, this.declarations[last.round - 1] ?? 'NONE', await this.readFor(last));
     this.launchStrikes(last);
     await wait(1000);
     this.audio.unsilence(2.5);
@@ -392,27 +433,40 @@ export class Director {
     await wait(catastrophe ? 9000 : 6000);
     // The Witness speaks last. Grounded in what actually happened.
     for (const line of this.adversary.epilogue(this.state)) {
+      if (this.skipRequested) break;
       await this.speak(line, catastrophe ? undefined : 'IT');
-      await wait(600);
+      await this.waitOrSkip(600);
     }
+    this.voice.stop();
     this.ui.clearSubs();
+    this.ui.skipHint(false);
     const remaining = T - (performance.now() - t0);
-    if (remaining > 0) await wait(Math.min(remaining, 6000));
+    if (remaining > 0) await this.waitOrSkip(Math.min(remaining, 6000));
     w.rig.go('END', 6);
 
     // Darkness.
     w.rate = 0.25;
     this.sig.fade = 0.86;
     this.audio.fadeAmbience(0.25, 6);
-    await wait(3500);
+    await this.waitOrSkip(3500);
+    if (this.skipRequested) await wait(1200); // let the dark come down before the text
     const stats = this.state.history.map((r) => `${['I', 'II', 'III', 'IV', 'V'][r.round - 1]} · YOU ${MOVE_NAME[r.player]} · IT ${MOVE_NAME[r.adversary]}`);
     this.ui.ending(
       verdict,
       this.state,
       stats,
-      () => location.reload(),
-      () => clearProfile(store),
+      () => {
+        const u = new URL(location.href);
+        u.searchParams.set('again', '1');
+        u.searchParams.delete('howto');
+        location.replace(u.toString());
+      },
+      () => {
+        clearProfile(store);
+        clearCareer(store);
+      },
       this.shareText(),
+      { climb, reads: this.reads(), rounds: this.state.history.length, near: verdict === 'PREVAILED' ? null : nearMiss(this.state.history, this.seed) },
     );
   }
 }

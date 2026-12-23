@@ -42,3 +42,12 @@ export async function seal(move: Move, round: number, nonce: string): Promise<st
 export async function verifySeal(hash: string, move: Move, round: number, nonce: string): Promise<boolean> {
   return (await seal(move, round, nonce)) === hash;
 }
+
+/** A separate, domain-tagged commitment for the adversary's guess of the player's move. */
+export async function sealPrediction(move: Move, round: number, nonce: string): Promise<string> {
+  return sha256Hex(`PREDICT|${sealPayload(move, round, nonce)}`);
+}
+
+export async function verifyPrediction(hash: string, move: Move, round: number, nonce: string): Promise<boolean> {
+  return (await sealPrediction(move, round, nonce)) === hash;
+}

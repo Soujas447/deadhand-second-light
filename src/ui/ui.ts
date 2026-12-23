@@ -3,7 +3,24 @@ import type { Claim } from '../ai/types';
 import { RULES } from '../engine/rules';
 import type { GameState, Move, PlayerDecision, RoundRecord, Verdict } from '../engine/types';
 import { MOVE_NAME } from '../engine/types';
-import { explainRecord, previewOutcome, previewText } from '../engine/preview';
+import { explainRecord, previewOutcome, previewText, type NearMiss } from '../engine/preview';
+import { rankName, type Career, type CareerUpdate } from '../director/career';
+
+/** Its sealed guess of your move, opened at the reveal. */
+export interface ReadResult {
+  predicted: Move;
+  read: boolean;
+  verified: boolean;
+  reads: number;
+  rounds: number;
+}
+
+export interface EndingExtras {
+  climb: CareerUpdate;
+  reads: number;
+  rounds: number;
+  near: NearMiss | null;
+}
 
 const h = <K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, html?: string): HTMLElementTagNameMap[K] => {
   const e = document.createElement(tag);
@@ -37,19 +54,24 @@ export class UI {
   private hud = h('div', 'hud hidden');
   private tension = h('div', 'tension hidden');
   private sealEl = h('div', 'seal hidden');
+  private predEl = h('div', 'predseal hidden');
   private toastEl = h('div', 'toast hidden');
   private skipEl = h('div', 'skip hidden', 'Hold <b>Space</b> to skip');
 
   constructor(root: HTMLElement) {
     this.root = root;
     this.tension.innerHTML = `<div class="track"></div><div class="fill"></div><div class="cap"></div><div class="lbl">100 · EVERYONE LOSES</div><div class="lbl2">DANGER</div>`;
-    root.append(this.hud, this.tension, this.subs, this.sealEl, this.toastEl, this.skipEl);
+    root.append(this.hud, this.tension, this.subs, this.sealEl, this.predEl, this.toastEl, this.skipEl);
   }
 
   // ------------------------------------------------------------ start
-  start(returning: boolean, status: string, night = 1): Promise<void> {
+  start(returning: boolean, status: string, night = 1, career?: Career): Promise<void> {
     const el = h('div', 'start');
-    el.innerHTML = `<div class="status">${status}</div><h1>DEADHAND</h1><h2>SECOND LIGHT</h2>${night > 1 ? `<div class="night">NIGHT ${ROMAN_N(night)}</div>` : ''}
+    const ladder = career ? ladderHtml(career.rank) : '';
+    const streaks = career && career.wins + career.losses + career.draws > 0
+      ? `<div class="streaks">${career.wins}W · ${career.losses}L${career.winStreak >= 2 ? ` · <b>${career.winStreak} WIN STREAK</b>` : ''}${career.dayStreak >= 2 ? ` · <b>${career.dayStreak} DAYS IN A ROW</b>` : ''}${career.rounds ? ` · it reads you ${Math.round((100 * career.reads) / career.rounds)}%` : ''}</div>`
+      : '';
+    el.innerHTML = `<div class="status">${status}</div><h1>DEADHAND</h1><h2>SECOND LIGHT</h2>${night > 1 ? `<div class="night">NIGHT ${ROMAN_N(night)}</div>` : ''}${ladder}${streaks}
       <p>${returning ? 'It remembers you · press any key' : 'Press any key'}</p><small>Headphones · three minutes · one decision at a time</small>`;
     el.setAttribute('role', 'button');
     el.setAttribute('aria-label', 'Begin');
@@ -84,7 +106,8 @@ export class UI {
       </div>
       <p class="warn">If you <b>both</b> fire, everyone loses. If <b>danger</b> reaches 100, everyone loses.</p>
       <p class="lead">Before each round you can tell it what you will do. <b>You can lie. So can it.</b> It remembers.</p>
-      <p class="goal">Most points after 5 rounds wins.</p>
+      <p class="lead">Each round it also <b>secretly guesses your move</b>, and shows the guess after. Be hard to read.</p>
+      <p class="goal">Most points after 5 rounds wins. Win to climb from DEFCON 5 to DEFCON 1.</p>
       <div class="go">Press any key to begin</div>`;
     this.root.append(el);
     requestAnimationFrame(() => el.classList.add('show'));
@@ -162,13 +185,13 @@ export class UI {
     this.tension.classList.toggle('hidden', !show);
   }
 
-  updateHud(s: GameState, roundShown: number) {
+  updateHud(s: GameState, roundShown: number, reads = 0) {
     const marks = (n: number) => Array.from({ length: RULES.startWarheads }, (_, i) => `<span class="mark ${i < n ? '' : 'spent'}"></span>`).join('');
     const cred = (n: number) => Array.from({ length: RULES.startCredibility }, (_, i) => `<span class="dot ${i < n ? 'on' : ''}"></span>`).join('');
     const r = Math.max(1, Math.min(5, roundShown));
     this.hud.innerHTML = `
       <div class="side"><span class="label">You</span><span class="marks" title="Warheads left" aria-label="${s.player.warheads} warheads">${marks(s.player.warheads)}</span><span class="cred" aria-label="credibility ${s.player.credibility}">${cred(s.player.credibility)}</span><span class="pts">${s.player.leverage} points</span></div>
-      <div class="center"><div class="round">${ROMAN[r - 1]} / V</div><div class="rlabel">Round</div>${r === 5 ? '<div class="final">Last round · points count double</div>' : ''}</div>
+      <div class="center"><div class="round">${ROMAN[r - 1]} / V</div><div class="rlabel">Round</div>${r === 5 ? '<div class="final">Last round · points count double</div>' : ''}${s.history.length ? `<div class="mind">It read you ${reads} / ${s.history.length}</div>` : ''}</div>
       <div class="side right"><span class="label">It</span><span class="marks" aria-label="${s.adversary.warheads} warheads">${marks(s.adversary.warheads)}</span><span class="cred">${cred(s.adversary.credibility)}</span><span class="pts">${s.adversary.leverage} points</span></div>`;
     const fill = this.tension.querySelector('.fill') as HTMLElement;
     fill.style.width = `${s.tension}%`;
@@ -185,6 +208,17 @@ export class UI {
     this.sealEl.classList.remove('hidden');
   }
 
+  /** Its guess of your move, sealed before you choose. */
+  prediction(hash: string | null) {
+    if (!hash) {
+      this.predEl.classList.add('hidden');
+      return;
+    }
+    this.predEl.innerHTML = `<span class="eye"></span>IT HAS GUESSED YOUR MOVE · <b>sealed ${hash.slice(0, 8)}…</b>`;
+    this.predEl.title = `SHA-256 commitment to its guess of your move, made before you chose:\n${hash}`;
+    this.predEl.classList.remove('hidden');
+  }
+
   // ------------------------------------------------------------ decision
   /**
    * The commitment. Select with 1/2/3, arrows or pointer; HOLD (key, Space,
@@ -193,7 +227,9 @@ export class UI {
   choose(legal: Move[], windowMs: number, cb: ChooseCallbacks, state?: GameState): Promise<PlayerDecision> {
     const wrap = h('div', 'choices');
     const timer = h('div', 'timer', '<div class="t"></div>');
+    const guessed = !this.predEl.classList.contains('hidden');
     const prompt = h('div', 'prompt', 'Pick a move · then hold it to lock in');
+    const dare = h('div', 'dare', '<span class="eye"></span>It has already guessed your move. Prove it wrong.');
     // Payoff strip: what the selected move does against each of its possible moves.
     const payoff = h('div', 'payoff');
     const renderPayoff = (m: Move | null) => {
@@ -224,6 +260,7 @@ export class UI {
       buttons.set(m, b);
     }
     this.root.append(wrap, timer, prompt);
+    if (guessed) this.root.append(dare);
     if (state) this.root.append(payoff);
     document.body.classList.add('choosing');
     const t0 = performance.now();
@@ -253,6 +290,8 @@ export class UI {
         timer.style.opacity = '0';
         payoff.style.opacity = '0';
         setTimeout(() => payoff.remove(), 600);
+        dare.style.opacity = '0';
+        setTimeout(() => dare.remove(), 600);
         setTimeout(() => {
           wrap.style.opacity = '0';
           setTimeout(() => {
@@ -432,7 +471,7 @@ export class UI {
   }
 
   // ------------------------------------------------------------ reveal
-  async reveal(rec: RoundRecord, lied: boolean | null, claim: string, declared: Claim = 'NONE') {
+  async reveal(rec: RoundRecord, lied: boolean | null, claim: string, declared: Claim = 'NONE', read?: ReadResult) {
     const el = h('div', 'reveal');
     const youWord = declared === 'CLAIM_DOWN' ? (rec.player === 'D' ? 'You kept your word.' : 'You said you would back off. You lied.') : declared === 'CLAIM_REAL' ? (rec.player === 'E' ? 'You said you would fire. You did.' : 'You said you would fire. You lied.') : '';
     const lieText = lied === true ? (claim === 'CLAIM_DOWN' ? 'It said it would back off. It lied.' : 'It said it would fire. It lied.') : lied === false ? 'It told the truth.' : '';
@@ -440,23 +479,33 @@ export class UI {
       <div class="col"><div class="who">IT</div><div class="mv ${rec.adversary}">${MOVE_NAME[rec.adversary]}</div>${lieText ? `<div class="lie">${lieText}</div>` : ''}</div>`;
     const out = h('div', 'outcome');
     out.innerHTML = `${outcomeText(rec)}<span class="why">${explainRecord(rec)}</span><span class="delta">${deltaText(rec)}</span>`;
+    const mind = h('div', 'mindread');
+    if (read) {
+      mind.classList.add(read.read ? 'hit' : 'miss');
+      mind.innerHTML = `<span class="g">It guessed you would ${VERB[read.predicted]}${read.verified ? '' : ' · <span style="color:#c4381f">SEAL MISMATCH</span>'}</span><span class="big">${read.read ? 'IT READ YOU' : 'YOU FOOLED IT'}</span><span class="n">${read.reads} of ${read.rounds} read</span>`;
+    }
     this.root.append(el, out);
+    if (read) this.root.append(mind);
     await wait(30);
     el.classList.add('show');
     await wait(1300);
     out.classList.add('show');
-    await wait(3400);
-    el.style.transition = out.style.transition = 'opacity 1.2s';
+    await wait(500);
+    mind.classList.add('show');
+    await wait(2900);
+    el.style.transition = out.style.transition = mind.style.transition = 'opacity 1.2s';
     el.classList.remove('show');
     out.classList.remove('show');
+    mind.classList.remove('show');
     setTimeout(() => {
       el.remove();
       out.remove();
+      mind.remove();
     }, 1300);
   }
 
   // ------------------------------------------------------------ ending
-  ending(verdict: Verdict, s: GameState, stats: string[], onAgain: () => void, onForget: () => void, share = '') {
+  ending(verdict: Verdict, s: GameState, stats: string[], onAgain: () => void, onForget: () => void, share = '', x?: EndingExtras) {
     const el = h('div', 'ending');
     const title: Record<Verdict, [string, string]> = {
       CATASTROPHE: ['SECOND LIGHT', 'Everyone lost'],
@@ -466,14 +515,48 @@ export class UI {
       ACCORD: ['SECOND LIGHT', 'Peace · you both backed off'],
     };
     const [t1, t2] = title[verdict];
+    let climb = '';
+    let near = '';
+    let againLabel = 'Play again';
+    if (x) {
+      const { before, after, outcome } = x.climb;
+      const moved = after.rank !== before.rank;
+      const arrow = outcome === 'WIN' ? (after.rank === 0 ? 'YOU BROKE THE DEADHAND' : 'RANK UP') : outcome === 'LOSS' ? (moved ? 'RANK DOWN' : 'RANK HELD') : 'RANK HELD';
+      climb = `<div class="climb ${outcome === 'WIN' ? 'up' : outcome === 'LOSS' && moved ? 'down' : ''}">
+        <div class="arrow">${arrow}</div>${ladderHtml(after.rank, before.rank)}
+        <div class="sub">${outcome === 'WIN' && after.rank > 0 ? `Next: ${rankName(after.rank)} · its lies leak less` : outcome === 'WIN' ? 'Its lies barely leak now. Hold the line.' : outcome === 'LOSS' ? 'Win to climb back.' : 'A draw holds your rank.'}${after.winStreak >= 2 ? ` · ${after.winStreak} wins in a row` : ''}</div></div>`;
+      if (x.near) {
+        const m = x.near;
+        near = m.kind === 'WIN'
+          ? `<div class="near">So close. In round ${ROMAN[m.round - 1]}, <b>${MOVE_NAME[m.to]}</b> instead of ${MOVE_NAME[m.from]} would have won it <b>${m.you}–${m.it}</b><span>if it had played the same</span></div>`
+          : `<div class="near">One move from saving everyone. In round ${ROMAN[m.round - 1]}, <b>${MOVE_NAME[m.to]}</b> instead of ${MOVE_NAME[m.from]}<span>if it had played the same</span></div>`;
+      } else if (verdict === 'PREVAILED' && s.player.leverage - s.adversary.leverage === 1) {
+        near = `<div class="near">Won by a single point.</div>`;
+      }
+      againLabel = outcome === 'WIN' && after.rank > 0 ? `Play ${rankName(after.rank)}` : outcome === 'WIN' ? 'Play again' : 'Try again';
+    }
+    const mind = x ? `<div class="mindsum">It read you <b>${x.reads} of ${x.rounds}</b>${x.reads <= 1 ? ' · you were hard to read' : x.reads >= 4 ? ' · it saw you coming' : ''}</div>` : '';
     el.innerHTML = `<div class="t1">${t1}</div><div class="t2 ${verdict === 'CATASTROPHE' ? 'cat' : ''}">${t2}</div>
-      <div class="stats">${stats.join('<br/>')}<br/>POINTS · YOU ${s.player.leverage} — IT ${s.adversary.leverage}</div>
+      <div class="score">YOU ${s.player.leverage} — IT ${s.adversary.leverage}</div>
+      ${near}${mind}${climb}
+      <button class="again primary">${againLabel} <span>Enter</span></button>
+      <details class="more"><summary>Rounds and share</summary>
+      <div class="stats">${stats.join('<br/>')}</div>
       ${share ? `<pre class="share">${share}</pre><button class="copy">Copy result</button>` : ''}
-      <button class="again">Play the next night</button><button class="forget">Make it forget you</button>`;
+      </details>
+      <button class="forget">Make it forget you</button>`;
     this.root.append(el);
     document.body.classList.add('ended');
     setTimeout(() => el.classList.add('show'), 50);
     (el.querySelector('.again') as HTMLButtonElement).onclick = () => onAgain();
+    const shownAt = performance.now();
+    const onEnter = (e: KeyboardEvent) => {
+      if ((e.key === 'Enter' || e.key === 'r' || e.key === 'R') && performance.now() - shownAt > 1500) {
+        removeEventListener('keydown', onEnter);
+        onAgain();
+      }
+    };
+    addEventListener('keydown', onEnter);
     const copy = el.querySelector('.copy') as HTMLButtonElement | null;
     if (copy) copy.onclick = async () => {
       try {
@@ -493,6 +576,16 @@ export class UI {
   error(msg: string) {
     this.root.append(h('div', 'error', msg));
   }
+}
+
+const VERB: Record<Move, string> = { E: 'fire', S: 'bluff', D: 'back off' };
+
+/** DEFCON 5 → 1 as five pips; the current rank lit, the previous one marked. */
+function ladderHtml(rank: number, prev?: number): string {
+  const pips = [5, 4, 3, 2, 1]
+    .map((r) => `<span class="pip ${r === rank ? 'on' : r > rank ? 'done' : ''} ${prev !== undefined && r === prev && prev !== rank ? 'prev' : ''}">${r}</span>`)
+    .join('');
+  return `<div class="ladder"><div class="pips">${pips}<span class="pip skull ${rank === 0 ? 'on' : ''}">✕</span></div><div class="lname">${rankName(rank)}</div></div>`;
 }
 
 function outcomeText(r: RoundRecord): string {

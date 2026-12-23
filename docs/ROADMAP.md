@@ -11,6 +11,7 @@ Deadline: **Sun 31 Jan 2027, 22:59 UTC**. Status as of 23 Dec 2026.
 - **Two-way bluffing (23 Dec).** The player speaks before every seal; a fifth belief model ("do they do what they say?") starts from naive trust and must earn its suspicion out-of-sample. Grounded accusations and a player trust ledger. Declarations survive refresh without allowing a re-roll.
 - **Physical consequences (23 Dec).** Escalations erupt as vermilion pillars on each side's horizon and keep burning; signals flare and die (snuffed when exposed). Fixed a pipeline bug that drew the sky over any depth-less light.
 - **Tells, nights, share card (23 Dec).** One hidden leak per encounter (slit flicker or pause), feints once the player catches it twice, a confession in the epilogue; night counter; spoiler-free share text.
+- **The replay loop (23 Dec).** A sealed guess of the player's move every round (IT READ YOU / YOU FOOLED IT, verified), a DEFCON 5→1 ladder where higher ranks leak fewer tells, win and day streaks, a "so close" counterfactual on the end screen, Enter to replay, replays skip the title, and the ending can be skipped. 9 new tests.
 - **Plain words (23 Dec).** How-to-play card on the first encounter, always-visible move helpers, POINTS/DANGER labels, plain verdicts.
 - **Teaching (23 Dec).** Engine-computed payoff preview on hover; plain-language reveal explanations.
 - **Experience.** Title, opening, voice intro, five rounds, silence, reveal, Second Light, epilogue and end card. Refresh recovery by deterministic replay. Dev overlay. Production build runs with zero console errors.
@@ -28,4 +29,4 @@ Deadline: **Sun 31 Jan 2027, 22:59 UTC**. Status as of 23 Dec 2026.
 
 ## Deliberately not built
 
-Multiplayer, lobbies, menus, progression systems and a runtime LLM (see ARCHITECTURE.md for why).
+Multiplayer, lobbies, menus, unlock/shop progression and a runtime LLM (the only progression is the DEFCON ladder) (see ARCHITECTURE.md for why).

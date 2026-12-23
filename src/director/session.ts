@@ -18,6 +18,8 @@ export interface SessionRecord {
    * declaration instead of letting the player re-declare and re-roll the seal.
    */
   declarations?: Claim[];
+  /** Ladder rank the match is played at (it changes how readable the machine is). */
+  rank?: number;
 }
 
 const KEY = 'deadhand.session.v1';
