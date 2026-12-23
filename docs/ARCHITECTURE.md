@@ -59,7 +59,7 @@ The organisers warn that "pay-per-second does not survive judging" and that "jud
 - **In the pipeline:** Claude Code (Claude Opus 5.5) wrote the code, shaders, tests and simulation harness. ElevenLabs renders the voice.
 - **In the game:** the adaptive opponent is an AI system (probabilistic modelling plus decision theory). It is not a language model, and we say so.
 
-The vocabulary is a *finite, enumerable* set of grounded sentences (195 lines, 8,710 characters). This gives three properties:
+The vocabulary is a *finite, enumerable* set of grounded sentences (264 lines, 12,292 characters). This gives three properties:
 
 1. Every line can be pre-rendered by ElevenLabs once. There are no runtime API calls and no keys in the client.
 2. It is impossible to hallucinate a claim about the player: observations are only emitted when their evidence condition holds, and `tests/ai.test.ts` asserts that cited rounds exist and precede the line.

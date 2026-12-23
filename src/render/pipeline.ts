@@ -130,7 +130,8 @@ export class Pipeline {
             vec3 wp = worldAt(vUv, isSky ? 0.9999 : d);
             vec3 rd = normalize(wp - uCamPos);
             float dist = isSky ? 9000.0 : length(wp - uCamPos);
-            vec3 base = isSky ? skyColor(rd) : texture2D(tColor, vUv).rgb;
+            // Sky pixels keep any additive, depth-less light drawn over them (strikes, beacons); the scene clears to black.
+            vec3 base = isSky ? skyColor(rd) + texture2D(tColor, vUv).rgb : texture2D(tColor, vUv).rgb;
 
             // Exponential height fog (analytic integral along the view ray).
             float b = uFogFalloff;

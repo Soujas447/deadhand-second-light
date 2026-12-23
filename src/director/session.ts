@@ -1,4 +1,4 @@
-import type { Profile } from '../ai/types';
+import type { Claim, Profile } from '../ai/types';
 import type { PlayerDecision } from '../engine/types';
 
 /**
@@ -12,6 +12,12 @@ export interface SessionRecord {
   seed: number;
   profile: Profile;
   decisions: PlayerDecision[];
+  /**
+   * What the player said before each seal. Saved the instant it is said, so it
+   * can be one longer than `decisions`: a refresh then reuses the pending
+   * declaration instead of letting the player re-declare and re-roll the seal.
+   */
+  declarations?: Claim[];
 }
 
 const KEY = 'deadhand.session.v1';

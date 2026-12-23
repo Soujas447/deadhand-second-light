@@ -13,7 +13,8 @@
     "eval": "tsx scripts/eval.ts",
     "voice:list": "tsx scripts/voice-catalog.ts",
     "voice:render": "tsx scripts/render-voice.ts",
-    "trace": "tsx scripts/trace.ts"
+    "trace": "tsx scripts/trace.ts",
+    "quick": "tsx scripts/quick.ts"
   },
   "dependencies": {
     "three": "^0.188.0"

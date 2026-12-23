@@ -4,18 +4,21 @@ Deadline: **Sun 31 Jan 2027, 22:59 UTC**. Status as of 23 Dec 2026.
 
 ## Done (verified)
 
-- **Foundation.** Deterministic engine with the formal rules, commit-reveal seals, a 33-spec test suite.
-- **Intelligence.** Structured memory, a 4-model belief system with uncertainty, an expected-utility strategy with stances and deception cost, persona evolution, grounded observations, cross-encounter memory, and an evaluation harness that shows adaptation against a baseline.
+- **Foundation.** Deterministic engine with the formal rules, commit-reveal seals, a 39-spec test suite.
+- **Intelligence.** Structured memory, a 5-model belief system with uncertainty, an expected-utility strategy with stances and deception cost, persona evolution, grounded observations, cross-encounter memory, and an evaluation harness that shows adaptation against a baseline.
 - **Visuals.** One environment: twin obsidian monolith with slit, ridged dunes, custom HDR pipeline (height fog, in-scattering, light shafts, bloom, ACES, grade, grain, letterbox) and a state-driven visual director. The five signature shots and the Second Light arc (survival dawn and catastrophe ash) were inspected in real renders on an Intel UHD iGPU.
 - **Audio.** Procedural ambience, score and SFX. A hard silence gate at lock. Voice player with manifest and subtitle fallback.
+- **Two-way bluffing (23 Dec).** The player speaks before every seal; a fifth belief model ("do they do what they say?") starts from naive trust and must earn its suspicion out-of-sample. Grounded accusations and a player trust ledger. Declarations survive refresh without allowing a re-roll.
+- **Physical consequences (23 Dec).** Escalations erupt as vermilion pillars on each side's horizon and keep burning; signals flare and die (snuffed when exposed). Fixed a pipeline bug that drew the sky over any depth-less light.
+- **Teaching (23 Dec).** Engine-computed payoff preview on hover; plain-language reveal explanations.
 - **Experience.** Title, opening, voice intro, five rounds, silence, reveal, Second Light, epilogue and end card. Refresh recovery by deterministic replay. Dev overlay. Production build runs with zero console errors.
 
 ## Next (highest impact first)
 
-1. **Render the voice with ElevenLabs** (needs an API key: apply for the hackathon Creator code). Choose a voice and listen to all 195 lines. Retune pacing in `director.ts` against real durations. *This is the biggest remaining gap and the ElevenLabs prize criterion.*
+1. **Render the voice with ElevenLabs** (needs an API key: apply for the hackathon Creator code). Choose a voice and listen to all 264 lines. Retune pacing in `director.ts` against real durations. *This is the biggest remaining gap and the ElevenLabs prize criterion.*
 2. **Human playtests (5–10 people).** Measure completion rate, time to first understanding, whether players notice the grounded lines, perceived trust, and replay intent. Record honestly in `docs/PLAYTESTS.md`.
 3. **Hosting.** Free static HTTPS (Cloudflare Pages or GitHub Pages). Add the URL to the README. Test from a clean browser profile.
-4. **Balance.** "Escalate twice, then signal" beats the adversary reliably, because early aggression raises tension until calling the bluff would trigger the Deadhand. Options: make the adversary weigh a known hawk profile from round 1; or tune tension deltas. Re-run `npm run eval` after any change.
+4. **Balance.** Two exploits fixed 23 Dec (see GAME_RULES.md › Balance history): no fixed scripted strategy now beats the adversary on average. **Known weakness:** a player who keeps their promise twice and then breaks it does slightly better against the learning adversary than against the baseline (−0.52), with 17% catastrophe: earned trust makes the betrayal land. The adversary still wins 67% of those matches. Possible fix: discount trust when the final, double-value round approaches.
 5. **Visual polish.** Better figure silhouette (cloth flutter), wind-blown sand over dune crests, close-range monolith surface detail for the commitment push-in, catastrophe shockwave on the horizon.
 6. **Accessibility.** Colour-blind check of the vermilion/amber cues (they are paired with text already), larger subtitle option, reduced-motion shake.
 7. **Submission package.** 2–3 min trailer captured with OBS from the real game (Run A vs Run B with the overlay), a PDF deck, a 16:9 cover from an in-game frame, the public GitHub repo, and the ElevenLabs question in the form.

@@ -22,13 +22,14 @@ export const INTRO_FIRST = [
   'Between us there are four warheads, and one machine that does not forgive.',
   'Escalate, and you spend one. Signal, and you only pretend. Stand down, and you trust me.',
   'If we both escalate, there is nothing left. If the tension climbs too far, the Deadhand decides for us.',
-  'Five times, we choose together. I have already chosen.',
+  'Before I choose, you may tell me what you will do. I will remember whether it was true.',
+  'Five times, we choose together.',
 ];
 
 export const INTRO_RETURNING = [
   'You came back.',
   'You know the rules. So do I. And now I know a little about you.',
-  'Five times, we choose together. I have already chosen.',
+  'Speak first, if you like. I will be listening.',
 ];
 
 // ---------------------------------------------------------------- per-round claims
@@ -77,6 +78,38 @@ export const OBS = {
   previousCatastrophe: () => 'Last time, we burned together.',
   myLies: (n: number) => (n === 1 ? 'I have lied to you once. You still listen.' : `I have lied to you ${count(n)}. You still listen.`),
   honest: () => 'I have not lied to you. Not once.',
+};
+
+// ---------------------------------------------------------------- the player's words
+/** The adversary's answer to what the player just declared, keyed by the player's record. */
+export const RESPONSE = {
+  downFirst: 'You say you will stand down. Words cost nothing here.',
+  downKept: 'You kept your word before. I am considering it.',
+  downBroken: (round: number) => `You said that in the ${ordinal(round)} round. You lied.`,
+  realFirst: 'You say yours is real. Perhaps.',
+  realKept: 'The last time you said that, it was true.',
+  realBluffed: (round: number) => `You said that in the ${ordinal(round)} round. It was empty.`,
+  silentAfterWords: 'Nothing to say this time. That is also an answer.',
+};
+
+export const OBS_PLAYER = {
+  brokeDown: (round: number) => `In the ${ordinal(round)} round you promised to stand down. You did not.`,
+  keptDown: (n: number) => `You promised to stand down ${count(n)}. You meant it every time.`,
+  bluffedReal: (round: number) => `In the ${ordinal(round)} round you told me yours was real. It was not.`,
+  keptReal: () => 'When you say it is real, it is.',
+};
+
+export const playerLedger = (lies: number, kept: number): string => {
+  const l = lies === 0 ? 'You never lied to me.' : `You lied to me ${count(lies)}.`;
+  const k = kept === 0 ? 'You never kept your word.' : `You kept your word ${count(kept)}.`;
+  return `${l} ${k}`;
+};
+
+/** The player's own declaration, as subtitled. */
+export const DECLARATION_TEXT: Record<Claim, string> = {
+  CLAIM_DOWN: 'I will stand down.',
+  CLAIM_REAL: 'Mine is real.',
+  NONE: '',
 };
 
 // ---------------------------------------------------------------- aftermath
@@ -155,6 +188,16 @@ export function enumerateAllLines(): string[] {
   for (const k of kinds) for (const w of sides) for (const e of sides) aftermathLines(k, w, e).forEach(add);
   Object.values(VERDICT_LINES).forEach(add);
   for (let l = 0; l <= 5; l++) for (let b = 0; b <= 5; b++) add(trustLedger(l, b));
+  for (const k of ['downFirst', 'downKept', 'realFirst', 'realKept', 'silentAfterWords'] as const) add(RESPONSE[k]);
+  for (let r = 1; r <= 5; r++) {
+    add(RESPONSE.downBroken(r));
+    add(RESPONSE.realBluffed(r));
+    add(OBS_PLAYER.brokeDown(r));
+    add(OBS_PLAYER.bluffedReal(r));
+    add(OBS_PLAYER.keptDown(r));
+  }
+  add(OBS_PLAYER.keptReal());
+  for (let l = 0; l <= 5; l++) for (let k = 0; k <= 5; k++) add(playerLedger(l, k));
   add(CLOSING);
   return [...out];
 }

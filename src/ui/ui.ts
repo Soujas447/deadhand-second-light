@@ -1,4 +1,5 @@
 import type { Line } from '../ai/adversary';
+import type { Claim } from '../ai/types';
 import { RULES } from '../engine/rules';
 import type { GameState, Move, PlayerDecision, RoundRecord, Verdict } from '../engine/types';
 import { MOVE_NAME } from '../engine/types';
@@ -316,11 +317,82 @@ export class UI {
     });
   }
 
+  // ------------------------------------------------------------ declaration
+  /**
+   * SPEAK FIRST. Before it seals, the player may tell it something, true or not.
+   * One press (1/2/3 or click). Times out to silence.
+   */
+  declare(windowMs: number, canThreaten: boolean): Promise<Claim> {
+    const wrap = h('div', 'choices declare');
+    const head = h('div', 'declhead', 'Speak first · it is listening');
+    const timer = h('div', 'timer', '<div class="t"></div>');
+    const opts: [Claim, string, string][] = [
+      ['CLAIM_DOWN', 'I will stand down', 'A promise. Keep it, or don’t.'],
+      ['CLAIM_REAL', 'Mine is real', canThreaten ? 'A warning. True or not.' : 'You have nothing left to back it.'],
+      ['NONE', 'Say nothing', 'Give it nothing to read.'],
+    ];
+    const buttons: HTMLButtonElement[] = [];
+    opts.forEach(([c, label, desc], i) => {
+      const b = h('button', 'choice', `<span class="key">${i + 1}</span>${label}<span class="desc">${desc}</span><span class="bar"></span>`);
+      b.dataset.c = c;
+      if (c === 'CLAIM_REAL' && !canThreaten) b.disabled = true;
+      wrap.append(b);
+      buttons.push(b);
+    });
+    this.root.append(head, wrap, timer);
+    document.body.classList.add('choosing');
+    const t0 = performance.now();
+    let raf = 0;
+    let done = false;
+    return new Promise<Claim>((resolve) => {
+      const finish = (c: Claim) => {
+        if (done) return;
+        done = true;
+        cancelAnimationFrame(raf);
+        removeEventListener('keydown', onKey);
+        document.body.classList.remove('choosing');
+        for (const b of buttons) b.classList.toggle('sel', b.dataset.c === c);
+        wrap.classList.add('locked');
+        head.style.opacity = timer.style.opacity = '0';
+        setTimeout(() => {
+          wrap.style.opacity = '0';
+          setTimeout(() => {
+            wrap.remove();
+            head.remove();
+            timer.remove();
+          }, 500);
+        }, 450);
+        resolve(c);
+      };
+      const onKey = (e: KeyboardEvent) => {
+        const i = ['1', '2', '3'].indexOf(e.key);
+        if (i >= 0 && !buttons[i]!.disabled) {
+          e.preventDefault();
+          finish(opts[i]![0]);
+        }
+      };
+      addEventListener('keydown', onKey);
+      buttons.forEach((b, i) => b.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        if (!b.disabled) finish(opts[i]![0]);
+      }));
+      const bar = timer.firstElementChild as HTMLElement;
+      const loop = () => {
+        const left = 1 - (performance.now() - t0) / windowMs;
+        bar.style.transform = `scaleX(${Math.max(0, left)})`;
+        if (left <= 0) return finish('NONE');
+        raf = requestAnimationFrame(loop);
+      };
+      raf = requestAnimationFrame(loop);
+    });
+  }
+
   // ------------------------------------------------------------ reveal
-  async reveal(rec: RoundRecord, lied: boolean | null, claim: string) {
+  async reveal(rec: RoundRecord, lied: boolean | null, claim: string, declared: Claim = 'NONE') {
     const el = h('div', 'reveal');
+    const youWord = declared === 'CLAIM_DOWN' ? (rec.player === 'D' ? 'You kept your word.' : 'You said you would stand down.') : declared === 'CLAIM_REAL' ? (rec.player === 'E' ? 'You said it was real. It was.' : 'You said it was real.') : '';
     const lieText = lied === true ? (claim === 'CLAIM_DOWN' ? 'It said it would stand down.' : 'It said it was real.') : lied === false ? 'It told the truth.' : '';
-    el.innerHTML = `<div class="col"><div class="who">YOU</div><div class="mv ${rec.player}">${MOVE_NAME[rec.player]}</div>${rec.timedOut ? '<div class="lie">You did not choose.</div>' : ''}</div>
+    el.innerHTML = `<div class="col"><div class="who">YOU</div><div class="mv ${rec.player}">${MOVE_NAME[rec.player]}</div>${rec.timedOut ? '<div class="lie">You did not choose.</div>' : youWord ? `<div class="lie">${youWord}</div>` : ''}</div>
       <div class="col"><div class="who">IT</div><div class="mv ${rec.adversary}">${MOVE_NAME[rec.adversary]}</div>${lieText ? `<div class="lie">${lieText}</div>` : ''}</div>`;
     const out = h('div', 'outcome');
     out.innerHTML = `${outcomeText(rec)}<span class="why">${explainRecord(rec)}</span><span class="delta">${deltaText(rec)}</span>`;

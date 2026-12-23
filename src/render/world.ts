@@ -5,6 +5,8 @@ import { Pipeline, QUALITY, type Quality } from './pipeline';
 import { createBeacons, createDust, createFigure, type Beacons, type Dust } from './props';
 import { createEnvSkyScene, createSkyUniforms, type SkyUniforms } from './sky';
 import { createTerrain } from './terrain';
+import { Strikes } from './strikes';
+import { softDot } from './textures';
 import { BASE, approach, cloneParams, type VisualParams } from './visualDirector';
 
 /**
@@ -30,6 +32,7 @@ export class World {
   private monolith: MonolithHandles;
   private dust: Dust;
   private beacons: Beacons;
+  readonly strikes = new Strikes(softDot(64));
   private terrainMat: THREE.MeshStandardMaterial;
   private envScene: THREE.Scene;
   private pmrem: THREE.PMREMGenerator;
@@ -89,6 +92,7 @@ export class World {
     this.scene.add(this.dust.points);
     this.beacons = createBeacons();
     this.scene.add(this.beacons.points);
+    this.scene.add(this.strikes.group);
 
     // Second Light direction: from the figure through the slit, just above the plinth.
     const sd = new THREE.Vector3(0, 46, MONOLITH.position.z).sub(FIGURE_POS).normalize();
@@ -174,6 +178,8 @@ export class World {
     if (!this.frozen) this.time += dt;
     approach(this.params, this.target, dt, this.rate);
     this.rig.update(this.frozen ? 0 : dt);
+    this.strikes.visibility = Math.max(0, 1 - this.params.fade) * (this.frozen ? 0 : 1);
+    this.strikes.update(this.frozen ? 0 : dt, this.camera);
     this.apply(this.frozen ? 0 : dt);
     this.envTimer += dt;
     if (this.envTimer > 3.0) {

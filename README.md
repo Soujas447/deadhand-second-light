@@ -10,7 +10,24 @@ Two sides. Five rounds. Each round you both choose in secret:
 | **SIGNAL** | Threaten with nothing behind it. |
 | **STAND DOWN** | Put it down. Trust. |
 
-The choices are revealed together. If you both escalate, nothing remains. If tension climbs too far, the Deadhand fires on its own. The adversary seals its move *before* you choose and proves it at the reveal, but it will talk to you while you decide. Sometimes it tells the truth.
+The choices are revealed together. If you both escalate, nothing remains. If tension climbs too far, the Deadhand fires on its own.
+
+**Each round, in order:**
+
+1. **You speak first.** "I will stand down", "Mine is real", or nothing. True or not. It remembers whether you kept your word.
+2. **It seals its move** having heard you (SHA-256 commitment, verified at the reveal), then answers, out of your record: *"You said that in the third round. You lied."* Sometimes it tells the truth.
+3. **You commit.** Hover a move to see exactly what it does against each of its moves.
+4. **Silence. Then the reveal**, explained in plain words. Real warheads erupt on the horizon and keep burning. Empty threats flare and die.
+
+**Scoring.** Most *leverage* after five rounds wins (round five counts double):
+
+| You \ It | ESCALATE | SIGNAL | STAND DOWN |
+|---|---|---|---|
+| **ESCALATE** | catastrophe | you +2, its bluff exposed | you +2 |
+| **SIGNAL** | it +2, your bluff exposed | nothing | you +1* |
+| **STAND DOWN** | it +2 | it +1* | nothing |
+
+\*Only while the bluffer still has credibility (lost when exposed) **and** a warhead left. Tension: +20 per escalation, +8 per signal, −8 per stand-down; at 100 the Deadhand fires. Full rules: [docs/GAME_RULES.md](docs/GAME_RULES.md).
 
 Built for the **Starfield Labs Ultimate AI Game Hackathon** (deadline 31 Jan 2027, 22:59 UTC). See [COMPETITION_INTELLIGENCE.md](COMPETITION_INTELLIGENCE.md).
 
@@ -23,7 +40,7 @@ Built for the **Starfield Labs Ultimate AI Game Hackathon** (deadline 31 Jan 202
   npm run dev        # http://localhost:5173
   npm run build      # static site in dist/ — host anywhere (HTTPS recommended for SHA-256 seals)
   ```
-- **Controls:** press **1 / 2 / 3** (or click) to select, then **hold** for a moment to commit. Hold **Space** to skip the intro. **M** mutes. **`** opens the developer overlay.
+- **Controls:** to speak, press **1 / 2 / 3** (or click). To commit, press **1 / 2 / 3** (or click) to select, then **hold** for a moment. Hold **Space** to skip the intro. **M** mutes. **`** opens the developer overlay.
 - **URL flags:** `?dev` opens the overlay, `?skip` skips the intro, `?q=low|medium|high` forces quality.
 - Requires WebGL2: any current Chrome, Edge, Firefox or Safari. Tested on an Intel UHD integrated GPU.
 
@@ -32,8 +49,8 @@ Built for the **Starfield Labs Ultimate AI Game Hackathon** (deadline 31 Jan 202
 | Where | Tool / model | What it did |
 |---|---|---|
 | Pipeline: engineering | **Claude Code** (Claude Opus 5.5) | Designed and wrote the engine, adversary, renderer, GLSL shaders, audio synthesis, UI, tests, simulation harness and docs, and iterated on visuals by inspecting rendered screenshots. |
-| Pipeline: voice | **ElevenLabs** text-to-speech (`scripts/render-voice.ts`) | Pre-renders the adversary's entire vocabulary (195 lines). One voice, three persona deliveries. *Status: pipeline built and tested in dry-run; recordings not yet rendered. See Voice below.* |
-| In the game: the adversary | Original probabilistic AI (no runtime LLM) | Behavioural memory, a 4-model Bayesian belief system with explicit uncertainty, an expected-utility strategy over (move × spoken claim), state-driven character evolution, and dialogue grounded in recorded evidence. |
+| Pipeline: voice | **ElevenLabs** text-to-speech (`scripts/render-voice.ts`) | Pre-renders the adversary's entire vocabulary (264 lines). One voice, three persona deliveries. *Status: pipeline built and tested in dry-run; recordings not yet rendered. See Voice below.* |
+| In the game: the adversary | Original probabilistic AI (no runtime LLM) | Behavioural memory, a 5-model Bayesian belief system with explicit uncertainty (including whether *you* keep your word), an expected-utility strategy over (move × spoken claim), state-driven character evolution, and dialogue grounded in recorded evidence. |
 | In the game: art, sound, music | Procedural, generated in code | Every texture, the terrain, the monolith, the sky, the score and every sound effect are synthesised at runtime. There are no third-party assets. |
 
 ### Is the adversary actually adaptive? Measured, not claimed
@@ -61,7 +78,7 @@ Against predictable players it learns and exploits them. Against a random player
 The adversary can only say sentences from `src/ai/phrases.ts`, so the full catalog can be rendered once:
 
 ```bash
-npm run voice:list                       # 195 lines, 8,710 characters
+npm run voice:list                       # 264 lines, 12,292 characters
 ELEVENLABS_API_KEY=… ELEVENLABS_VOICE_ID=… npm run voice:render          # dry run
 ELEVENLABS_API_KEY=… ELEVENLABS_VOICE_ID=… npm run voice:render -- --yes # render to public/voice/
 ```

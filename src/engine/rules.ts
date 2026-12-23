@@ -8,7 +8,7 @@ export const RULES = {
   startCredibility: 2,
   startTension: 20,
   maxTension: 100,
-  tensionDelta: { E: 20, S: 12, D: -8 } as Record<Move, number>,
+  tensionDelta: { E: 20, S: 8, D: -8 } as Record<Move, number>,
   decisionWindowMs: 12000,
   finalDecisionWindowMs: 15000,
   lockHoldMs: 900,

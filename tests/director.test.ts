@@ -74,3 +74,30 @@ describe('voice catalog', () => {
     expect(speechSeconds('If we both escalate, there is nothing left. If the tension climbs too far, the Deadhand decides for us.')).toBeGreaterThan(6);
   });
 });
+
+describe('declarations survive refresh', () => {
+  it('replay with the same declarations reproduces every seal', async () => {
+    const { Adversary } = await import('../src/ai/adversary');
+    const { emptyProfile } = await import('../src/ai/types');
+    const { Rng } = await import('../src/engine/rng');
+    const { createGame, sealAdversary, resolveRound, advance } = await import('../src/engine/engine');
+    const run = async (decl: ('CLAIM_DOWN' | 'CLAIM_REAL' | 'NONE')[]) => {
+      const adv = new Adversary(emptyProfile(), new Rng(4242));
+      adv.introLines();
+      let s = createGame(4242);
+      const hashes: string[] = [];
+      for (let i = 0; i < 4; i++) {
+        const prep = await adv.prepareRound(s, decl[i]!);
+        hashes.push(prep.hash);
+        s = sealAdversary(s, prep.move, prep.nonce, prep.hash);
+        const res = resolveRound(s, { move: 'D', decisionMs: 5000, windowMs: 12000, timedOut: false, selectionChanges: 0 });
+        s = res.state.phase === 'RESOLVED' ? advance(res.state) : res.state;
+        if (s.phase === 'OVER') break;
+      }
+      return hashes;
+    };
+    const a = await run(['CLAIM_DOWN', 'NONE', 'CLAIM_REAL', 'CLAIM_DOWN']);
+    const b = await run(['CLAIM_DOWN', 'NONE', 'CLAIM_REAL', 'CLAIM_DOWN']);
+    expect(b).toEqual(a);
+  });
+});

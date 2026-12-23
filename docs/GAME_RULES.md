@@ -19,7 +19,7 @@ Shared: **Tension** starts at 20, runs from 0 to 100, and is public. At **≥ 10
 | Move | Code | Effect on tension (per side) | Cost |
 |---|---|---|---|
 | ESCALATE | `E` | +20 | 1 warhead |
-| SIGNAL | `S` | +12 | none (risk: exposure) |
+| SIGNAL | `S` | +8 (0 if no warheads left) | none (risk: exposure) |
 | STAND DOWN | `D` | −8 | none |
 
 Tension change = sum of both sides' deltas, clamped to [0, 100]. **Empty threats:** a SIGNAL from a side holding no warheads adds 0 tension (and, per the matrix, earns no leverage). This closes the "escalate twice, then signal" exploit: once a hawk has spent its warheads, it can no longer use the tension it built as a shield.
@@ -73,3 +73,15 @@ Leverage awards are multiplied by 2 in round 5. Credibility loss is not multipli
 - **Refresh mid-round:** the sealed move, nonce and full log are saved in `sessionStorage`. On reload the run resumes at the start of the current decision window with the *same* sealed move.
 - **Adversary dialogue never sees the player's current move.** The dialogue builder takes the behavioural memory of *completed* rounds plus the adversary's own sealed move.
 - **Honesty:** sealing protects against the adversary cheating. A client-side game can still be inspected with devtools by a determined player. That is out of scope.
+
+## Balance history
+
+Every rule change is checked with `npm run quick` (300 seeded matches per scripted bot) and `npm run eval`.
+
+| Change | Why | Effect |
+|---|---|---|
+| Empty threats: a SIGNAL with no warheads earns 0 and adds 0 tension | "Escalate twice, then signal" beat the adversary 100% of the time | Hawk margin vs adversary +6.74 → ≈0 |
+| SIGNAL tension +12 → +8 | "Always signal" beat the adversary: mutual signals built tension so fast that calling a bluff would trigger the Deadhand | Always-signal goes from player win (adv −2.0) to adversary win (+2.2, 95%) |
+| Adversary only probes in round 1 at low tension | Its own probing signals were building the same tension trap | Removes a self-inflicted loss |
+
+After these, no fixed scripted strategy beats the adversary on average. The best a scripted bot achieves is roughly even (uniform random play, or a liar that escalates under a promise of peace), which is what a well-formed game of chicken should look like: unpredictability is the only safe strategy.

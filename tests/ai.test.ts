@@ -105,3 +105,45 @@ describe('adaptation (measured, not asserted by design)', () => {
     expect(firstRoundE[3]).toBe(true);
   });
 });
+
+describe('player declarations', () => {
+  it('a broken promise is remembered, voiced with evidence, and only when true', async () => {
+    const r = await simulate(BOTS.mixedLiar!, 21);
+    const texts = r.lines.map((l) => l.text);
+    // Kept rounds 1-2, broke in round 3: the adversary must cite round 3, never rounds 1-2.
+    const accusations = r.lines.filter((l) => /promised to stand down\. You did not|You said that in the .* round\. You lied/.test(l.text));
+    expect(accusations.length).toBeGreaterThan(0);
+    for (const a of accusations) expect(a.text).not.toMatch(/first round|second round/);
+    // Nobody accuses an honest player.
+    const honest = await simulate(BOTS.honestDove!, 21);
+    expect(honest.lines.some((l) => /You lied|You did not\.|It was empty/.test(l.text))).toBe(false);
+    expect(texts.length).toBeGreaterThan(0);
+  });
+
+  it('learns from broken promises: trusts an honest dove more than a liar', async () => {
+    const pDown = async (bot: keyof typeof BOTS) => {
+      let sum = 0, n = 0;
+      for (let i = 0; i < 40; i++) {
+        const r = await simulate(BOTS[bot]!, 500 + i);
+        const t = r.adversary.traces[3]; // round 4, after a record exists (absent if the match already ended)
+        if (!t) continue;
+        sum += t.belief.p.D;
+        n++;
+      }
+      expect(n).toBeGreaterThan(10);
+      return sum / n;
+    };
+    expect(await pDown('honestDove')).toBeGreaterThan(0.6);
+    expect(await pDown('mixedLiar')).toBeLessThan(await pDown('honestDove'));
+  });
+
+  it('every line a talking bot can trigger is in the pre-renderable catalog', async () => {
+    const all = new Set(enumerateAllLines());
+    for (const k of ['liar', 'honestDove', 'fakeThreat', 'truthTeller', 'mixedLiar'] as const) {
+      for (let i = 0; i < 20; i++) {
+        const r = await simulate(BOTS[k]!, 900 + i);
+        for (const l of r.lines) expect(all.has(l.text), l.text).toBe(true);
+      }
+    }
+  });
+});

@@ -18,6 +18,12 @@ export interface ClaimRecord {
   truthful: boolean | null;
 }
 
+/** What the *player* declared before the adversary sealed (talk only; no rule effect). */
+export interface DeclarationRecord {
+  round: number;
+  claim: Claim;
+}
+
 /** Persistent cross-encounter profile (localStorage). */
 export interface Profile {
   version: 1;

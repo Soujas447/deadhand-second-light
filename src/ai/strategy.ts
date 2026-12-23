@@ -4,7 +4,7 @@ import { MOVES } from '../engine/types';
 import type { Rng } from '../engine/rng';
 import { computeBelief, type Belief } from './beliefs';
 import type { BehaviourMemory } from './memory';
-import { CLAIMS, type Claim, type ClaimRecord, type Persona, type Profile, type Stance } from './types';
+import { CLAIMS, type Claim, type ClaimRecord, type DeclarationRecord, type Persona, type Profile, type Stance } from './types';
 
 /**
  * Strategic decision system. Deterministic given (state, history, rng seed).
@@ -89,6 +89,9 @@ export interface DecideInput {
   persona: Persona;
   rng: Rng;
   config: StrategyConfig;
+  /** The player's declarations so far, and this round's (said before the seal). */
+  declarations?: readonly DeclarationRecord[];
+  declared?: Claim;
 }
 
 export function decide(input: DecideInput): Decision {
@@ -99,11 +102,14 @@ export function decide(input: DecideInput): Decision {
   const reasons: string[] = [];
   const history = config.adaptive ? state.history : [];
   const claimLog = config.adaptive ? claims : [];
+  // Baseline hears this round's words (naive trust) but remembers nothing about whether they were kept.
+  const declLog = config.adaptive ? (input.declarations ?? []) : [];
+  const declared = input.declared ?? 'NONE';
   const prof = config.adaptive ? profile : { ...profile, encounters: 0, moveCounts: { E: 0, S: 0, D: 0 } };
 
   const beliefs = {} as Record<Claim, Belief>;
   for (const c of CLAIMS) {
-    beliefs[c] = computeBelief({ history, claims: claimLog, profile: prof, claim: c, playerWarheads: state.player.warheads });
+    beliefs[c] = computeBelief({ history, claims: claimLog, profile: prof, claim: c, playerWarheads: state.player.warheads, declarations: declLog, declared });
   }
   const neutral = beliefs.NONE;
   const conf = neutral.confidence;
@@ -119,8 +125,11 @@ export function decide(input: DecideInput): Decision {
     reasons.push('non-adaptive baseline: ignores all player history');
   } else if (stance === 'PROBE') {
     // Probing is worth more early and less when the player looks likely to escalate.
-    const early = state.round <= 2 ? 1 : 0.3;
-    bias.S = 0.35 * early * Math.max(0, 1 - 2 * neutral.p.E);
+    // A probe is a signal, and signals cost shared tension: only probe while there is room.
+    // (Probing in rounds 1-2 against a bluffer built a +48 tension trap that made calling impossible.)
+    const early = state.round <= 1 ? 1 : 0.15;
+    const room = state.tension <= 30 ? 1 : 0;
+    bias.S = 0.35 * early * room * Math.max(0, 1 - 2 * neutral.p.E);
     reasons.push(`low confidence (${conf.toFixed(2)}): ${bias.S > 0.05 ? 'probe with a signal to learn how they respond to threat' : 'uncertain; rely on expected utility'}`);
   } else {
     reasons.push(`confidence ${conf.toFixed(2)}: exploit predicted behaviour`);

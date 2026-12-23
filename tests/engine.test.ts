@@ -47,9 +47,9 @@ describe('engine state machine', () => {
 
   it('tension reaching 100 triggers the Deadhand', () => {
     let s = createGame(1);
-    // S/S: +24 per round from 20 -> 44 -> 68 -> 92 -> 100 (clamped) => catastrophe in round 4
-    for (let i = 0; i < 3; i++) s = advance(play(s, 'S', 'S').state);
-    expect(s.tension).toBe(92);
+    // S/S: +16 per round from 20 -> 36 -> 52 -> 68 -> 84 -> 100 => catastrophe in round 5
+    for (let i = 0; i < 4; i++) s = advance(play(s, 'S', 'S').state);
+    expect(s.tension).toBe(84);
     const { state, record } = play(s, 'S', 'S');
     expect(record.catastrophe).toBe('DEADHAND');
     expect(state.verdict).toBe('CATASTROPHE');

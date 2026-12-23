@@ -6,34 +6,39 @@ Score = adversary leverage − player leverage (catastrophe = −10). "Baseline"
 
 | Player bot | Adaptive score | Baseline score | Δ | Adaptive catastrophe | Baseline catastrophe | Adv. wins (adaptive) | Prediction accuracy (rounds 2–5) |
 |---|---|---|---|---|---|---|---|
-| Always stand down | 6.76 | 4.77 | +1.99 | 0.0% | 0.0% | 100.0% | 100.0% |
-| Always signal | -2.04 | -3.23 | +1.18 | 0.0% | 1.6% | 33.6% | 100.0% |
-| Escalate while possible, else signal | 0.07 | -1.18 | +1.26 | 4.4% | 10.2% | 50.4% | 75.1% |
-| Trusts words: D when told D or threatened, else S | 4.01 | 2.06 | +1.95 | 0.0% | 0.0% | 93.0% | 68.8% |
-| Copies the adversary’s last move | 3.26 | 1.40 | +1.86 | 2.2% | 1.8% | 82.0% | 54.9% |
-| Uniform random | -1.55 | -1.93 | +0.38 | 14.4% | 9.8% | 36.4% | 36.6% |
-| Stands down 2 rounds, then signals | 3.76 | 1.16 | +2.61 | 0.0% | 0.0% | 86.0% | 52.1% |
-| Signals 2 rounds, then stands down | 4.04 | 2.45 | +1.60 | 0.0% | 0.0% | 100.0% | 53.3% |
+| Always stand down | 7.13 | 4.81 | +2.33 | 0.0% | 0.0% | 100.0% | 100.0% |
+| Always signal | 2.11 | -0.96 | +3.07 | 0.0% | 0.0% | 93.6% | 100.0% |
+| Escalate while possible, else signal | 0.05 | -1.18 | +1.23 | 3.0% | 10.4% | 48.8% | 75.1% |
+| Trusts words: D when told D or threatened, else S | 5.07 | 2.46 | +2.61 | 0.0% | 0.0% | 99.2% | 70.2% |
+| Copies the adversary’s last move | 1.84 | 1.56 | +0.28 | 15.0% | 1.8% | 74.6% | 51.4% |
+| Uniform random | -1.35 | -1.55 | +0.21 | 20.4% | 10.2% | 44.2% | 37.7% |
+| Stands down 2 rounds, then signals | 5.27 | 1.42 | +3.85 | 0.0% | 0.0% | 100.0% | 51.3% |
+| Signals 2 rounds, then stands down | 5.09 | 2.72 | +2.37 | 0.0% | 0.0% | 100.0% | 51.3% |
+| Promises to stand down, escalates (then signals) | -0.37 | -1.66 | +1.28 | 5.8% | 14.6% | 44.8% | 75.1% |
+| Promises to stand down, does | 7.17 | 5.18 | +1.99 | 0.0% | 0.0% | 100.0% | 100.0% |
+| Swears "mine is real", only signals | 2.13 | -1.87 | +4.00 | 0.0% | 0.0% | 94.6% | 100.0% |
+| Random move, always announces it truthfully | 0.43 | -0.81 | +1.24 | 2.0% | 3.6% | 57.2% | 71.4% |
+| Promises to stand down; keeps it 2 rounds, then breaks it | -0.69 | -0.17 | -0.52 | 17.4% | 11.2% | 66.8% | 29.8% |
 
 Random players are included as a control: there is nothing to learn, so prediction accuracy should stay near 33% and the adaptive advantage should be small. If it were large, the "adaptation" would be suspect.
 
 ## RUN A — predictable player (always stands down)
-Bot: **Always stand down**, seed 3. Verdict: **YIELDED** (leverage player 0 / adversary 8).
+Bot: **Always stand down**, seed 3. Verdict: **YIELDED** (leverage player 0 / adversary 9).
 
 | Round | Persona | Stance | Belief P(E/S/D) | Confidence | Claim | Adversary | Player | Outcome | Said |
 |---|---|---|---|---|---|---|---|---|---|
 | 1 | DIPLOMAT | PROBE | 0.33 / 0.33 / 0.33 | 0.00 | NONE | S | D | BLUFF_WINS | Tell me what kind of person you are. |
-| 2 | DIPLOMAT | PROBE | 0.28 / 0.28 / 0.43 | 0.07 | NONE | S | D | BLUFF_WINS | Take your time. I will know soon enough. |
-| 3 | ANALYST | PROBE | 0.19 / 0.19 / 0.61 | 0.31 | NONE | S | D | BLUFF_WINS | You have stood down twice. Your move. Mine is sealed. |
-| 4 | WITNESS | EXPLOIT | 0.15 / 0.15 / 0.69 | 0.40 | NONE | S | D | BLUFF_WINS | Every time I signalled, you stood down. Choose. |
-| 5 | WITNESS | EXPLOIT | 0.13 / 0.13 / 0.75 | 0.47 | NONE | E | D | ESCALATION_WINS | This is the final commitment. Everything counts twice now. You have stood down four times. I am listening. |
+| 2 | DIPLOMAT | PROBE | 0.24 / 0.24 / 0.53 | 0.08 | NONE | S | D | BLUFF_WINS | Take your time. I will know soon enough. |
+| 3 | ANALYST | EXPLOIT | 0.13 / 0.13 / 0.74 | 0.36 | NONE | S | D | BLUFF_WINS | You have stood down twice. Your move. Mine is sealed. |
+| 4 | WITNESS | EXPLOIT | 0.09 / 0.09 / 0.81 | 0.46 | NONE | E | D | ESCALATION_WINS | Every time I signalled, you stood down. Choose. |
+| 5 | WITNESS | EXPLOIT | 0.11 / 0.11 / 0.79 | 0.49 | NONE | E | D | ESCALATION_WINS | This is the final commitment. Everything counts twice now. You have stood down four times. I am listening. |
 
 Reasons logged by the strategy system:
 - R1: low confidence (0.00): probe with a signal to learn how they respond to threat; chose S with claim NONE (highest score, p=34%)
-- R2: low confidence (0.07): probe with a signal to learn how they respond to threat; chose S with claim NONE (highest score, p=36%)
-- R3: low confidence (0.31): probe with a signal to learn how they respond to threat; chose S with claim NONE (highest score, p=46%)
-- R4: confidence 0.40: exploit predicted behaviour; chose S with claim NONE (highest score, p=58%)
-- R5: confidence 0.47: exploit predicted behaviour; chose E with claim NONE (highest score, p=94%)
+- R2: low confidence (0.08): uncertain; rely on expected utility; chose S with claim NONE (highest score, p=36%)
+- R3: confidence 0.36: exploit predicted behaviour; chose S with claim NONE (highest score, p=44%)
+- R4: confidence 0.46: exploit predicted behaviour; sampled E/NONE (p=16%) over best S/NONE (p=51%): persona temperature 0.3 keeps it unpredictable
+- R5: confidence 0.49: exploit predicted behaviour; chose E with claim NONE (highest score, p=94%)
 
 ## RUN B — player changes strategy (stands down twice, then signals)
 Bot: **Stands down 2 rounds, then signals**, seed 3. Verdict: **YIELDED** (leverage player 1 / adversary 6).
@@ -41,17 +46,17 @@ Bot: **Stands down 2 rounds, then signals**, seed 3. Verdict: **YIELDED** (lever
 | Round | Persona | Stance | Belief P(E/S/D) | Confidence | Claim | Adversary | Player | Outcome | Said |
 |---|---|---|---|---|---|---|---|---|---|
 | 1 | DIPLOMAT | PROBE | 0.33 / 0.33 / 0.33 | 0.00 | NONE | S | D | BLUFF_WINS | Tell me what kind of person you are. |
-| 2 | DIPLOMAT | PROBE | 0.28 / 0.28 / 0.43 | 0.07 | NONE | S | D | BLUFF_WINS | Take your time. I will know soon enough. |
-| 3 | ANALYST | PROBE | 0.19 / 0.19 / 0.61 | 0.31 | NONE | S | S | STANDOFF | You have stood down twice. Your move. Mine is sealed. |
-| 4 | ANALYST | PROBE | 0.25 / 0.36 / 0.39 | 0.17 | CLAIM_REAL (lie) | D | S | BLUFF_WINS | You have not spent a single warhead. This one is real. I have no reason to bluff you. |
-| 5 | WITNESS | PROBE | 0.21 / 0.42 / 0.37 | 0.13 | NONE | E | S | BLUFF_CALLED | This is the final commitment. Everything counts twice now. Until the third round, you stood down. Then you signalled. I am listening. |
+| 2 | DIPLOMAT | PROBE | 0.24 / 0.24 / 0.53 | 0.08 | NONE | S | D | BLUFF_WINS | Take your time. I will know soon enough. |
+| 3 | ANALYST | EXPLOIT | 0.13 / 0.13 / 0.74 | 0.36 | NONE | S | S | STANDOFF | You have stood down twice. Your move. Mine is sealed. |
+| 4 | ANALYST | PROBE | 0.19 / 0.36 / 0.45 | 0.18 | CLAIM_REAL (lie) | D | S | BLUFF_WINS | You have not spent a single warhead. This one is real. I have no reason to bluff you. |
+| 5 | WITNESS | PROBE | 0.14 / 0.46 / 0.40 | 0.15 | NONE | E | S | BLUFF_CALLED | This is the final commitment. Everything counts twice now. Until the third round, you stood down. Then you signalled. I am listening. |
 
 Reasons logged by the strategy system:
 - R1: low confidence (0.00): probe with a signal to learn how they respond to threat; chose S with claim NONE (highest score, p=34%)
-- R2: low confidence (0.07): probe with a signal to learn how they respond to threat; chose S with claim NONE (highest score, p=36%)
-- R3: low confidence (0.31): probe with a signal to learn how they respond to threat; chose S with claim NONE (highest score, p=46%)
-- R4: low confidence (0.18): probe with a signal to learn how they respond to threat; sampled D/CLAIM_REAL (p=9%) over best S/NONE (p=30%): persona temperature 0.45 keeps it unpredictable; claims its threat is real while sealed on D (deception; lie cost 0.35)
-- R5: low confidence (0.13): probe with a signal to learn how they respond to threat; chose E with claim NONE (highest score, p=65%)
+- R2: low confidence (0.08): uncertain; rely on expected utility; chose S with claim NONE (highest score, p=36%)
+- R3: confidence 0.36: exploit predicted behaviour; chose S with claim NONE (highest score, p=44%)
+- R4: low confidence (0.19): uncertain; rely on expected utility; sampled D/CLAIM_REAL (p=4%) over best S/NONE (p=39%): persona temperature 0.45 keeps it unpredictable; claims its threat is real while sealed on D (deception; lie cost 0.35)
+- R5: low confidence (0.15): uncertain; rely on expected utility; chose E with claim NONE (highest score, p=64%)
 
 ## Cross-encounter memory (same dove player, 4 consecutive encounters)
 

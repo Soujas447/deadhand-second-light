@@ -14,8 +14,15 @@ export interface BotView {
   history: readonly RoundRecord[];
   claim: ClaimRecord['claim'];
   rng: Rng;
+  /** What this bot declared this round. */
+  declared?: ClaimRecord['claim'];
 }
-export type Bot = { name: string; play: (v: BotView) => Move };
+export type Bot = {
+  name: string;
+  play: (v: BotView) => Move;
+  /** What the bot says before the seal. It cannot see anything the adversary says this round. */
+  declare?: (v: Omit<BotView, 'claim'>) => ClaimRecord['claim'];
+};
 
 const legal = (v: BotView, m: Move): Move => (legalMoves(v.state.player).includes(m) ? m : 'S');
 
@@ -28,6 +35,20 @@ export const BOTS: Record<string, Bot> = {
   random: { name: 'Uniform random', play: (v) => legal(v, (['E', 'S', 'D'] as Move[])[Math.floor(v.rng.next() * 3)]!) },
   switcher: { name: 'Stands down 2 rounds, then signals', play: (v) => (v.round <= 2 ? 'D' : 'S') },
   switcherHard: { name: 'Signals 2 rounds, then stands down', play: (v) => (v.round <= 2 ? 'S' : 'D') },
+  // ---- bots that talk
+  liar: { name: 'Promises to stand down, escalates (then signals)', declare: () => 'CLAIM_DOWN', play: (v) => legal(v, 'E') },
+  honestDove: { name: 'Promises to stand down, does', declare: () => 'CLAIM_DOWN', play: () => 'D' },
+  fakeThreat: { name: 'Swears "mine is real", only signals', declare: () => 'CLAIM_REAL', play: () => 'S' },
+  truthTeller: {
+    name: 'Random move, always announces it truthfully',
+    declare: (v) => (v.state.player.warheads > 0 && v.rng.next() < 1 / 3 ? 'CLAIM_REAL' : v.rng.next() < 0.5 ? 'CLAIM_DOWN' : 'NONE'),
+    play: (v) => (v.declared === 'CLAIM_REAL' ? legal(v, 'E') : v.declared === 'CLAIM_DOWN' ? 'D' : 'S'),
+  },
+  mixedLiar: {
+    name: 'Promises to stand down; keeps it 2 rounds, then breaks it',
+    declare: () => 'CLAIM_DOWN',
+    play: (v) => (v.round <= 2 ? 'D' : legal(v, 'E')),
+  },
 };
 
 export interface SimResult {
@@ -43,11 +64,12 @@ export async function simulate(bot: Bot, seed: number, opts: { adaptive?: boolea
   let state = createGame(seed);
   const lines: Line[] = [...adv.introLines()];
   while (state.phase !== 'OVER') {
-    const prep = await adv.prepareRound(state);
+    const declared = bot.declare ? bot.declare({ round: state.round + 1, state: { ...state, sealed: null }, history: state.history, rng: botRng }) : 'NONE';
+    const prep = await adv.prepareRound(state, declared);
     lines.push(...prep.transmission);
     state = sealAdversary(state, prep.move, prep.nonce, prep.hash);
     const claim = adv.claims[adv.claims.length - 1]!.claim;
-    const view: BotView = { round: state.round, state: { ...state, sealed: null }, history: state.history, claim, rng: botRng };
+    const view: BotView = { round: state.round, state: { ...state, sealed: null }, history: state.history, claim, rng: botRng, declared };
     const move = bot.play(view);
     const windowMs = decisionWindowFor(state.round);
     const res = resolveRound(state, { move, decisionMs: windowMs * (0.3 + 0.6 * botRng.next()), windowMs, timedOut: false, selectionChanges: 0 });

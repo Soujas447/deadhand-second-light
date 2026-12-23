@@ -1,6 +1,7 @@
 import { Adversary, type Line } from '../ai/adversary';
 import { loadProfile, recordEncounter, saveProfile, clearProfile } from '../ai/profile';
-import type { Profile } from '../ai/types';
+import type { Claim, Profile } from '../ai/types';
+import { DECLARATION_TEXT } from '../ai/phrases';
 import { AudioDirector } from '../audio/audioDirector';
 import { VoicePlayer } from '../audio/voice';
 import { verifySeal } from '../engine/commit';
@@ -40,6 +41,7 @@ export class Director {
   private profile!: Profile;
   private seed = 0;
   private decisions: PlayerDecision[] = [];
+  private declarations: Claim[] = [];
   private sig: VisualSignals = { trust: 0, suspicion: 0, pressure: 0, escalation: 0, reveal: 0, secondLight: 0, ending: null, fade: 1, slitFlare: 0 };
   private hideSealedInDev = false;
   private skipRequested = false;
@@ -83,7 +85,7 @@ export class Director {
     document.body.classList.add('playing');
 
     if (resume && resume.decisions.length > 0 && resume.decisions.length < 5) {
-      await this.restore(resume.seed, resume.profile, resume.decisions);
+      await this.restore(resume.seed, resume.profile, resume.decisions, resume.declarations ?? []);
       this.ui.toast('RESUMED · ROUND ' + (this.state.round + 1));
       this.audio.fadeAmbience(0.8, 2);
       this.audio.startMusic(4);
@@ -103,25 +105,38 @@ export class Director {
     this.adversary = new Adversary(this.profile, new Rng(this.seed));
     this.state = createGame(this.seed);
     this.decisions = [];
-    saveSession({ v: 1, seed: this.seed, profile: this.profile, decisions: [] });
+    this.declarations = [];
+    this.save();
   }
 
+  private save() {
+    saveSession({ v: 1, seed: this.seed, profile: this.profile, decisions: this.decisions, declarations: this.declarations });
+  }
+
+  /** Pending declaration for the round in progress (said before a refresh), if any. */
+  private pendingDeclaration: Claim | null = null;
+
   /** Deterministic replay of a saved run. */
-  private async restore(seed: number, profile: Profile, decisions: PlayerDecision[]) {
+  private async restore(seed: number, profile: Profile, decisions: PlayerDecision[], declarations: Claim[]) {
     this.seed = seed;
     this.profile = profile;
     this.adversary = new Adversary(profile, new Rng(seed));
     this.adversary.introLines(); // consumes the same observation as the original intro
     this.state = createGame(seed);
     this.decisions = [];
-    for (const d of decisions) {
-      const prep = await this.adversary.prepareRound(this.state);
+    this.declarations = [];
+    for (const [i, d] of decisions.entries()) {
+      const said = declarations[i] ?? 'NONE';
+      this.declarations.push(said);
+      const prep = await this.adversary.prepareRound(this.state, said);
       this.state = sealAdversary(this.state, prep.move, prep.nonce, prep.hash);
       const res = resolveRound(this.state, d);
       this.adversary.aftermath(res.record);
+      this.launchStrikes(res.record, 60);
       this.state = res.state.phase === 'RESOLVED' ? advance(res.state) : res.state;
       this.decisions.push(d);
     }
+    this.pendingDeclaration = declarations.length > decisions.length ? declarations[decisions.length]! : null;
     this.applySignals();
   }
 
@@ -182,15 +197,34 @@ export class Director {
       w.rig.go('GAME', 3.5);
       this.audio.setPulse(this.sig.pressure > 0.25);
 
-      // Seal first: the adversary commits before saying a word.
+      // SPEAK FIRST: the player may say something, true or not, before it commits.
+      let declared: Claim;
+      if (this.pendingDeclaration !== null) {
+        declared = this.pendingDeclaration;
+        this.pendingDeclaration = null;
+        this.declarations.push(declared);
+      } else {
+        await wait(500);
+        declared = await this.ui.declare(roundNo === 1 ? 9000 : 6000, this.state.player.warheads > 0);
+        this.declarations.push(declared);
+        this.save(); // before the seal: a refresh cannot re-declare to re-roll it
+      }
+      if (declared !== 'NONE') {
+        this.audio.select();
+        void this.ui.say({ text: DECLARATION_TEXT[declared], kind: 'INTRO', persona: 'DIPLOMAT' }, 0.9, { who: 'YOU' });
+        await wait(1500);
+        this.ui.clearSubs();
+      }
+
+      // Seal: the adversary commits, having heard you, before saying a word.
       this.hideSealedInDev = true;
-      const prep = await this.adversary.prepareRound(this.state);
+      const prep = await this.adversary.prepareRound(this.state, declared);
       this.state = sealAdversary(this.state, prep.move, prep.nonce, prep.hash);
       this.ui.seal(prep.hash);
       this.dev.render(this.state, this.adversary, true);
       void this.voice.preload(prep.transmission.map((l) => l.text));
 
-      await wait(1200);
+      await wait(600);
       this.audio.transmission();
       await wait(350);
       for (const line of prep.transmission) await this.speak(line, 'IT');
@@ -225,7 +259,7 @@ export class Director {
       const res = resolveRound(this.state, decision);
       this.state = res.state;
       this.decisions.push(decision);
-      saveSession({ v: 1, seed: this.seed, profile: this.profile, decisions: this.decisions });
+      this.save();
 
       if (this.state.phase === 'OVER') {
         // Final round, or catastrophe: the silence becomes SECOND LIGHT.
@@ -234,7 +268,7 @@ export class Director {
         return;
       }
 
-      await wait(2200);
+      await wait(1800);
       // REVEAL
       w.frozen = false;
       this.audio.unsilence(0.01);
@@ -246,11 +280,12 @@ export class Director {
       const claim = this.adversary.claims.find((c) => c.round === res.record.round)!;
       const verified = await this.verify(res.record);
       this.ui.seal(res.record.seal.hash, verified);
-      void this.ui.reveal(res.record, claim.truthful === null ? null : !claim.truthful, claim.claim);
+      void this.ui.reveal(res.record, claim.truthful === null ? null : !claim.truthful, claim.claim, declared);
+      this.launchStrikes(res.record);
       w.rig.go('GAME', 6);
       this.hideSealedInDev = false;
       this.dev.render(this.state, this.adversary, false);
-      await wait(4000);
+      await wait(3600);
       this.ui.updateHud(this.state, this.state.round);
       this.ui.showHud(true);
       this.audio.startMusic(5);
@@ -260,6 +295,13 @@ export class Director {
       this.state = advance(this.state);
       this.ui.seal(null);
     }
+  }
+
+  /** The horizon keeps score: real warheads burn on, empty threats flare and die. */
+  private launchStrikes(r: RoundRecord, age = 0) {
+    const st = this.world.strikes;
+    if (r.player !== 'D') st.launch('player', r.player, r.exposed === 'player', age);
+    if (r.adversary !== 'D') st.launch('adversary', r.adversary, r.exposed === 'adversary', age);
   }
 
   private async verify(r: RoundRecord): Promise<boolean> {
@@ -307,7 +349,8 @@ export class Director {
     // The consequences are revealed as the light begins to spread.
     await wait(3200);
     const claim = this.adversary.claims.find((c) => c.round === last.round)!;
-    void this.ui.reveal(last, claim.truthful === null ? null : !claim.truthful, claim.claim);
+    void this.ui.reveal(last, claim.truthful === null ? null : !claim.truthful, claim.claim, this.declarations[last.round - 1] ?? 'NONE');
+    this.launchStrikes(last);
     await wait(1000);
     this.audio.unsilence(2.5);
     if (catastrophe) this.audio.catastrophe();

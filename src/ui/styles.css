@@ -89,6 +89,12 @@ body.playing.choosing, body.playing.ended { cursor: default; }
 .seal b { color: var(--bone-dim); font-weight: normal; }
 .seal .ok { color: #9fb89a; }
 
+/* speak-first */
+.declhead { position: absolute; left: 0; right: 0; bottom: calc(var(--bar) + 20vh); text-align: center; font-size: 9px; letter-spacing: 0.55em; color: var(--amber); text-transform: uppercase; transition: opacity 0.4s; text-shadow: 0 0 10px #000; }
+.choices.declare .choice { letter-spacing: 0.32em; }
+.choices.declare .choice .desc { opacity: 0.75; }
+.choices.declare .choice.sel { color: var(--amber); }
+
 /* payoff strip: teaches the matrix in place, from engine-computed previews */
 .payoff { position: absolute; left: 50%; transform: translateX(-50%); bottom: calc(var(--bar) + 25vh); width: min(70vw, 900px); text-align: center; transition: opacity 0.5s; }
 .payoff .hint { font-family: var(--serif); font-style: italic; font-size: 13px; color: var(--bone-dim); text-shadow: 0 0 12px #000; }

@@ -1,6 +1,6 @@
 import type { Move, RoundRecord } from '../engine/types';
 import type { BehaviourMemory } from './memory';
-import { OBS } from './phrases';
+import { OBS, OBS_PLAYER } from './phrases';
 import type { Persona } from './types';
 
 /**
@@ -52,6 +52,15 @@ export function deriveObservations(mem: BehaviourMemory, history: readonly Round
   if (t.defiedThreat.length >= 2) push({ id: 'defied', kind: 'THREAT_RESPONSE', text: OBS.defiedThreat(), evidence: t.defiedThreat, salience: 0.7, personas: LATE });
   if (t.adversaryLies.length >= 1) push({ id: `lies:${t.adversaryLies.length}`, kind: 'SELF', text: OBS.myLies(t.adversaryLies.length), evidence: t.adversaryLies, salience: 0.75, personas: ['WITNESS'] });
   else if (t.claimedDown.length + t.claimedReal.length >= 2) push({ id: 'honest', kind: 'SELF', text: OBS.honest(), evidence: [...t.claimedDown, ...t.claimedReal], salience: 0.6, personas: ['WITNESS', 'ANALYST'] });
+
+  // The player's own word
+  const hon = mem.honesty;
+  const lastBroke = hon.brokeDown[hon.brokeDown.length - 1];
+  if (lastBroke) push({ id: `brokeDown:${lastBroke}`, kind: 'PLAYER_WORD', text: OBS_PLAYER.brokeDown(lastBroke), evidence: hon.brokeDown, salience: 0.98, personas: ALL });
+  else if (hon.keptDown.length >= 2) push({ id: `keptDown:${hon.keptDown.length}`, kind: 'PLAYER_WORD', text: OBS_PLAYER.keptDown(hon.keptDown.length), evidence: hon.keptDown, salience: 0.78, personas: ALL });
+  const lastFake = hon.bluffedReal[hon.bluffedReal.length - 1];
+  if (lastFake) push({ id: `bluffedReal:${lastFake}`, kind: 'PLAYER_WORD', text: OBS_PLAYER.bluffedReal(lastFake), evidence: hon.bluffedReal, salience: 0.96, personas: ALL });
+  else if (hon.keptReal.length >= 1) push({ id: 'keptReal', kind: 'PLAYER_WORD', text: OBS_PLAYER.keptReal(), evidence: hon.keptReal, salience: 0.7, personas: LATE });
 
   // Exposure
   const pe = mem.playerExposed[mem.playerExposed.length - 1];
