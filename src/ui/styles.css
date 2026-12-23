@@ -265,3 +265,10 @@ body.playing.choosing, body.playing.ended { cursor: default; }
 .start .dailybtn.done { border-color: var(--bone-faint); cursor: default; }
 .start .dailybtn.done .dn { color: var(--bone-dim); }
 .ending .climb.daily .arrow { color: var(--amber); }
+
+/* ---- cities ---- */
+.hud .cities { display: flex; gap: 3px; }
+.hud .side.right .cities { justify-content: flex-end; }
+.hud .cities .c { width: 5px; height: 9px; background: rgba(232, 226, 214, 0.12); transition: background 0.4s, box-shadow 0.4s; }
+.hud .cities .c.on { background: #f2c48e; box-shadow: 0 0 6px rgba(242, 176, 110, 0.8); }
+.hud .mind { margin-top: 3.6em; }

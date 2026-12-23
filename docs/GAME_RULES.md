@@ -56,6 +56,10 @@ Leverage awards are multiplied by 2 in round 5. Credibility loss is not multipli
 6. If tension ≥ 100: CATASTROPHE (`cause = DEADHAND`). Stop.
 7. If this was round 5: compute the verdict.
 
+## Cities (presentation of the score)
+
+Each side starts with `RULES.cities = 10` cities. Cities left = 10 − the other side's leverage (0 for both after a catastrophe). The ordering is identical to leverage, so verdicts are unchanged. No reachable match gives a side 10 or more leverage (exhaustive test in `tests/loop.test.ts`), so cities never run out except by catastrophe.
+
 ## Verdicts
 
 | Verdict | Condition |

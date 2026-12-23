@@ -245,3 +245,34 @@ describe('it answers its own guess', () => {
     }
   });
 });
+
+describe('cities: the stakes you can see', () => {
+  it('no side can ever score 10, so only a catastrophe takes every city (exhaustive)', async () => {
+    const { RULES } = await import('../src/engine/rules');
+    const { citiesLeft } = await import('../src/engine/preview');
+    const M: Move[] = ['E', 'S', 'D'];
+    let best = 0;
+    let checked = 0;
+    const walk = (s: ReturnType<typeof createGame>) => {
+      if (s.phase === 'OVER') {
+        best = Math.max(best, s.player.leverage, s.adversary.leverage);
+        const c = citiesLeft(s);
+        // Same winner as points.
+        if (s.verdict === 'PREVAILED') expect(c.you).toBeGreaterThan(c.it);
+        if (s.verdict === 'YIELDED') expect(c.you).toBeLessThan(c.it);
+        if (s.verdict === 'CATASTROPHE') expect([c.you, c.it]).toEqual([0, 0]);
+        else expect(Math.min(c.you, c.it)).toBeGreaterThan(0);
+        checked++;
+        return;
+      }
+      for (const a of M) for (const p of M) {
+        if ((a === 'E' && s.adversary.warheads <= 0) || (p === 'E' && s.player.warheads <= 0)) continue;
+        const n = resolveRound(sealAdversary(s, a, 'x', 'x'), dec(p)).state;
+        walk(n.phase === 'RESOLVED' ? advance(n) : n);
+      }
+    };
+    walk(createGame(1));
+    expect(best).toBeLessThan(RULES.cities);
+    expect(checked).toBeGreaterThan(10000);
+  });
+});

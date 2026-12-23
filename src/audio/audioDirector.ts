@@ -431,6 +431,15 @@ export class AudioDirector {
     this.tone(220, 'sine', t, 0.01, 0.03, 0.4, this.reverbSend);
   }
 
+  /** A city goes dark: a far-off electrical crack and the hum cutting out. */
+  cityOut() {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    this.noiseHit(t, 'bandpass', 1800, 3, 0.07, 0.09, this.reverbSend);
+    this.tone(120, 'sawtooth', t, 0.005, 0.03, 0.5, this.buses.sfx, 40);
+  }
+
   /** The mind duel. Read: a low, close minor second. Fooled: an open, rising fifth. */
   readSting(hit: boolean) {
     const ctx = this.ctx;

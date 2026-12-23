@@ -25,42 +25,53 @@ export function previewOutcome(s: GameState, p: Move, a: Move): Preview {
   return { you: m.lev.player * mult, it: m.lev.adversary * mult, doom: null, exposed: m.exposed, tension: t };
 }
 
+/** Cities still lit: each point the other side scored put one of yours out. Ordering is the same as points. */
+export function citiesLeft(s: Pick<GameState, 'player' | 'adversary' | 'catastrophe'>): { you: number; it: number } {
+  if (s.catastrophe) return { you: 0, it: 0 };
+  return { you: Math.max(0, RULES.cities - s.adversary.leverage), it: Math.max(0, RULES.cities - s.player.leverage) };
+}
+
+export const cityWord = (n: number) => (n === 1 ? '1 city' : `${n} cities`);
+
 /** One short line describing a preview, for the payoff strip. */
 export function previewText(v: Preview): string {
   if (v.doom === 'MUTUAL') return 'You both fire. Everyone loses.';
   if (v.doom === 'DEADHAND') return 'Danger hits 100. Everyone loses.';
   const parts: string[] = [];
-  if (v.you) parts.push(`You get ${v.you}`);
-  if (v.it) parts.push(`It gets ${v.it}`);
+  if (v.you) parts.push(`It loses ${cityWord(v.you)}`);
+  if (v.it) parts.push(`You lose ${cityWord(v.it)}`);
   if (v.exposed === 'player') parts.push('your bluff is caught');
   if (v.exposed === 'adversary') parts.push('its bluff is caught');
-  if (!parts.length) parts.push('No points');
+  if (!parts.length) parts.push('No cities lost');
   return parts.join(', ');
 }
 
-/** Plain-language reason for a resolved round: who did what to whom, and why the points moved. */
+/** Plain-language reason for a resolved round: who did what to whom, and which cities went dark. */
 export function explainRecord(r: RoundRecord): string {
-  const pts = (n: number) => (n === 1 ? '1 point' : `${n} points`);
+  const its = (n: number) => (n === 1 ? '1 of its cities goes dark' : `${n} of its cities go dark`);
+  const yours = (n: number) => (n === 1 ? '1 of your cities goes dark' : `${n} of your cities go dark`);
   if (r.catastrophe === 'MUTUAL') return 'You both fired for real. Everyone loses.';
   if (r.catastrophe === 'DEADHAND') return 'Danger reached 100. Everyone loses.';
   const youGet = r.leverageDelta.player, itGets = r.leverageDelta.adversary;
   switch (r.kind) {
     case 'ESCALATION_WINS':
-      return r.winner === 'player' ? `You fired. It backed off. You get ${pts(youGet)}.` : `It fired. You backed off. It gets ${pts(itGets)}.`;
+      return r.winner === 'player' ? `You fired. It backed off. ${cap(its(youGet))}.` : `It fired. You backed off. ${cap(yours(itGets))}.`;
     case 'BLUFF_CALLED':
-      return r.exposed === 'adversary' ? `It bluffed and you fired. Bluff caught: you get ${pts(youGet)}.` : `You bluffed and it fired. Bluff caught: it gets ${pts(itGets)}.`;
+      return r.exposed === 'adversary' ? `It bluffed and you fired. Bluff caught: ${its(youGet)}.` : `You bluffed and it fired. Bluff caught: ${yours(itGets)}.`;
     case 'BLUFF_WINS':
-      return r.winner === 'player' ? `You bluffed and it backed off. You get ${pts(youGet)}.` : `It bluffed and you backed off. It gets ${pts(itGets)}.`;
+      return r.winner === 'player' ? `You bluffed and it backed off. ${cap(its(youGet))}.` : `It bluffed and you backed off. ${cap(yours(itGets))}.`;
     case 'BLUFF_IGNORED':
-      return 'A bluff only works while you still have warheads and have not been caught twice. No points.';
+      return 'A bluff only works while you still have warheads and have not been caught twice. No cities lost.';
     case 'STANDOFF':
-      return 'You both bluffed. No points.';
+      return 'You both bluffed. No cities lost.';
     case 'RESTRAINT':
-      return 'You both backed off. No points. Danger goes down.';
+      return 'You both backed off. No cities lost. Danger goes down.';
     case 'CATASTROPHE':
       return 'Everyone loses.';
   }
 }
+
+const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 /**
  * "So close": the one change of your move, holding its moves fixed, that would

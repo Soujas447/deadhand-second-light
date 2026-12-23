@@ -5,7 +5,7 @@ import { DECLARATION_TEXT } from '../ai/phrases';
 import { AudioDirector } from '../audio/audioDirector';
 import { VoicePlayer } from '../audio/voice';
 import { verifyPrediction, verifySeal } from '../engine/commit';
-import { nearMiss } from '../engine/preview';
+import { citiesLeft, nearMiss } from '../engine/preview';
 import { advance, createGame, playerLegalMoves, resolveRound, sealAdversary } from '../engine/engine';
 import { decisionWindowFor } from '../engine/rules';
 import { Rng } from '../engine/rng';
@@ -164,6 +164,7 @@ export class Director {
       const res = resolveRound(this.state, d);
       this.adversary.aftermath(res.record);
       this.launchStrikes(res.record, 60);
+      this.lightCities(true);
       this.state = res.state.phase === 'RESOLVED' ? advance(res.state) : res.state;
       this.decisions.push(d);
     }
@@ -323,6 +324,7 @@ export class Director {
       void this.ui.reveal(res.record, claim.truthful === null ? null : !claim.truthful, claim.claim, declared, read);
       this.stingFor(read);
       this.launchStrikes(res.record);
+      setTimeout(() => this.lightCities(), 1500);
       w.rig.go('GAME', 6);
       this.hideSealedInDev = false;
       this.dev.render(this.state, this.adversary, false);
@@ -370,7 +372,8 @@ export class Director {
     const reads = this.adversary.readsOf(this.state.history);
     const mind = this.state.history.map((r) => (reads.includes(r.round) ? '👁' : '✖')).join('');
     const head = this.mode === 'DAILY' ? `DEADHAND DAILY #${this.dailyNum}` : `DEADHAND · ${rankName(this.rank)}`;
-    return `${head} · ${word} ${this.state.player.leverage}–${this.state.adversary.leverage}\n${my}\n${mind}  it read me ${reads.length}/${this.state.history.length}\nI lied ${lies}× · it lied ${itLies}× · caught its tell ${this.adversary.tellsCaught.length}×`;
+    const left = citiesLeft(this.state);
+    return `${head} · ${word} · cities ${left.you}–${left.it}\n${my}\n${mind}  it read me ${reads.length}/${this.state.history.length}\nI lied ${lies}× · it lied ${itLies}× · caught its tell ${this.adversary.tellsCaught.length}×`;
   }
 
   /** A leak, played just before the claim. Subtle on purpose: it is a read, not a sign. */
@@ -384,6 +387,16 @@ export class Director {
       await wait(110);
     }
     await wait(250);
+  }
+
+  /** The stakes on the horizon follow the engine's score: cities only ever go dark. */
+  private lightCities(instant = false) {
+    const left = citiesLeft(this.state);
+    const c = this.world.cities;
+    const lost = c.alive('player') - left.you + c.alive('adversary') - left.it;
+    c.set('player', left.you, instant);
+    c.set('adversary', left.it, instant);
+    if (!instant && lost > 0) for (let i = 0; i < Math.min(lost, 10); i++) setTimeout(() => this.audio.cityOut(), i * 450 + 80);
   }
 
   /** The horizon keeps score: real warheads burn on, empty threats flare and die. */
@@ -450,6 +463,7 @@ export class Director {
     void this.ui.reveal(last, claim.truthful === null ? null : !claim.truthful, claim.claim, this.declarations[last.round - 1] ?? 'NONE', read);
     this.stingFor(read);
     this.launchStrikes(last);
+    setTimeout(() => this.lightCities(), catastrophe ? 600 : 1500);
     await wait(1000);
     this.audio.unsilence(2.5);
     if (catastrophe) this.audio.catastrophe();

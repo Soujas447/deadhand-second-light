@@ -35,13 +35,15 @@ After every round it answers its own guess out loud: it gloats when it read you 
 
 **Nights and sharing.** It remembers you between visits (localStorage): what you did last time, and whether you keep your word. The result you can share gives nothing away about how to beat it:
 ```
-DEADHAND · DEFCON 3 · It won 4–5
+DEADHAND · DEFCON 3 · It won · cities 5–6
 ⬜🟥🟧🟥⬜
 👁✖👁👁✖  it read me 3/5
 I lied 3× · it lied 4× · caught its tell 2×
 ```
 
-**Scoring.** Most *leverage* after five rounds wins (round five counts double):
+**Cities.** Each side has **10 cities**, glowing on its stretch of the horizon: yours to the left, its to the right. Every point the other side scores puts one of your cities out. It stutters, cracks and goes dark for the rest of the match, and the HUD shows the lights left. A catastrophe blacks out both skylines, city by city. An exhaustive search of every possible match shows no side can score more than 9, so **only a catastrophe takes every city**. Whoever has more cities left after five rounds wins. That is exactly the same as having more points, which the engine still keeps.
+
+**Scoring.** In points (the engine's *leverage*; round five counts double):
 
 | You \ It | ESCALATE | SIGNAL | STAND DOWN |
 |---|---|---|---|

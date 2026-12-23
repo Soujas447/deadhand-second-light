@@ -12,6 +12,8 @@ export const RULES = {
   decisionWindowMs: 12000,
   finalDecisionWindowMs: 15000,
   lockHoldMs: 900,
+  /** Cities per side. Each point the other side scores puts one out. No side can score more than 9 (tested), so only a catastrophe takes them all. */
+  cities: 10,
 } as const;
 
 export function isLegal(move: Move, side: SideState): boolean {

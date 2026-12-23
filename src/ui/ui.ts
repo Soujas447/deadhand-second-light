@@ -3,7 +3,7 @@ import type { Claim } from '../ai/types';
 import { RULES } from '../engine/rules';
 import type { GameState, Move, PlayerDecision, RoundRecord, Verdict } from '../engine/types';
 import { MOVE_NAME } from '../engine/types';
-import { explainRecord, previewOutcome, previewText, type NearMiss } from '../engine/preview';
+import { citiesLeft, cityWord, explainRecord, previewOutcome, previewText, type NearMiss } from '../engine/preview';
 import { rankName, type Career, type CareerUpdate, type DailyResult } from '../director/career';
 
 export interface DailyInfo {
@@ -44,7 +44,7 @@ const ROMAN_N = (n: number): string => (n <= 10 ? ['I', 'II', 'III', 'IV', 'V', 
 const DESC: Record<Move, string> = {
   E: 'Fire for real · uses 1 of your 2 warheads',
   S: 'Bluff · pretend to fire',
-  D: 'Back off · safe, but scores nothing',
+  D: 'Back off · safe, but takes nothing',
 };
 
 export interface ChooseCallbacks {
@@ -132,14 +132,15 @@ export class UI {
     el.innerHTML = `<div class="ht">How to play</div>
       <p class="lead">Five rounds. Each round you and the machine both pick a move <b>in secret</b>. Then both moves are shown at once.</p>
       <div class="moves">
-        <div><b class="E">ESCALATE</b><span>Fire for real. Beats a bluff or a back-off: <i>+2 points</i>. You have only 2 warheads.</span></div>
-        <div><b class="S">SIGNAL</b><span>Bluff. If it backs off you get <i>+1</i>. If it fires, your bluff is caught.</span></div>
+        <div><b class="E">ESCALATE</b><span>Fire for real. Beats a bluff or a back-off: <i>2 of its cities go dark</i>. You have only 2 warheads.</span></div>
+        <div><b class="S">SIGNAL</b><span>Bluff. If it backs off, <i>1 of its cities goes dark</i>. If it fires, your bluff is caught.</span></div>
         <div><b class="D">STAND DOWN</b><span>Back off. Safe, but it lets the other side score.</span></div>
       </div>
       <p class="warn">If you <b>both</b> fire, everyone loses. If <b>danger</b> reaches 100, everyone loses.</p>
       <p class="lead">Before each round you can tell it what you will do. <b>You can lie. So can it.</b> It remembers.</p>
       <p class="lead">Each round it also <b>secretly guesses your move</b>, and shows the guess after. Be hard to read.</p>
-      <p class="goal">Most points after 5 rounds wins. Win to climb from DEFCON 5 to DEFCON 1.</p>
+      <p class="lead">Each side has <b>10 cities</b>, lit on its horizon: yours on the left, its on the right.</p>
+      <p class="goal">After 5 rounds, whoever has more cities left wins. Win to climb from DEFCON 5 to DEFCON 1.</p>
       <div class="go">Press any key to begin</div>`;
     this.root.append(el);
     requestAnimationFrame(() => el.classList.add('show'));
@@ -221,10 +222,12 @@ export class UI {
     const marks = (n: number) => Array.from({ length: RULES.startWarheads }, (_, i) => `<span class="mark ${i < n ? '' : 'spent'}"></span>`).join('');
     const cred = (n: number) => Array.from({ length: RULES.startCredibility }, (_, i) => `<span class="dot ${i < n ? 'on' : ''}"></span>`).join('');
     const r = Math.max(1, Math.min(5, roundShown));
+    const left = citiesLeft(s);
+    const cityRow = (n: number) => `<span class="cities" aria-label="${n} cities left">${Array.from({ length: RULES.cities }, (_, i) => `<span class="c ${i < n ? 'on' : ''}"></span>`).join('')}</span><span class="pts">${cityWord(n)}</span>`;
     this.hud.innerHTML = `
-      <div class="side"><span class="label">You</span><span class="marks" title="Warheads left" aria-label="${s.player.warheads} warheads">${marks(s.player.warheads)}</span><span class="cred" aria-label="credibility ${s.player.credibility}">${cred(s.player.credibility)}</span><span class="pts">${s.player.leverage} points</span></div>
-      <div class="center"><div class="round">${ROMAN[r - 1]} / V</div><div class="rlabel">Round</div>${r === 5 ? '<div class="final">Last round · points count double</div>' : ''}${s.history.length ? `<div class="mind">It read you ${reads} / ${s.history.length}</div>` : ''}</div>
-      <div class="side right"><span class="label">It</span><span class="marks" aria-label="${s.adversary.warheads} warheads">${marks(s.adversary.warheads)}</span><span class="cred">${cred(s.adversary.credibility)}</span><span class="pts">${s.adversary.leverage} points</span></div>`;
+      <div class="side"><span class="label">You</span><span class="marks" title="Warheads left" aria-label="${s.player.warheads} warheads">${marks(s.player.warheads)}</span><span class="cred" aria-label="credibility ${s.player.credibility}">${cred(s.player.credibility)}</span>${cityRow(left.you)}</div>
+      <div class="center"><div class="round">${ROMAN[r - 1]} / V</div><div class="rlabel">Round</div>${r === 5 ? '<div class="final">Last round · counts double</div>' : ''}${s.history.length ? `<div class="mind">It read you ${reads} / ${s.history.length}</div>` : ''}</div>
+      <div class="side right"><span class="label">It</span><span class="marks" aria-label="${s.adversary.warheads} warheads">${marks(s.adversary.warheads)}</span><span class="cred">${cred(s.adversary.credibility)}</span>${cityRow(left.it)}</div>`;
     const fill = this.tension.querySelector('.fill') as HTMLElement;
     fill.style.width = `${s.tension}%`;
     fill.classList.toggle('hot', s.tension >= 64);
@@ -267,7 +270,7 @@ export class UI {
     const renderPayoff = (m: Move | null) => {
       if (!state) return;
       if (!m) {
-        payoff.innerHTML = `<div class="hint">Point at a move to see what happens. Most points after 5 rounds wins.</div>`;
+        payoff.innerHTML = `<div class="hint">Point at a move to see what happens. Keep more cities than it.</div>`;
         return;
       }
       const cols = (['E', 'S', 'D'] as Move[])
@@ -564,16 +567,16 @@ export class UI {
       if (x.near) {
         const m = x.near;
         near = m.kind === 'WIN'
-          ? `<div class="near">So close. In round ${ROMAN[m.round - 1]}, <b>${MOVE_NAME[m.to]}</b> instead of ${MOVE_NAME[m.from]} would have won it <b>${m.you}–${m.it}</b><span>if it had played the same</span></div>`
+          ? `<div class="near">So close. In round ${ROMAN[m.round - 1]}, <b>${MOVE_NAME[m.to]}</b> instead of ${MOVE_NAME[m.from]} would have won it <b>${RULES.cities - m.it}–${RULES.cities - m.you}</b><span>cities left · if it had played the same</span></div>`
           : `<div class="near">One move from saving everyone. In round ${ROMAN[m.round - 1]}, <b>${MOVE_NAME[m.to]}</b> instead of ${MOVE_NAME[m.from]}<span>if it had played the same</span></div>`;
       } else if (verdict === 'PREVAILED' && s.player.leverage - s.adversary.leverage === 1) {
-        near = `<div class="near">Won by a single point.</div>`;
+        near = `<div class="near">Won by a single city.</div>`;
       }
       againLabel = outcome === 'WIN' && after.rank > 0 ? `Play ${rankName(after.rank)}` : outcome === 'WIN' ? 'Play again' : 'Try again';
     }
     const mind = x ? `<div class="mindsum">It read you <b>${x.reads} of ${x.rounds}</b>${x.reads <= 1 ? ' · you were hard to read' : x.reads >= 4 ? ' · it saw you coming' : ''}</div>` : '';
     el.innerHTML = `<div class="t1">${t1}</div><div class="t2 ${verdict === 'CATASTROPHE' ? 'cat' : ''}">${t2}</div>
-      <div class="score">YOU ${s.player.leverage} — IT ${s.adversary.leverage}</div>
+      <div class="score">CITIES LEFT · YOU ${citiesLeft(s).you} — IT ${citiesLeft(s).it}</div>
       ${near}${mind}${climb}
       <button class="again primary">${againLabel} <span>Enter</span></button>
       <details class="more"><summary>Rounds and share</summary>
@@ -642,8 +645,8 @@ function outcomeText(r: RoundRecord): string {
 
 function deltaText(r: RoundRecord): string {
   const parts: string[] = [];
-  if (r.leverageDelta.player) parts.push(`YOU +${r.leverageDelta.player}`);
-  if (r.leverageDelta.adversary) parts.push(`IT +${r.leverageDelta.adversary}`);
+  if (r.leverageDelta.player) parts.push(`IT −${cityWord(r.leverageDelta.player).toUpperCase()}`);
+  if (r.leverageDelta.adversary) parts.push(`YOU −${cityWord(r.leverageDelta.adversary).toUpperCase()}`);
   if (r.exposed) parts.push(`${r.exposed === 'player' ? 'YOU' : 'IT'}: 1 BLUFF CAUGHT`);
   parts.push(`DANGER ${r.tensionBefore} → ${r.tensionAfter}`);
   return parts.join(' · ');
