@@ -478,6 +478,26 @@ export class AudioDirector {
     }
   }
 
+  /** An order ticked off: a short, bright two-note rise, a reward you can hear. */
+  orderDone() {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    this.tone(587.33, 'triangle', t, 0.005, 0.07, 0.9, this.reverbSend);
+    this.tone(880, 'triangle', t + 0.11, 0.005, 0.08, 1.4, this.reverbSend);
+    this.tone(1174.66, 'sine', t + 0.11, 0.005, 0.03, 1.8, this.reverbSend);
+  }
+
+  /** A file opening: low paper-like rustle under one held tone. */
+  fileOpen() {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    this.noiseHit(t, 'bandpass', 2400, 1.2, 0.05, 0.5, this.buses.sfx, 900);
+    this.tone(220, 'sine', t + 0.05, 0.3, 0.07, 3.2, this.reverbSend);
+    this.tone(329.63, 'sine', t + 0.35, 0.3, 0.05, 3.0, this.reverbSend);
+  }
+
   /** The reveal: one enormous, distant impact. */
   reveal(weight: number) {
     const ctx = this.ctx;

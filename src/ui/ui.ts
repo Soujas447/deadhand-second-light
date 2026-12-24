@@ -5,6 +5,7 @@ import type { GameState, Move, PlayerDecision, RoundRecord, Verdict } from '../e
 import { MOVE_NAME } from '../engine/types';
 import { citiesLeft, cityWord, explainRecord, previewOutcome, previewText, type NearMiss } from '../engine/preview';
 import { rankName, type Career, type CareerUpdate, type DailyResult } from '../director/career';
+import { FILES } from '../director/orders';
 
 export interface DailyInfo {
   num: number;
@@ -28,6 +29,15 @@ export interface EndingExtras {
   reads: number;
   rounds: number;
   near: NearMiss | null;
+  /** Files unlocked before and after this match, and the orders now open. */
+  files?: { from: number; to: number; next: string[] };
+  onFile?: () => void;
+}
+
+/** Shown on the title: what to go and do, and how much of the story is open. */
+export interface OrdersInfo {
+  orders: string[];
+  files: number;
 }
 
 const h = <K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, html?: string): HTMLElementTagNameMap[K] => {
@@ -65,15 +75,16 @@ export class UI {
   private predEl = h('div', 'predseal hidden');
   private toastEl = h('div', 'toast hidden');
   private skipEl = h('div', 'skip hidden', 'Hold <b>Space</b> to skip');
+  private ordersEl = h('div', 'orders hidden');
 
   constructor(root: HTMLElement) {
     this.root = root;
     this.tension.innerHTML = `<div class="track"></div><div class="fill"></div><div class="cap"></div><div class="lbl">100 · EVERYONE LOSES</div><div class="lbl2">DANGER</div>`;
-    root.append(this.hud, this.tension, this.subs, this.sealEl, this.predEl, this.toastEl, this.skipEl);
+    root.append(this.hud, this.tension, this.subs, this.sealEl, this.predEl, this.toastEl, this.skipEl, this.ordersEl);
   }
 
   // ------------------------------------------------------------ start
-  start(returning: boolean, status: string, night = 1, career?: Career, daily?: DailyInfo): Promise<'LADDER' | 'DAILY'> {
+  start(returning: boolean, status: string, night = 1, career?: Career, daily?: DailyInfo, info?: OrdersInfo): Promise<'LADDER' | 'DAILY'> {
     const el = h('div', 'start');
     const ladder = career ? ladderHtml(career.rank) : '';
     const streaks = career && career.wins + career.losses + career.draws > 0
@@ -92,6 +103,15 @@ export class UI {
       dailyBtn.disabled = daily.played;
       el.append(dailyBtn);
     }
+    let filesBtn: HTMLButtonElement | null = null;
+    if (info) {
+      const list = info.orders.length
+        ? `<div class="olist"><div class="oh">YOUR ORDERS</div>${info.orders.map((t) => `<div class="o">${t}</div>`).join('')}</div>`
+        : `<div class="olist"><div class="oh">ALL ORDERS DONE</div><div class="o">Every file is open.</div></div>`;
+      el.insertAdjacentHTML('beforeend', list);
+      filesBtn = h('button', 'filesbtn', `FILES <b>${info.files} / ${FILES.length}</b> <span>Press F</span>`);
+      el.append(filesBtn);
+    }
     this.root.append(el);
     return new Promise((resolve) => {
       const go = (mode: 'LADDER' | 'DAILY') => {
@@ -103,8 +123,18 @@ export class UI {
         resolve(mode);
       };
       const canDaily = () => !!daily && !daily.played;
+      let reading = false;
+      const openFiles = () => {
+        if (!info || reading) return;
+        reading = true;
+        void this.dossier(info.files).then(() => setTimeout(() => (reading = false), 50));
+      };
       const onKey = (e: KeyboardEvent) => {
-        if (e.key === 'Tab' || e.key === '`' || e.metaKey || e.ctrlKey) return;
+        if (e.key === 'Tab' || e.key === '`' || e.metaKey || e.ctrlKey || reading) return;
+        if ((e.key === 'f' || e.key === 'F') && info) {
+          openFiles();
+          return;
+        }
         if ((e.key === 'd' || e.key === 'D') && daily) {
           if (canDaily()) go('DAILY');
           return;
@@ -112,6 +142,11 @@ export class UI {
         go('LADDER');
       };
       const onPointer = (e: Event) => {
+        if (reading) return;
+        if (filesBtn && filesBtn.contains(e.target as Node)) {
+          openFiles();
+          return;
+        }
         if (dailyBtn && dailyBtn.contains(e.target as Node)) {
           if (canDaily()) go('DAILY');
           return;
@@ -215,6 +250,7 @@ export class UI {
   // ------------------------------------------------------------ HUD
   showHud(show: boolean) {
     this.hud.classList.toggle('hidden', !show);
+    this.ordersEl.classList.toggle('hidden', !show || !this.ordersEl.childElementCount);
     this.tension.classList.toggle('hidden', !show);
   }
 
@@ -231,6 +267,40 @@ export class UI {
     const fill = this.tension.querySelector('.fill') as HTMLElement;
     fill.style.width = `${s.tension}%`;
     fill.classList.toggle('hot', s.tension >= 64);
+  }
+
+  /** The open orders, bottom-right while playing. Newly done ones flash. */
+  orders(list: { text: string; done: boolean }[], flash: number[] = []) {
+    this.ordersEl.innerHTML = list.length
+      ? `<div class="oh">ORDERS</div>${list.map((o, i) => `<div class="o ${o.done ? 'done' : ''} ${flash.includes(i) ? 'flash' : ''}"><span class="box">${o.done ? '✓' : ''}</span>${o.text}</div>`).join('')}`
+      : '';
+    this.ordersEl.classList.toggle('hidden', !list.length || this.hud.classList.contains('hidden'));
+  }
+
+  /** The classified files: open ones readable, the rest blacked out. Closes on any key or click. */
+  dossier(open: number): Promise<void> {
+    const el = h('div', 'dossier');
+    el.innerHTML = `<div class="dh">CLASSIFIED · ${open} OF ${FILES.length} OPEN</div><div class="dl">${FILES.map((f, i) =>
+      i < open
+        ? `<div class="file"><div class="fn">FILE ${String(i + 1).padStart(2, '0')} · ${f.title}</div><div class="fb">${f.body}</div></div>`
+        : `<div class="file locked"><div class="fn">FILE ${String(i + 1).padStart(2, '0')} · ${i === open ? 'NEXT · DO AN ORDER TO OPEN' : 'LOCKED'}</div><div class="fb"><span class="redact" style="width:${55 + ((i * 37) % 40)}%"></span><span class="redact" style="width:${35 + ((i * 53) % 50)}%"></span></div></div>`,
+    ).join('')}</div><div class="dk">Any key to close</div>`;
+    this.root.append(el);
+    requestAnimationFrame(() => el.classList.add('show'));
+    return new Promise((resolve) => {
+      const shown = performance.now();
+      const close = (e: Event) => {
+        if (performance.now() - shown < 300) return;
+        if (e instanceof KeyboardEvent && (e.key === 'Tab' || e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'PageDown' || e.key === 'PageUp')) return;
+        e.stopPropagation();
+        removeEventListener('keydown', close, true);
+        el.removeEventListener('pointerdown', close);
+        el.remove();
+        resolve();
+      };
+      addEventListener('keydown', close, true);
+      el.addEventListener('pointerdown', close);
+    });
   }
 
   seal(hash: string | null, verified?: boolean) {
@@ -574,10 +644,18 @@ export class UI {
       }
       againLabel = outcome === 'WIN' && after.rank > 0 ? `Play ${rankName(after.rank)}` : outcome === 'WIN' ? 'Play again' : 'Try again';
     }
+    let files = '';
+    const f = x?.files;
+    if (f && f.to > f.from) {
+      const opened = FILES.slice(f.from, f.to).map((file, k) => `<div class="newfile"><div class="fn">FILE ${String(f.from + k + 1).padStart(2, '0')} UNLOCKED · ${file.title}</div><div class="fb" data-text="${file.body.replace(/"/g, '&quot;')}"></div></div>`).join('');
+      files = `<div class="files">${f.to - f.from > 1 ? `<div class="multi">${f.to - f.from} ORDERS DONE</div>` : ''}${opened}<div class="fcount">FILES ${f.to} / ${FILES.length}${f.next[0] ? ` · next order: <b>${f.next[0]}</b>` : ' · every file is open'}</div></div>`;
+    } else if (f && f.next.length) {
+      files = `<div class="files quiet"><div class="fcount">FILES ${f.to} / ${FILES.length} · next file unlocks when you:</div>${f.next.map((t) => `<div class="o">${t}</div>`).join('')}</div>`;
+    }
     const mind = x ? `<div class="mindsum">It read you <b>${x.reads} of ${x.rounds}</b>${x.reads <= 1 ? ' · you were hard to read' : x.reads >= 4 ? ' · it saw you coming' : ''}</div>` : '';
     el.innerHTML = `<div class="t1">${t1}</div><div class="t2 ${verdict === 'CATASTROPHE' ? 'cat' : ''}">${t2}</div>
       <div class="score">CITIES LEFT · YOU ${citiesLeft(s).you} — IT ${citiesLeft(s).it}</div>
-      ${near}${mind}${climb}
+      ${files}${near}${mind}${climb}
       <button class="again primary">${againLabel} <span>Enter</span></button>
       <details class="more"><summary>Rounds and share</summary>
       <div class="stats">${stats.join('<br/>')}</div>
@@ -587,6 +665,23 @@ export class UI {
     this.root.append(el);
     document.body.classList.add('ended');
     setTimeout(() => el.classList.add('show'), 50);
+    // Type each new file out, one after another: the story arrives a letter at a time.
+    const bodies = [...el.querySelectorAll<HTMLElement>('.newfile .fb')];
+    if (bodies.length) {
+      void (async () => {
+        await wait(1400);
+        for (const b of bodies) {
+          x?.onFile?.();
+          b.parentElement!.classList.add('open');
+          const text = b.dataset.text ?? '';
+          for (let i = 1; i <= text.length; i++) {
+            b.textContent = text.slice(0, i);
+            await wait(text[i - 1] === '.' ? 180 : 22);
+          }
+          await wait(500);
+        }
+      })();
+    }
     (el.querySelector('.again') as HTMLButtonElement).onclick = () => onAgain();
     const shownAt = performance.now();
     const onEnter = (e: KeyboardEvent) => {

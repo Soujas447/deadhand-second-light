@@ -27,6 +27,8 @@ export interface Career {
   daily: DailyResult | null;
   /** Consecutive daily numbers played. */
   dailyStreak: number;
+  /** Ids of orders done (see orders.ts); each one unlocked a file. */
+  orders: string[];
 }
 
 export interface DailyResult {
@@ -66,7 +68,13 @@ export function playedToday(c: Career, now = new Date()): boolean {
 const KEY = 'deadhand.career.v1';
 
 export function emptyCareer(): Career {
-  return { v: 1, rank: 5, best: 5, wins: 0, losses: 0, draws: 0, winStreak: 0, bestWinStreak: 0, dayStreak: 0, lastDay: null, reads: 0, rounds: 0, daily: null, dailyStreak: 0 };
+  return { v: 1, rank: 5, best: 5, wins: 0, losses: 0, draws: 0, winStreak: 0, bestWinStreak: 0, dayStreak: 0, lastDay: null, reads: 0, rounds: 0, daily: null, dailyStreak: 0, orders: [] };
+}
+
+/** Add the orders this match completed; returns the new career and how many files it unlocked. */
+export function recordOrders(c: Career, ids: readonly string[]): { career: Career; fresh: string[] } {
+  const fresh = ids.filter((id) => !c.orders.includes(id));
+  return { career: fresh.length ? { ...c, orders: [...c.orders, ...fresh] } : c, fresh };
 }
 
 /** How readable its lies are at each rank (multiplies the tell-on-lie rate). */

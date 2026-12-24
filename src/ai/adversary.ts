@@ -230,6 +230,16 @@ export class Adversary {
     return history.filter((r) => this.traces.find((t) => t.round === r.round)?.predicted === r.player).map((r) => r.round);
   }
 
+  /** Rounds where its lie leaked a real tell and the player did not back off (final round included). */
+  caughtTells(history: readonly RoundRecord[]): number[] {
+    return history
+      .filter((r) => {
+        const t = this.traces.find((x) => x.round === r.round);
+        return !!t && t.tell.shown && !t.tell.feint && t.truthful === false && r.player !== 'D';
+      })
+      .map((r) => r.round);
+  }
+
   aftermath(record: RoundRecord): Line[] {
     // Did the player read a leaked lie? (acted against the claim: did not back off)
     const t = this.traces.find((x) => x.round === record.round);

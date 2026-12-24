@@ -15,7 +15,8 @@ import type { World } from '../render/world';
 import { targetParams, type VisualSignals } from '../render/visualDirector';
 import { DevPanel } from '../ui/devPanel';
 import type { UI } from '../ui/ui';
-import { DAILY_TELL_SCALE, TELL_SCALE, clearCareer, dailyNumber, dailySeed, loadCareer, playedToday, rankName, recordDaily, recordMatch, saveCareer, type Career } from './career';
+import { completed, filesUnlocked, openOrders, type Order, type OrderCtx } from './orders';
+import { DAILY_TELL_SCALE, TELL_SCALE, clearCareer, recordOrders, dailyNumber, dailySeed, loadCareer, playedToday, rankName, recordDaily, recordMatch, saveCareer, type Career } from './career';
 import { emptyProfile } from '../ai/types';
 import { clearSession, loadSession, saveSession } from './session';
 import { computeSignals } from './signals';
@@ -48,6 +49,9 @@ export class Director {
   private mode: 'LADDER' | 'DAILY' = 'LADDER';
   private dailyNum = dailyNumber();
   private predictions = new Map<number, Prediction>();
+  /** Orders open for this match (fixed at its start) and the ones already ticked. */
+  private orders: Order[] = [];
+  private ticked = new Set<string>();
   private seed = 0;
   private decisions: PlayerDecision[] = [];
   private declarations: Claim[] = [];
@@ -90,11 +94,12 @@ export class Director {
     this.profile = loadProfile(store);
     this.career = loadCareer(store);
     this.rank = this.career.rank;
+    this.orders = openOrders(this.career.orders);
     const resume = loadSession();
     const again = new URLSearchParams(location.search).has('again');
     const resuming = !!resume && resume.decisions.length > 0 && resume.decisions.length < 5;
     const daily = { num: this.dailyNum, played: playedToday(this.career), result: this.career.daily, streak: this.career.dailyStreak };
-    const picked = await this.ui.start(this.profile.encounters > 0 || !!resume, this.voice.available ? 'VOICE · ELEVENLABS' : '', this.profile.encounters + 1, this.career, resuming ? undefined : daily);
+    const picked = await this.ui.start(this.profile.encounters > 0 || !!resume, this.voice.available ? 'VOICE · ELEVENLABS' : '', this.profile.encounters + 1, this.career, resuming ? undefined : daily, { orders: this.orders.map((o) => o.text), files: filesUnlocked(this.career.orders) });
     this.mode = resuming ? (resume!.mode ?? 'LADDER') : picked;
     await this.audio.init();
     document.body.classList.add('playing');
@@ -168,6 +173,7 @@ export class Director {
       this.state = res.state.phase === 'RESOLVED' ? advance(res.state) : res.state;
       this.decisions.push(d);
     }
+    this.checkOrders(true);
     this.pendingDeclaration = declarations.length > decisions.length ? declarations[decisions.length]! : null;
     this.applySignals();
   }
@@ -225,6 +231,7 @@ export class Director {
   private async rounds() {
     const w = this.world;
     this.ui.showHud(true);
+    this.ui.orders(this.orders.map((o) => ({ text: o.text, done: this.ticked.has(o.id) })));
     while (this.state.phase !== 'OVER') {
       const roundNo = this.state.round + 1;
       this.ui.updateHud(this.state, roundNo, this.reads());
@@ -325,6 +332,7 @@ export class Director {
       this.stingFor(read);
       this.launchStrikes(res.record);
       setTimeout(() => this.lightCities(), 1500);
+      setTimeout(() => this.checkOrders(), 3000);
       w.rig.go('GAME', 6);
       this.hideSealedInDev = false;
       this.dev.render(this.state, this.adversary, false);
@@ -338,6 +346,32 @@ export class Director {
       this.state = advance(this.state);
       this.ui.seal(null);
     }
+  }
+
+  private orderCtx(): OrderCtx {
+    return {
+      history: this.state.history,
+      declarations: this.declarations,
+      reads: this.adversary.readsOf(this.state.history),
+      tellsCaught: this.adversary.caughtTells(this.state.history),
+      verdict: this.state.verdict,
+      player: this.state.player,
+      adversary: this.state.adversary,
+    };
+  }
+
+  /** Tick off any open order this match has just completed: the moment it happens, not later. */
+  private checkOrders(silent = false): string[] {
+    const fresh = completed(this.orders, this.orderCtx()).filter((id) => !this.ticked.has(id));
+    for (const id of fresh) this.ticked.add(id);
+    if (fresh.length) {
+      this.ui.orders(this.orders.map((o) => ({ text: o.text, done: this.ticked.has(o.id) })), silent ? [] : fresh.map((id) => this.orders.findIndex((o) => o.id === id)));
+      if (!silent) {
+        this.audio.orderDone();
+        this.ui.toast(fresh.length > 1 ? `${fresh.length} ORDERS DONE · FILES UNLOCK AT THE END` : 'ORDER DONE · A FILE UNLOCKS AT THE END', 3200);
+      }
+    }
+    return fresh;
   }
 
   /** Timed with the guess appearing on screen: the slit opens like an eye when it read you. */
@@ -425,6 +459,8 @@ export class Director {
     const verdict = this.state.verdict!;
     const last = this.state.history[this.state.history.length - 1]!;
     const catastrophe = verdict === 'CATASTROPHE';
+    // Seen it before: keep the ending's beats, cut its waiting, so the next match is close.
+    const quick = this.profile.encounters > 0;
     this.sig.ending = catastrophe ? 'CATASTROPHE' : 'SURVIVAL';
     this.sig.reveal = 1;
     this.dev.render(this.state, this.adversary, false);
@@ -436,7 +472,13 @@ export class Director {
     const isDaily = this.mode === 'DAILY';
     const climb = isDaily ? null : recordMatch(this.career, verdict, this.reads(), this.state.history.length);
     const dailyAfter = isDaily ? recordDaily(this.career, { num: this.dailyNum, verdict, you: this.state.player.leverage, it: this.state.adversary.leverage, reads: this.reads(), rounds: this.state.history.length }) : null;
-    saveCareer(store, climb ? climb.after : dailyAfter!);
+    this.checkOrders(true);
+    const filesBefore = filesUnlocked(this.career.orders);
+    const withOrders = recordOrders(climb ? climb.after : dailyAfter!, [...this.ticked]);
+    if (climb) climb.after = withOrders.career;
+    saveCareer(store, withOrders.career);
+    const filesAfter = filesUnlocked(withOrders.career.orders);
+    const files = { from: filesBefore, to: filesAfter, next: openOrders(withOrders.career.orders).map((o) => o.text) };
     clearSession();
     // Hold Space to skip the ending (after the first time, it is long).
     this.skipRequested = false;
@@ -446,7 +488,7 @@ export class Director {
     w.frozen = false;
     w.rate = 2.0;
     w.rig.go('SECOND_LIGHT', 0);
-    const T = 34000;
+    const T = quick ? 22000 : 34000;
     const t0 = performance.now();
     const tick = () => {
       const k = Math.min(1, (performance.now() - t0) / T);
@@ -469,7 +511,7 @@ export class Director {
     if (catastrophe) this.audio.catastrophe();
     else this.audio.dawn();
 
-    await wait(catastrophe ? 9000 : 6000);
+    await this.waitOrSkip(quick ? (catastrophe ? 5000 : 3500) : catastrophe ? 9000 : 6000);
     // The Witness speaks last. Grounded in what actually happened.
     for (const line of this.adversary.epilogue(this.state)) {
       if (this.skipRequested) break;
@@ -480,14 +522,14 @@ export class Director {
     this.ui.clearSubs();
     this.ui.skipHint(false);
     const remaining = T - (performance.now() - t0);
-    if (remaining > 0) await this.waitOrSkip(Math.min(remaining, 6000));
+    if (remaining > 0) await this.waitOrSkip(Math.min(remaining, quick ? 1500 : 6000));
     w.rig.go('END', 6);
 
     // Darkness.
     w.rate = 0.25;
     this.sig.fade = 0.86;
     this.audio.fadeAmbience(0.25, 6);
-    await this.waitOrSkip(3500);
+    await this.waitOrSkip(quick ? 1800 : 3500);
     if (this.skipRequested) await wait(1200); // let the dark come down before the text
     const stats = this.state.history.map((r) => `${['I', 'II', 'III', 'IV', 'V'][r.round - 1]} · YOU ${MOVE_NAME[r.player]} · IT ${MOVE_NAME[r.adversary]}`);
     this.ui.ending(
@@ -505,7 +547,7 @@ export class Director {
         clearCareer(store);
       },
       this.shareText(),
-      { climb, daily: dailyAfter ? { num: this.dailyNum, streak: dailyAfter.dailyStreak } : null, reads: this.reads(), rounds: this.state.history.length, near: verdict === 'PREVAILED' ? null : nearMiss(this.state.history, this.seed) },
+      { climb, daily: dailyAfter ? { num: this.dailyNum, streak: dailyAfter.dailyStreak } : null, reads: this.reads(), rounds: this.state.history.length, near: verdict === 'PREVAILED' ? null : nearMiss(this.state.history, this.seed), files, onFile: () => this.audio.fileOpen() },
     );
   }
 }
