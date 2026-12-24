@@ -85,13 +85,17 @@ Built for the **Starfield Labs Ultimate AI Game Hackathon** (deadline 31 Jan 202
 
 | Player type | Adaptive | Baseline | Δ |
 |---|---|---|---|
-| Always stands down | 6.76 | 4.79 | **+1.97** |
-| Trusts what it says | 4.02 | 2.06 | **+1.96** |
-| Changes strategy after round 2 | 3.76 | 1.15 | **+2.60** |
-| Copies its last move | 3.26 | 1.41 | **+1.85** |
-| Uniform random (control) | −2.42 | −2.67 | +0.25 |
+| Always stands down | 7.13 | 4.81 | **+2.33** |
+| Trusts what it says | 5.07 | 2.46 | **+2.61** |
+| Changes strategy after round 2 | 5.27 | 1.42 | **+3.85** |
+| Swears "mine is real", only bluffs | 2.13 | −1.87 | **+4.00** |
+| Copies its last move | 1.84 | 1.56 | +0.28 |
+| Uniform random (control) | −1.35 | −1.55 | +0.21 |
+| Keeps its promise twice, then breaks it | −0.69 | −0.17 | **−0.52** |
 
-Against predictable players it learns and exploits them. Against a random player, where there is nothing to learn, the advantage almost disappears. That is the honest result. The developer overlay (**`**) shows live beliefs with uncertainty, model weights, the stance and reasons for each decision, the options it weighed, and the evidence behind every observation it voices. During your decision it hides the sealed move.
+Score = its points − yours per match. Adaptation beats the memory-free baseline against **13 of 14** scripted players. Against a random player, where there is nothing to learn, the advantage almost disappears (+0.21, and it guesses the random player's move 37.7% of the time, close to the 33% chance level). That is what real learning should look like. One player beats it: someone who keeps their word twice and then breaks it. The adaptive machine learns to trust them, and the baseline never trusts anyone. We report that rather than hide it; it is also a strategy a human can find.
+
+The developer overlay (**`**) shows live beliefs with uncertainty, model weights, the stance and reasons for each decision, the options it weighed, and the evidence behind every observation it voices. During your decision it hides the sealed move.
 
 ### Demonstration scenarios
 
@@ -119,6 +123,7 @@ The game loads `public/voice/manifest.json` if present. With no manifest it play
 - [docs/EVALUATION.md](docs/EVALUATION.md): generated adaptation report
 - [docs/ROADMAP.md](docs/ROADMAP.md): status and remaining work
 - [ASSETS_AND_AI_LOG.md](ASSETS_AND_AI_LOG.md): every asset and AI tool, with licence notes
+- [docs/submission/](docs/submission/SUBMISSION.md): the hackathon submission kit: form text, cover image, PDF deck and video script. The cover and deck use real in-game frames, captured with `scripts/shots.mjs` (headless Chromium, no extra packages).
 
 ## What was reused
 
@@ -127,7 +132,7 @@ Libraries only: three.js (MIT), Vite, TypeScript, Vitest and tsx. The game itsel
 ## Tests
 
 ```bash
-npm test          # 33 specs: rules, fairness, beliefs, grounding, determinism, adaptation, replay
+npm test          # 60 tests: rules, fairness, beliefs, grounding, determinism, adaptation, replay, ladder, daily, cities, orders
 npm run typecheck
 npm run eval      # regenerates docs/EVALUATION.md
 ```

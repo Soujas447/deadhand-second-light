@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>DEADHAND: SECOND LIGHT — deck</title>
+<style>
+  @page { size: 1920px 1080px; margin: 0; }
+  :root { --bg: #0c0b0a; --bone: #efe9dc; --dim: rgba(239,233,220,0.78); --faint: rgba(239,233,220,0.5); --amber: #e6a65c; --red: #ef6a4c; --green: #9fc79a;
+    --sans: 'Segoe UI', 'Helvetica Neue', Arial, sans-serif; --serif: 'Palatino Linotype', Palatino, Georgia, serif; --mono: Consolas, 'Cascadia Mono', monospace; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--bone); font-family: var(--sans); -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .s { width: 1920px; height: 1080px; position: relative; overflow: hidden; page-break-after: always; break-after: page; padding: 96px 120px; display: flex; flex-direction: column; }
+  .s:last-child { page-break-after: auto; break-after: auto; }
+  .k { font-family: var(--mono); font-size: 24px; letter-spacing: 0.22em; color: var(--amber); text-transform: uppercase; }
+  h1 { font-weight: 300; font-size: 76px; line-height: 1.12; margin: 22px 0 0; letter-spacing: 0.01em; }
+  h1 em { font-style: normal; color: var(--amber); }
+  .lead { font-family: var(--serif); font-size: 36px; line-height: 1.45; color: var(--dim); margin-top: 28px; max-width: 1500px; }
+  .row { display: flex; gap: 64px; margin-top: 56px; flex: 1; min-height: 0; }
+  .col { flex: 1; min-width: 0; }
+  ul { margin: 0; padding: 0; list-style: none; }
+  li { font-size: 30px; line-height: 1.4; color: var(--bone); padding-left: 34px; position: relative; margin-bottom: 22px; }
+  li::before { content: ''; position: absolute; left: 0; top: 17px; width: 14px; height: 2px; background: var(--amber); }
+  li b { color: var(--amber); font-weight: 600; }
+  li small { display: block; font-size: 24px; color: var(--dim); margin-top: 4px; }
+  .shot { width: 100%; border: 1px solid rgba(239,233,220,0.18); display: block; }
+  .cap { font-family: var(--mono); font-size: 20px; color: var(--faint); margin-top: 12px; letter-spacing: 0.04em; }
+  .crit { position: absolute; right: 120px; top: 96px; font-family: var(--mono); font-size: 22px; letter-spacing: 0.14em; color: var(--bg); background: var(--amber); padding: 8px 16px; }
+  .num { font-size: 26px; color: var(--faint); position: absolute; right: 120px; bottom: 60px; font-family: var(--mono); }
+  table { border-collapse: collapse; width: 100%; font-size: 27px; }
+  th { text-align: left; font-weight: 400; color: var(--faint); font-size: 22px; letter-spacing: 0.08em; text-transform: uppercase; padding: 0 18px 14px 0; border-bottom: 1px solid rgba(239,233,220,0.25); }
+  td { padding: 13px 18px 13px 0; border-bottom: 1px solid rgba(239,233,220,0.1); }
+  td.n { font-family: var(--mono); text-align: right; }
+  td.up { color: var(--green); font-weight: 600; }
+  td.down { color: var(--red); font-weight: 600; }
+  tr.ctl td { color: var(--dim); font-style: italic; }
+  .big { font-size: 120px; font-weight: 300; color: var(--amber); line-height: 1; }
+  .stat { margin-bottom: 40px; }
+  .stat .l { font-size: 28px; color: var(--dim); margin-top: 8px; }
+  .flow { display: flex; gap: 22px; margin-top: 56px; }
+  .step { flex: 1; border-top: 3px solid var(--amber); padding-top: 22px; }
+  .step .t { font-size: 32px; font-weight: 600; }
+  .step .d { font-family: var(--serif); font-size: 27px; line-height: 1.45; color: var(--dim); margin-top: 12px; }
+  code { font-family: var(--mono); font-size: 0.9em; color: var(--amber); }
+  .arch { font-family: var(--mono); font-size: 22px; line-height: 1.5; color: var(--bone); white-space: pre; background: rgba(255,255,255,0.03); border: 1px solid rgba(239,233,220,0.14); padding: 28px 34px; }
+  .arch b { color: var(--amber); font-weight: normal; }
+  .cover { padding: 0; }
+  .cover img { width: 100%; height: 100%; object-fit: cover; }
+  .end { justify-content: center; align-items: flex-start; }
+  .link { font-family: var(--mono); font-size: 44px; color: var(--amber); margin-top: 40px; }
+  .link2 { font-family: var(--mono); font-size: 32px; color: var(--dim); margin-top: 18px; }
+</style>
+</head>
+<body>
+
+<!-- 1 -->
+<section class="s cover"><img src="cover.png" alt="DEADHAND: SECOND LIGHT cover, a real in-game frame" /></section>
+
+<!-- 2 -->
+<section class="s">
+  <div class="k">The game in 20 seconds</div>
+  <h1>A three-minute nuclear standoff against<br/>a machine that <em>learns how you think.</em></h1>
+  <div class="flow">
+    <div class="step"><div class="t">Five rounds</div><div class="d">Each round you both choose in secret, then both moves are shown at once.</div></div>
+    <div class="step"><div class="t">Three moves</div><div class="d"><b style="color:var(--red)">Escalate</b>: fire for real (2 warheads).<br/><b style="color:var(--amber)">Signal</b>: bluff.<br/><b>Stand down</b>: back off.</div></div>
+    <div class="step"><div class="t">Ten cities each</div><div class="d">Every point the other side scores puts out one of your cities. Keep more lights on than it does.</div></div>
+    <div class="step"><div class="t">One shared risk</div><div class="d">Both fire, or tension reaches 100, and the Deadhand ends everyone.</div></div>
+  </div>
+  <div class="lead" style="margin-top:64px">Before each round you may tell it what you will do, true or not. It remembers whether you kept your word. It lies too, and its lies leak.</div>
+  <div class="num">2</div>
+</section>
+
+<!-- 3 -->
+<section class="s">
+  <div class="crit">GAMEPLAY</div>
+  <div class="k">A round</div>
+  <h1>Every round is a <em>mind duel</em> you can prove.</h1>
+  <div class="row">
+    <div class="col" style="flex:1.35"><img class="shot" src="shots/07-reveal.png" /><div class="cap">Real frame, round I reveal: both moves, its opened guess (IT READ YOU), and the result in plain words.</div></div>
+    <div class="col">
+      <ul>
+        <li><b>You speak first</b>: "I will back off", "I will fire", or nothing.</li>
+        <li><b>It seals its move</b> and a <b>guess of yours</b>: two SHA-256 commitments, made before you choose.</li>
+        <li><b>You hold to commit.</b> Silence. Then the reveal: <b>IT READ YOU</b> or <b>YOU FOOLED IT</b>.</li>
+        <li>Being hard to read is the skill.<small>Measured guess accuracy: always-back-off 100%, always-bluff 80%, copycat 60%, random 35% (chance ≈ 33%).</small></li>
+      </ul>
+    </div>
+  </div>
+  <div class="num">3</div>
+</section>
+
+<!-- 4 -->
+<section class="s">
+  <div class="crit">GAMEPLAY</div>
+  <div class="k">"One more run at 2 a.m."</div>
+  <h1>Every match ends with a <em>reason to play the next one.</em></h1>
+  <div class="row">
+    <div class="col">
+      <ul>
+        <li><b>Orders and files</b>: three small goals always open. Each one done unlocks one of 12 classified files: the machine's story, with a twist.</li>
+        <li><b>So close</b>: it replays your loss through the real engine and names the one move that would have won.</li>
+        <li><b>The ladder</b>: DEFCON 5 → 1, then break the Deadhand. Higher ranks leak fewer tells.</li>
+        <li><b>Today's machine</b>: one shared daily match, the same for everyone, with a spoiler-free share card.</li>
+        <li><b>It remembers you</b>: it greets you with what you did last time.</li>
+      </ul>
+    </div>
+    <div class="col" style="flex:1.1"><img class="shot" src="shots/08-ending.png" /><div class="cap">Real end screen: verdict, cities left, unlocked file, near-miss, ladder, Try again.</div></div>
+  </div>
+  <div class="num">4</div>
+</section>
+
+<!-- 5 -->
+<section class="s">
+  <div class="crit">USE OF AI · IN THE GAME</div>
+  <div class="k">The adversary</div>
+  <h1>A real model of <em>you</em>, not a script.</h1>
+  <div class="row">
+    <div class="col">
+      <ul>
+        <li><b>Beliefs</b>: 5 Dirichlet models of your next move (overall habit, reaction to it, your own pattern, its words, your words), combined by Bayesian model averaging, with explicit uncertainty.</li>
+        <li><b>Strategy</b>: expected utility over move × spoken claim. It probes, exploits, deceives, and logs its reasons.</li>
+        <li><b>Character</b>: Diplomat → Analyst → Witness, driven by game state.</li>
+        <li><b>Grounded speech</b>: every observation it voices cites the rounds that prove it.</li>
+        <li><b>Tells</b>: its lies leak. Catch them twice and it starts faking them.</li>
+      </ul>
+    </div>
+    <div class="col" style="flex:1.1"><img class="shot" src="shots/06-dev-overlay.png" /><div class="cap">The developer overlay (press `): live beliefs, model weights, stance and reasons.</div></div>
+  </div>
+  <div class="num">5</div>
+</section>
+
+<!-- 6 -->
+<section class="s">
+  <div class="crit">USE OF AI · MEASURED</div>
+  <div class="k">Adaptive, measured, not claimed</div>
+  <h1>Learning beats no memory against <em>13 of 14</em> player types.</h1>
+  <div class="row" style="gap:80px">
+    <div class="col" style="flex:1.7">
+      <table>
+        <tr><th>Scripted player</th><th style="text-align:right">Adaptive</th><th style="text-align:right">No memory</th><th style="text-align:right">Δ</th></tr>
+        <tr><td>Always stands down</td><td class="n">7.13</td><td class="n">4.81</td><td class="n up">+2.33</td></tr>
+        <tr><td>Trusts what it says</td><td class="n">5.07</td><td class="n">2.46</td><td class="n up">+2.61</td></tr>
+        <tr><td>Changes strategy after round 2</td><td class="n">5.27</td><td class="n">1.42</td><td class="n up">+3.85</td></tr>
+        <tr><td>Swears "mine is real", only bluffs</td><td class="n">2.13</td><td class="n">−1.87</td><td class="n up">+4.00</td></tr>
+        <tr><td>Watches for its tells</td><td class="n">2.18</td><td class="n">−0.17</td><td class="n up">+2.35</td></tr>
+        <tr class="ctl"><td>Uniform random (control)</td><td class="n">−1.35</td><td class="n">−1.55</td><td class="n">+0.21</td></tr>
+        <tr><td>Keeps its word twice, then breaks it</td><td class="n">−0.69</td><td class="n">−0.17</td><td class="n down">−0.52</td></tr>
+      </table>
+      <div class="cap" style="margin-top:20px">Its points minus the player's, per match. 500 seeded matches per player type, per condition. Same rules and utility; "no memory" ignores all history. Source: npm run eval → docs/EVALUATION.md.</div>
+    </div>
+    <div class="col">
+      <div class="stat"><div class="big">+0.21</div><div class="l">against a random player, where there is nothing to learn. The edge nearly vanishes, as it should.</div></div>
+      <div class="stat"><div class="big" style="color:var(--red)">−0.52</div><div class="l">One player beats it: earn its trust, then break it. We report it; a human can find it.</div></div>
+    </div>
+  </div>
+  <div class="num">6</div>
+</section>
+
+<!-- 7 -->
+<section class="s">
+  <div class="crit">USE OF AI · PIPELINE</div>
+  <div class="k">How AI built it</div>
+  <h1>Generative AI where it is strong.<br/><em>Nothing pay-per-second</em> while judges play.</h1>
+  <div class="row">
+    <div class="col">
+      <div class="stat"><div class="big">292</div><div class="l"><b style="color:var(--bone)">ElevenLabs</b> voice lines: the machine's entire vocabulary, pre-rendered once (voice <i>River</i>, eleven_v4_turbo, ~6,500 credits).</div></div>
+      <ul>
+        <li>It can only say sentences from a closed catalog, so every line can be rendered ahead of time.</li>
+        <li>No API key in the browser, and no network dependency on ElevenLabs. Without the audio it falls back to subtitles.</li>
+      </ul>
+    </div>
+    <div class="col">
+      <div class="stat"><div class="big">Claude Code</div><div class="l">Claude Opus 5.5 designed and wrote the engine, AI, shaders, audio, UI, tests and the evaluation harness. It checked the visuals by reading rendered screenshots.</div></div>
+      <ul>
+        <li><b>Procedural everything</b>: terrain, monolith, sky, textures, music and sound effects are generated in code. No third-party assets.</li>
+        <li>Every tool, model, plan and date is logged in <code>ASSETS_AND_AI_LOG.md</code>.</li>
+      </ul>
+    </div>
+  </div>
+  <div class="num">7</div>
+</section>
+
+<!-- 8 -->
+<section class="s">
+  <div class="crit">TECHNICAL EXECUTION</div>
+  <div class="k">Smooth, stable, fair</div>
+  <h1>Built so judges <em>cannot</em> hit a broken run.</h1>
+  <div class="row">
+    <div class="col">
+      <ul>
+        <li><b>Free static build</b> on GitHub Pages. No login, no key, no server.</li>
+        <li><b>Fair by construction</b>: its move and its guess are SHA-256 sealed before you choose, and checked at every reveal.</li>
+        <li><b>Refresh-proof</b>: a reload replays the match deterministically from the saved seed and inputs.</li>
+        <li><b>Never freezes on blocked audio</b>: every await on audio has a wall-clock fallback.</li>
+      </ul>
+    </div>
+    <div class="col">
+      <ul>
+        <li><b>Quality tiers</b> (<code>?q=low|medium|high</code>), tested on an Intel UHD integrated GPU.</li>
+        <li><b>HDR pipeline</b>: height fog, light shafts, bloom, ACES grade, written in custom GLSL.</li>
+        <li><b>Plain-word controls</b>: 1/2/3 or click, then hold to lock. A how-to card before the first match.</li>
+        <li><b>CI</b>: every push runs the tests, builds and deploys.</li>
+      </ul>
+    </div>
+  </div>
+  <div class="num">8</div>
+</section>
+
+<!-- 9 -->
+<section class="s">
+  <div class="crit">ARCHITECTURE &amp; CODE</div>
+  <div class="k">How it fits together</div>
+  <h1>One authority. <em>Typed contracts</em> everywhere else.</h1>
+  <div class="row" style="gap:70px">
+    <div class="col" style="flex:1.4"><div class="arch"><b>engine/</b>   pure state machine · rules · seals   ← the only authority
+   │ completed rounds only
+<b>ai/</b>       memory → beliefs → strategy → persona
+          observations → phrases (enumerable vocabulary)
+   │ sealed move + claim + guess
+<b>director/</b> sequencing · career · orders · session replay
+   ├─ <b>render/</b>  visual director → world → HDR pipeline
+   ├─ <b>audio/</b>   synthesised score + ElevenLabs voice
+   └─ <b>ui/</b>      typography · commitment · reveal · overlay</div></div>
+    <div class="col">
+      <div class="stat"><div class="big">60</div><div class="l">tests: rules, fairness, beliefs, grounding, determinism, adaptation, replay, ladder, daily, cities and orders</div></div>
+      <ul>
+        <li>Strict TypeScript, ~6,400 lines.</li>
+        <li>The AI never sees your pending move: it is not an input.</li>
+        <li>A brute-force search of every possible match proves the best score is 9, so only a catastrophe takes all 10 cities.</li>
+        <li>600 random matches in the tests prove every order can be completed.</li>
+      </ul>
+    </div>
+  </div>
+  <div class="num">9</div>
+</section>
+
+<!-- 10 -->
+<section class="s">
+  <div class="k">Honest status</div>
+  <h1>What is done, and <em>what is not.</em></h1>
+  <div class="row">
+    <div class="col">
+      <ul>
+        <li><b>Done</b>: the full game, live and free; the voice rendered; adaptation measured; tests and CI green.</li>
+        <li><b>Measured against scripted bots</b>, not yet against human players.</li>
+      </ul>
+    </div>
+    <div class="col">
+      <ul>
+        <li><b>Not yet</b>: playtest data from human players.</li>
+        <li>Desktop first: keyboard or mouse, and best with headphones.</li>
+        <li>The classified files are text, not voiced.</li>
+      </ul>
+    </div>
+  </div>
+  <div class="num">10</div>
+</section>
+
+<!-- 11 -->
+<section class="s end">
+  <div class="k">Play it</div>
+  <h1>Can you trust something<br/>that is <em>learning how you think?</em></h1>
+  <div class="link">soujas447.github.io/deadhand-second-light</div>
+  <div class="link2">github.com/Soujas447/deadhand-second-light</div>
+  <div class="lead" style="font-size:30px;margin-top:48px">Free in any desktop browser. No login. Headphones on.<br/>Built with Claude Code · voiced with ElevenLabs · three.js</div>
+</section>
+
+</body>
+</html>

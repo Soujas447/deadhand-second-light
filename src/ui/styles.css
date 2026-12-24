@@ -346,4 +346,4 @@ body.choosing .payoff { bottom: calc(var(--bar) + 27vh); }
   .ending .climb { margin-top: 1.2em; }
 }
 /* The next match is always one press away, however long the ending is. */
-.ending .again.primary { position: sticky; bottom: calc(var(--bar) + 1.5vh); z-index: 2; background: rgba(8, 7, 6, 0.92); box-shadow: 0 0 24px 10px rgba(0, 0, 0, 0.75); }
+.ending .again.primary { position: sticky; bottom: 0; z-index: 2; background: rgba(8, 7, 6, 0.92); box-shadow: 0 0 24px 10px rgba(0, 0, 0, 0.75); }

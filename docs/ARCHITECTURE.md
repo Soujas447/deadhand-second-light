@@ -9,7 +9,7 @@ flowchart LR
   end
   subgraph Adversary["ai/ — the adversary"]
     MEM[memory.ts<br/>structured behavioural memory]
-    BEL[beliefs.ts<br/>4 Dirichlet models,<br/>Bayesian model averaging]
+    BEL[beliefs.ts<br/>5 Dirichlet models,<br/>Bayesian model averaging]
     STR[strategy.ts<br/>expected utility over<br/>move × claim, explicit stances]
     PER[persona.ts<br/>DIPLOMAT→ANALYST→WITNESS]
     OBS[observations.ts<br/>grounded facts + evidence]

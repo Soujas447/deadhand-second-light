@@ -328,7 +328,7 @@ export class Director {
       const verified = await this.verify(res.record);
       this.ui.seal(res.record.seal.hash, verified);
       const read = await this.readFor(res.record);
-      void this.ui.reveal(res.record, claim.truthful === null ? null : !claim.truthful, claim.claim, declared, read);
+      const revealShown = this.ui.reveal(res.record, claim.truthful === null ? null : !claim.truthful, claim.claim, declared, read);
       this.stingFor(read);
       this.launchStrikes(res.record);
       setTimeout(() => this.lightCities(), 1500);
@@ -340,6 +340,9 @@ export class Director {
       this.ui.updateHud(this.state, this.state.round, this.reads());
       this.ui.showHud(true);
       this.audio.startMusic(5);
+      // It answers once the result has cleared the screen: its words never sit on top of the outcome.
+      await revealShown;
+      await wait(450);
       for (const line of this.adversary.aftermath(res.record)) await this.speak(line, 'IT');
       await wait(700);
       this.ui.clearSubs();

@@ -597,7 +597,7 @@ export class UI {
     out.classList.add('show');
     await wait(500);
     mind.classList.add('show');
-    await wait(2900);
+    await wait(2300);
     el.style.transition = out.style.transition = mind.style.transition = 'opacity 1.2s';
     el.classList.remove('show');
     out.classList.remove('show');
