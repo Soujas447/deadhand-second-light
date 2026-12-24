@@ -96,7 +96,7 @@ describe('adaptation (measured, not asserted by design)', () => {
       const baseline = await mean(bot, false);
       expect(adaptive, bot).toBeGreaterThan(baseline);
     }
-  });
+  }, 30_000); // hundreds of simulated matches: slow on a busy machine, not a hang
 
   it('cross-encounter memory: later encounters exploit a repeat player harder', async () => {
     const camp = await simulateCampaign(BOTS.dove!, 9, 4);

@@ -247,7 +247,7 @@ export class Director {
         this.pendingDeclaration = null;
         this.declarations.push(declared);
       } else {
-        await wait(500);
+        await wait(250);
         declared = await this.ui.declare(roundNo === 1 ? 9000 : 6000, this.state.player.warheads > 0);
         this.declarations.push(declared);
         this.save(); // before the seal: a refresh cannot re-declare to re-roll it
@@ -255,7 +255,7 @@ export class Director {
       if (declared !== 'NONE') {
         this.audio.select();
         void this.ui.say({ text: DECLARATION_TEXT[declared], kind: 'INTRO', persona: 'DIPLOMAT' }, 0.9, { who: 'YOU' });
-        await wait(1500);
+        await wait(1100);
         this.ui.clearSubs();
       }
 
@@ -269,9 +269,9 @@ export class Director {
       this.dev.render(this.state, this.adversary, true);
       void this.voice.preload(prep.transmission.map((l) => l.text));
 
-      await wait(600);
-      this.audio.transmission();
       await wait(350);
+      this.audio.transmission();
+      await wait(300);
       for (const line of prep.transmission) {
         if (line.kind === 'CLAIM' && prep.tell.shown) await this.showTell(prep.tell.channel);
         await this.speak(line, 'IT');
@@ -317,7 +317,7 @@ export class Director {
         return;
       }
 
-      await wait(1800);
+      await wait(1250);
       // REVEAL
       w.frozen = false;
       this.audio.unsilence(0.01);
@@ -332,21 +332,23 @@ export class Director {
       const read = await this.readFor(res.record);
       const revealShown = this.ui.reveal(res.record, claim.truthful === null ? null : !claim.truthful, claim.claim, declared, read);
       this.stingFor(read);
-      this.launchStrikes(res.record);
-      setTimeout(() => this.lightCities(), 1500);
+      // Missiles rise with the moves, not before: nothing may give the answer away during its guess.
+      const beat = read ? 1080 : 0;
+      setTimeout(() => this.launchStrikes(res.record), beat);
+      setTimeout(() => this.lightCities(), beat + 1100);
       setTimeout(() => this.checkOrders(), 3000);
       w.rig.go('GAME', 6);
       this.hideSealedInDev = false;
       this.dev.render(this.state, this.adversary, false);
-      await wait(3600);
+      await revealShown; // the HUD returns only once the result has had the screen to itself
+      await wait(550);
       this.ui.updateHud(this.state, this.state.round, this.reads());
       this.ui.showHud(true);
       this.audio.startMusic(5);
       // It answers once the result has cleared the screen: its words never sit on top of the outcome.
-      await revealShown;
-      await wait(450);
+      await wait(200);
       for (const line of this.adversary.aftermath(res.record)) await this.speak(line, 'IT');
-      await wait(700);
+      await wait(400);
       this.ui.clearSubs();
       this.state = advance(this.state);
       this.ui.seal(null);
@@ -467,7 +469,7 @@ export class Director {
     setTimeout(() => {
       this.audio.readSting(read.read);
       if (read.read) this.sig.slitFlare = Math.max(this.sig.slitFlare, 0.85);
-    }, 1800);
+    }, 1080);
   }
 
   /** Open its sealed guess for a round and check it against the commitment. */

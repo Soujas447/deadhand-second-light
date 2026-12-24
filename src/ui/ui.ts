@@ -595,15 +595,26 @@ export class UI {
       mind.innerHTML = `<span class="g">It guessed you would ${VERB[read.predicted]}${read.verified ? '' : ' · <span style="color:#c4381f">SEAL MISMATCH</span>'}</span><span class="big">${read.read ? 'IT READ YOU' : 'YOU FOOLED IT'}</span><span class="n">${read.reads} of ${read.rounds} read</span>`;
     }
     this.root.append(el, out);
-    if (read) this.root.append(mind);
-    await wait(30);
-    el.classList.add('show');
-    await wait(1300);
-    out.classList.add('show');
-    await wait(500);
-    mind.classList.add('show');
-    await wait(2300);
-    el.style.transition = out.style.transition = mind.style.transition = 'opacity 1.2s';
+    if (read) {
+      // The read is the heartbeat of the round: its guess stands alone first, then your move answers it.
+      this.root.append(mind);
+      await wait(30);
+      mind.classList.add('show');
+      await wait(1050);
+      mind.classList.add('v');
+      el.classList.add('show');
+      if (read.read) this.flash();
+      await wait(900);
+      out.classList.add('show');
+      await wait(2400);
+    } else {
+      await wait(30);
+      el.classList.add('show');
+      await wait(1300);
+      out.classList.add('show');
+      await wait(2800);
+    }
+    el.style.transition = out.style.transition = mind.style.transition = 'opacity 0.6s';
     el.classList.remove('show');
     out.classList.remove('show');
     mind.classList.remove('show');
@@ -611,7 +622,15 @@ export class UI {
       el.remove();
       out.remove();
       mind.remove();
-    }, 1300);
+    }, 700);
+  }
+
+  /** A short red pulse over everything: it saw you coming. */
+  flash() {
+    const f = h('div', 'readflash');
+    this.root.append(f);
+    requestAnimationFrame(() => f.classList.add('go'));
+    setTimeout(() => f.remove(), 900);
   }
 
   // ------------------------------------------------------------ ending
