@@ -5,7 +5,7 @@ import type { Claim, ClaimRecord, DeclarationRecord, Dist, Profile } from './typ
 /**
  * Probabilistic belief model of the player's next move.
  *
- * Five competing hypotheses about *how* the player decides, each a Dirichlet
+ * Six competing hypotheses about *how* the player decides, each a Dirichlet
  * posterior over {E,S,D}:
  *   - marginal   : "they have a preferred move"         (recency-weighted counts)
  *   - reactive   : "they respond to what I did last"    (conditioned on adversary's previous move)
@@ -13,14 +13,16 @@ import type { Claim, ClaimRecord, DeclarationRecord, Dist, Profile } from './typ
  *   - words      : "they respond to what I say"          (conditioned on adversary's claim this round)
  *   - declared   : "they do (or don't do) what they say"  (conditioned on the player's own declaration;
  *                  starts from naive trust, so it must *earn* any suspicion)
+ *   - timing     : "they play by the clock"               (what they did in this same round number in
+ *                  past encounters: the player who always fires at the end)
  *
  * Hypotheses are combined by Bayesian model averaging: each model's weight is
  * proportional to (tempered) likelihood of the player's actual past moves under
  * that model's *out-of-sample* predictions. So a model gains influence only by
  * having predicted the player correctly before seeing the answer.
  */
-export type ModelId = 'marginal' | 'reactive' | 'habit' | 'words' | 'declared';
-export const MODEL_IDS: readonly ModelId[] = ['marginal', 'reactive', 'habit', 'words', 'declared'];
+export type ModelId = 'marginal' | 'reactive' | 'habit' | 'words' | 'declared' | 'timing';
+export const MODEL_IDS: readonly ModelId[] = ['marginal', 'reactive', 'habit', 'words', 'declared', 'timing'];
 
 export interface Belief {
   p: Dist;
@@ -47,6 +49,8 @@ interface Ctx {
   prevSelf: Move | null;
   claim: Claim;
   declared: Claim;
+  /** Round number being predicted (1..5). */
+  round: number;
 }
 
 export function priorAlpha(profile: Profile): Dist {
@@ -64,8 +68,15 @@ function normalise(a: Dist): Dist {
   return s > 0 ? { E: a.E / s, S: a.S / s, D: a.D / s } : { E: 1 / 3, S: 1 / 3, D: 1 / 3 };
 }
 
-function alphaFor(model: ModelId, ctx: Ctx, data: readonly RoundRecord[], claims: readonly ClaimRecord[], prior: Dist, decls: readonly DeclarationRecord[] = []): Dist {
+function alphaFor(model: ModelId, ctx: Ctx, data: readonly RoundRecord[], claims: readonly ClaimRecord[], prior: Dist, decls: readonly DeclarationRecord[] = [], profile?: Profile): Dist {
   const a: Dist = { ...prior };
+  if (model === 'timing') {
+    // Only past encounters inform it: within one match each round number happens once.
+    for (const m of MOVES) a[m] = prior[m] * 0.6;
+    const slot = profile?.roundMoves?.[ctx.round - 1];
+    if (slot) for (const m of MOVES) a[m] += slot[m] * 1.5;
+    return a;
+  }
   if (model === 'marginal') {
     data.forEach((r, i) => {
       a[r.player] += Math.pow(DECAY, data.length - 1 - i);
@@ -97,6 +108,7 @@ function ctxAt(history: readonly RoundRecord[], j: number, claim: Claim, declare
     prevSelf: j > 0 ? history[j - 1]!.player : null,
     claim,
     declared,
+    round: j + 1,
   };
 }
 
@@ -116,7 +128,7 @@ export function computeBelief(input: BeliefInput): Belief {
   const { history, claims, profile } = input;
   const decls = input.declarations ?? [];
   const prior = priorAlpha(profile);
-  const logW: Record<ModelId, number> = { marginal: 0, reactive: 0, habit: 0, words: 0, declared: 0 };
+  const logW: Record<ModelId, number> = { marginal: 0, reactive: 0, habit: 0, words: 0, declared: 0, timing: 0 };
   let correct = 0;
   let scored = 0;
 
@@ -130,7 +142,7 @@ export function computeBelief(input: BeliefInput): Belief {
     const mix: Dist = { E: 0, S: 0, D: 0 };
     const w = softmaxWeights(logW);
     for (const id of MODEL_IDS) {
-      const pk = normalise(alphaFor(id, ctx, data, claims, prior, decls));
+      const pk = normalise(alphaFor(id, ctx, data, claims, prior, decls, profile));
       logW[id] += TEMPER * Math.log(Math.max(1e-6, pk[actual]));
       for (const m of MOVES) mix[m] += w[id] * pk[m];
     }
@@ -144,7 +156,7 @@ export function computeBelief(input: BeliefInput): Belief {
   const p: Dist = { E: 0, S: 0, D: 0 };
   let concentration = 0;
   for (const id of MODEL_IDS) {
-    const alpha = alphaFor(id, ctx, history, claims, prior, decls);
+    const alpha = alphaFor(id, ctx, history, claims, prior, decls, profile);
     const pk = normalise(alpha);
     components[id] = pk;
     concentration += weights[id] * (alpha.E + alpha.S + alpha.D);

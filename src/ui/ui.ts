@@ -261,9 +261,9 @@ export class UI {
     const left = citiesLeft(s);
     const cityRow = (n: number) => `<span class="cities" aria-label="${n} cities left">${Array.from({ length: RULES.cities }, (_, i) => `<span class="c ${i < n ? 'on' : ''}"></span>`).join('')}</span><span class="pts">${cityWord(n)}</span>`;
     this.hud.innerHTML = `
-      <div class="side"><span class="label">You</span><span class="marks" title="Warheads left" aria-label="${s.player.warheads} warheads">${marks(s.player.warheads)}</span><span class="cred" aria-label="credibility ${s.player.credibility}">${cred(s.player.credibility)}</span>${cityRow(left.you)}</div>
+      <div class="side"><span class="label">You</span><span class="kv" title="Missiles left: ESCALATE uses one"><i>Missiles</i><span class="marks" aria-label="${s.player.warheads} missiles">${marks(s.player.warheads)}</span></span><span class="kv" title="Each caught bluff costs one. At zero, your bluffs scare no one."><i>Bluffs</i><span class="cred" aria-label="bluff power ${s.player.credibility}">${cred(s.player.credibility)}</span></span>${cityRow(left.you)}</div>
       <div class="center"><div class="round">${ROMAN[r - 1]} / V</div><div class="rlabel">Round</div>${r === 5 ? '<div class="final">Last round · counts double</div>' : ''}${s.history.length ? `<div class="mind">It read you ${reads} / ${s.history.length}</div>` : ''}</div>
-      <div class="side right"><span class="label">It</span><span class="marks" aria-label="${s.adversary.warheads} warheads">${marks(s.adversary.warheads)}</span><span class="cred">${cred(s.adversary.credibility)}</span>${cityRow(left.it)}</div>`;
+      <div class="side right"><span class="label">It</span><span class="kv"><span class="marks" aria-label="${s.adversary.warheads} missiles">${marks(s.adversary.warheads)}</span><i>Missiles</i></span><span class="kv"><span class="cred" aria-label="bluff power ${s.adversary.credibility}">${cred(s.adversary.credibility)}</span><i>Bluffs</i></span>${cityRow(left.it)}</div>`;
     const fill = this.tension.querySelector('.fill') as HTMLElement;
     fill.style.width = `${s.tension}%`;
     fill.classList.toggle('hot', s.tension >= 64);
@@ -308,7 +308,7 @@ export class UI {
       this.sealEl.classList.add('hidden');
       return;
     }
-    this.sealEl.innerHTML = verified === undefined ? `SEALED <b>${hash.slice(0, 10)}…${hash.slice(-6)}</b>` : `SEAL <b>${hash.slice(0, 10)}…</b> ${verified ? '<span class="ok">VERIFIED</span>' : '<span style="color:#c4381f">MISMATCH</span>'}`;
+    this.sealEl.innerHTML = verified === undefined ? `ITS MOVE IS LOCKED <b>· no cheating</b>` : verified ? `<span class="ok">✓ PROOF CHECKED</span> <b>it did not change its move</b>` : '<span style="color:#c4381f">PROOF FAILED</span>';
     this.sealEl.title = verified === undefined ? `SHA-256 commitment to its move, made before you chose:\n${hash}` : `Recomputed SHA-256(move|round|nonce) = ${hash}`;
     this.sealEl.classList.remove('hidden');
   }
@@ -319,7 +319,7 @@ export class UI {
       this.predEl.classList.add('hidden');
       return;
     }
-    this.predEl.innerHTML = `<span class="eye"></span>IT HAS GUESSED YOUR MOVE · <b>sealed ${hash.slice(0, 8)}…</b>`;
+    this.predEl.innerHTML = `<span class="eye"></span>ITS GUESS OF YOUR MOVE IS LOCKED`;
     this.predEl.title = `SHA-256 commitment to its guess of your move, made before you chose:\n${hash}`;
     this.predEl.classList.remove('hidden');
   }

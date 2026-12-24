@@ -67,10 +67,10 @@ export interface SimResult {
   lines: Line[];
 }
 
-export async function simulate(bot: Bot, seed: number, opts: { adaptive?: boolean; profile?: Profile } = {}): Promise<SimResult> {
+export async function simulate(bot: Bot, seed: number, opts: { adaptive?: boolean; profile?: Profile; warmth?: number } = {}): Promise<SimResult> {
   const rng = new Rng(seed);
   const botRng = new Rng(seed ^ 0xabcdef);
-  const adv = new Adversary(opts.profile ?? emptyProfile(), rng, { adaptive: opts.adaptive ?? true });
+  const adv = new Adversary(opts.profile ?? emptyProfile(), rng, { adaptive: opts.adaptive ?? true, warmth: opts.warmth ?? 0 });
   let state = createGame(seed);
   const lines: Line[] = [...adv.introLines()];
   while (state.phase !== 'OVER') {

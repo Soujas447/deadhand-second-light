@@ -76,7 +76,7 @@ Built for the **Starfield Labs Ultimate AI Game Hackathon** (deadline 31 Jan 202
 |---|---|---|
 | Pipeline: engineering | **Claude Code** (Claude Opus 5.5) | Designed and wrote the engine, adversary, renderer, GLSL shaders, audio synthesis, UI, tests, simulation harness and docs, and iterated on visuals by inspecting rendered screenshots. |
 | Pipeline: voice | **ElevenLabs** text-to-speech (`scripts/render-voice.ts`) | Pre-renders the adversary's entire vocabulary: **292 lines, rendered 23 Dec 2026** with the voice *River* on `eleven_v4_turbo` (6,530 credits in total). One voice, three persona deliveries. Judges hear it with no key and no network calls to ElevenLabs. |
-| In the game: the adversary | Original probabilistic AI (no runtime LLM) | Behavioural memory, a 5-model Bayesian belief system with explicit uncertainty (including whether *you* keep your word), an expected-utility strategy over (move × spoken claim), state-driven character evolution, and dialogue grounded in recorded evidence. |
+| In the game: the adversary | Original probabilistic AI (no runtime LLM) | Behavioural memory, a 6-model Bayesian belief system with explicit uncertainty (including whether *you* keep your word), an expected-utility strategy over (move × spoken claim), state-driven character evolution, and dialogue grounded in recorded evidence. |
 | In the game: art, sound, music | Procedural, generated in code | Every texture, the terrain, the monolith, the sky, the score and every sound effect are synthesised at runtime. There are no third-party assets. |
 
 ### Is the adversary actually adaptive? Measured, not claimed
@@ -85,15 +85,17 @@ Built for the **Starfield Labs Ultimate AI Game Hackathon** (deadline 31 Jan 202
 
 | Player type | Adaptive | Baseline | Δ |
 |---|---|---|---|
-| Always stands down | 7.13 | 4.81 | **+2.33** |
-| Trusts what it says | 5.07 | 2.46 | **+2.61** |
-| Changes strategy after round 2 | 5.27 | 1.42 | **+3.85** |
-| Swears "mine is real", only bluffs | 2.13 | −1.87 | **+4.00** |
-| Copies its last move | 1.84 | 1.56 | +0.28 |
-| Uniform random (control) | −1.35 | −1.55 | +0.21 |
-| Keeps its promise twice, then breaks it | −0.69 | −0.17 | **−0.52** |
+| Always stands down | 7.05 | 4.81 | **+2.24** |
+| Trusts what it says | 4.84 | 2.46 | **+2.38** |
+| Changes strategy after round 2 | 4.97 | 1.42 | **+3.55** |
+| Swears "mine is real", only bluffs | 2.15 | −1.74 | **+3.89** |
+| Copies its last move | 2.94 | 1.56 | **+1.38** |
+| Uniform random (control) | −1.43 | −1.55 | +0.12 |
+| Keeps its promise twice, then breaks it | 0.15 | −0.06 | +0.22 |
 
-Score = its points − yours per match. Adaptation beats the memory-free baseline against **13 of 14** scripted players. Against a random player, where there is nothing to learn, the advantage almost disappears (+0.21, and it guesses the random player's move 37.7% of the time, close to the 33% chance level). That is what real learning should look like. One player beats it: someone who keeps their word twice and then breaks it. The adaptive machine learns to trust them, and the baseline never trusts anyone. We report that rather than hide it; it is also a strategy a human can find.
+Score = its points − yours per match. Adaptation beats the memory-free baseline against **all 14** scripted players. Against a random player, where there is nothing to learn, the advantage almost disappears (+0.12, and it guesses the random player's move 36.8% of the time, close to the 33% chance level). That is what real learning should look like. The price: against random and copycat players the world ends more often than with the baseline (21% vs 10% for random), because in the last round it will fire back rather than give in (see *The Deadhand* below). Until 24 Dec one player beat it (keep your word twice, then break it: −0.52); that is now +0.22, a narrow edge we would not call a strength.
+
+**Simulated playtest (not human players).** `npx tsx scripts/playtest.ts` runs ten made-up first-time personas (scared, button-masher, honest, sneaky, copycat, gamer…) against the real machine. It found the game's worst exploit: save both missiles for rounds 4 and 5. The machine always found giving in cheaper than mutual ruin, so by the third match the hoarder won **88–97%**. Two changes fixed it: a sixth belief model that remembers *when* you play what (round by round, across encounters), and **the Deadhand**: in the last round, when it expects you to fire and still holds a missile, it fires back about two times in three, even though that is irrational for it. That is what makes the threat real. The hoarder now wins 46% of third matches and ends the world in about half. The same run showed new players losing almost every first match, so at DEFCON 5 the machine now chooses with extra randomness (it tightens as you climb): risk-taking first-timers now win 22–30% and lose 29–52%. Passive players (always back off, always honest) still lose: backing off never scores.
 
 The developer overlay (**`**) shows live beliefs with uncertainty, model weights, the stance and reasons for each decision, the options it weighed, and the evidence behind every observation it voices. During your decision it hides the sealed move.
 
@@ -132,7 +134,7 @@ Libraries only: three.js (MIT), Vite, TypeScript, Vitest and tsx. The game itsel
 ## Tests
 
 ```bash
-npm test          # 60 tests: rules, fairness, beliefs, grounding, determinism, adaptation, replay, ladder, daily, cities, orders
+npm test          # 64 tests: rules, fairness, beliefs, grounding, determinism, adaptation, replay, ladder, daily, cities, orders
 npm run typecheck
 npm run eval      # regenerates docs/EVALUATION.md
 ```

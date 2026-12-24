@@ -16,7 +16,7 @@ import { targetParams, type VisualSignals } from '../render/visualDirector';
 import { DevPanel } from '../ui/devPanel';
 import type { UI } from '../ui/ui';
 import { completed, filesUnlocked, openOrders, type Order, type OrderCtx } from './orders';
-import { DAILY_TELL_SCALE, TELL_SCALE, clearCareer, recordOrders, dailyNumber, dailySeed, loadCareer, playedToday, rankName, recordDaily, recordMatch, saveCareer, type Career } from './career';
+import { DAILY_TELL_SCALE, TELL_SCALE, WARMTH, clearCareer, recordOrders, dailyNumber, dailySeed, loadCareer, playedToday, rankName, recordDaily, recordMatch, saveCareer, type Career } from './career';
 import { emptyProfile } from '../ai/types';
 import { clearSession, loadSession, saveSession } from './session';
 import { computeSignals } from './signals';
@@ -138,7 +138,7 @@ export class Director {
   /** The daily machine knows no one, so everyone faces exactly the same opponent. */
   private makeAdversary(profile: Profile, seed: number) {
     if (this.mode === 'DAILY') return new Adversary(emptyProfile(), new Rng(seed), { adaptive: true }, { tellScale: DAILY_TELL_SCALE, daily: true });
-    return new Adversary(profile, new Rng(seed), { adaptive: true }, { tellScale: TELL_SCALE[this.rank] ?? 1 });
+    return new Adversary(profile, new Rng(seed), { adaptive: true, warmth: WARMTH[this.rank] ?? 0 }, { tellScale: TELL_SCALE[this.rank] ?? 1 });
   }
 
   private save() {
@@ -233,7 +233,8 @@ export class Director {
   private async rounds() {
     const w = this.world;
     this.ui.showHud(true);
-    this.ui.orders(this.orders.map((o) => ({ text: o.text, done: this.ticked.has(o.id) })));
+    // First match: nothing on screen but the duel. Orders appear from the second match on.
+    if (this.profile.encounters > 0) this.ui.orders(this.orders.map((o) => ({ text: o.text, done: this.ticked.has(o.id) })));
     while (this.state.phase !== 'OVER') {
       const roundNo = this.state.round + 1;
       this.ui.updateHud(this.state, roundNo, this.reads());
@@ -453,7 +454,7 @@ export class Director {
   private checkOrders(silent = false): string[] {
     const fresh = completed(this.orders, this.orderCtx()).filter((id) => !this.ticked.has(id));
     for (const id of fresh) this.ticked.add(id);
-    if (fresh.length) {
+    if (fresh.length && this.profile.encounters > 0) {
       this.ui.orders(this.orders.map((o) => ({ text: o.text, done: this.ticked.has(o.id) })), silent ? [] : fresh.map((id) => this.orders.findIndex((o) => o.id === id)));
       if (!silent) {
         this.audio.orderDone();

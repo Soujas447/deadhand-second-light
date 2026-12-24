@@ -360,3 +360,7 @@ body.choosing .payoff { bottom: calc(var(--bar) + 27vh); }
 @keyframes readflash { 0% { opacity: 0; } 12% { opacity: 1; } 100% { opacity: 0; } }
 .mindread { top: calc(50% - 31vh); }
 @media (max-height: 640px) { .mindread { top: calc(50% - 34vh); } .mindread .big { font-size: clamp(20px, 2.4vw, 34px); } }
+.hud .kv { display: flex; align-items: center; gap: 10px; }
+.hud .kv i { font-style: normal; font-size: 11px; letter-spacing: 0.2em; color: var(--bone-dim); min-width: 5.6em; }
+.hud .side.right .kv i { text-align: right; }
+body.choosing .predseal { opacity: 0; }

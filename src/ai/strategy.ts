@@ -4,7 +4,7 @@ import { MOVES } from '../engine/types';
 import type { Rng } from '../engine/rng';
 import { computeBelief, type Belief } from './beliefs';
 import type { BehaviourMemory } from './memory';
-import { CLAIMS, type Claim, type ClaimRecord, type DeclarationRecord, type Persona, type Profile, type Stance } from './types';
+import { CLAIMS, emptyProfile, type Claim, type ClaimRecord, type DeclarationRecord, type Persona, type Profile, type Stance } from './types';
 
 /**
  * Strategic decision system. Deterministic given (state, history, rng seed).
@@ -38,9 +38,14 @@ export interface Decision {
 export interface StrategyConfig {
   /** If false, adversary ignores history (non-adaptive baseline for evaluation). */
   adaptive: boolean;
+  /** Extra decision temperature: a rougher, more beatable machine on the first rungs of the ladder. */
+  warmth?: number;
 }
 
 const CATASTROPHE_COST = 12;
+/** Last-round retaliation: how sure it must be that you will fire, and how often it then fires back. */
+const DEADHAND_TRIGGER = 0.4;
+const DEADHAND_RETALIATION = 0.65;
 
 /**
  * Adversary utility of (adversary move a, player move m) this round.
@@ -105,7 +110,7 @@ export function decide(input: DecideInput): Decision {
   // Baseline hears this round's words (naive trust) but remembers nothing about whether they were kept.
   const declLog = config.adaptive ? (input.declarations ?? []) : [];
   const declared = input.declared ?? 'NONE';
-  const prof = config.adaptive ? profile : { ...profile, encounters: 0, moveCounts: { E: 0, S: 0, D: 0 } };
+  const prof = config.adaptive ? profile : { ...profile, encounters: 0, moveCounts: { E: 0, S: 0, D: 0 }, roundMoves: emptyProfile().roundMoves };
 
   const beliefs = {} as Record<Claim, Belief>;
   for (const c of CLAIMS) {
@@ -151,7 +156,7 @@ export function decide(input: DecideInput): Decision {
   }
 
   // ---- Expected utility per (move, claim) ----
-  const temp = config.adaptive ? TEMPERATURE[persona] : 0.9;
+  const temp = (config.adaptive ? TEMPERATURE[persona] : 0.9) + (config.warmth ?? 0);
   const lieCost = LIE_COST[persona];
   const options: Option[] = [];
   for (const c of CLAIMS) {
@@ -167,7 +172,16 @@ export function decide(input: DecideInput): Decision {
   const ws = options.map((o) => Math.exp((o.score - max) / temp));
   const sum = ws.reduce((x, y) => x + y, 0);
   options.forEach((o, i) => (o.prob = ws[i]! / sum));
-  const chosen = options[rng.pick(ws)]!;
+  let chosen = options[rng.pick(ws)]!;
+  // THE DEADHAND. In the last round, when it expects you to fire and still holds a warhead, it does not
+  // bow to arithmetic: some of the time it fires back, and the world ends. Without this, saving both
+  // missiles for the end was close to a sure win once it knew you (simulated: 88% by the third match),
+  // because conceding always scored better for it than mutual ruin. The rng is drawn only in that case,
+  // so every other decision is unchanged.
+  if (config.adaptive && state.round >= state.totalRounds && chosen.move !== 'E' && legal.includes('E') && neutral.p.E >= DEADHAND_TRIGGER && rng.next() < DEADHAND_RETALIATION) {
+    chosen = options.find((o) => o.move === 'E' && o.claim === chosen.claim) ?? chosen;
+    reasons.push(`DEADHAND: P(player escalates) = ${neutral.p.E.toFixed(2)} in the last round, so it retaliates instead of conceding`);
+  }
   const best = options.reduce((b, o) => (o.score > b.score ? o : b));
   reasons.push(
     chosen === best

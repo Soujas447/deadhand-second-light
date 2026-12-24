@@ -80,6 +80,9 @@ export function recordOrders(c: Career, ids: readonly string[]): { career: Caree
 /** How readable its lies are at each rank (multiplies the tell-on-lie rate). */
 export const TELL_SCALE: Record<number, number> = { 5: 1, 4: 0.9, 3: 0.8, 2: 0.65, 1: 0.5, 0: 0.5 };
 
+/** Extra randomness in its choices at each rank: at DEFCON 5 it is still finding its feet. */
+export const WARMTH: Record<number, number> = { 5: 0.6, 4: 0.3, 3: 0.1, 2: 0, 1: 0, 0: 0 };
+
 export function rankName(rank: number): string {
   return rank <= 0 ? 'DEADHAND BROKEN' : `DEFCON ${rank}`;
 }

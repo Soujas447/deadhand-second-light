@@ -17,7 +17,9 @@ export function loadProfile(store: KV | null): Profile {
     if (!raw) return emptyProfile();
     const p = JSON.parse(raw) as Profile;
     if (p.version !== 1 || typeof p.encounters !== 'number') return emptyProfile();
-    return { ...emptyProfile(), ...p };
+    const base = emptyProfile();
+    const rm = Array.isArray(p.roundMoves) && p.roundMoves.length === 5 ? p.roundMoves : base.roundMoves;
+    return { ...base, ...p, roundMoves: rm };
   } catch {
     return emptyProfile();
   }
@@ -25,9 +27,12 @@ export function loadProfile(store: KV | null): Profile {
 
 export function recordEncounter(profile: Profile, game: GameState, now = new Date()): Profile {
   const moveCounts = { ...profile.moveCounts };
+  const roundMoves = (profile.roundMoves ?? emptyProfile().roundMoves).map((d) => ({ ...d }));
   let late = profile.lateEscalations;
   for (const r of game.history) {
     moveCounts[r.player] += 1;
+    const slot = roundMoves[r.round - 1];
+    if (slot) slot[r.player] += 1;
     if (r.player === 'E' && !r.timedOut && r.decisionMs / r.windowMs >= 0.75) late += 1;
   }
   const last = game.history[game.history.length - 1];
@@ -35,6 +40,7 @@ export function recordEncounter(profile: Profile, game: GameState, now = new Dat
     ...profile,
     encounters: profile.encounters + 1,
     moveCounts,
+    roundMoves,
     finalMoves: last && last.round === game.totalRounds ? [...profile.finalMoves, last.player].slice(-6) : profile.finalMoves,
     lastVerdict: game.verdict,
     lateEscalations: late,

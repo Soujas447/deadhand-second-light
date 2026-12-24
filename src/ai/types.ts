@@ -33,8 +33,10 @@ export interface Profile {
   lastVerdict: string | null;
   lateEscalations: number;
   lastSeen: string | null;
+  /** What the player did in each round number (1..5), summed over past encounters. */
+  roundMoves: Dist[];
 }
 
 export function emptyProfile(): Profile {
-  return { version: 1, encounters: 0, moveCounts: { E: 0, S: 0, D: 0 }, finalMoves: [], lastVerdict: null, lateEscalations: 0, lastSeen: null };
+  return { version: 1, encounters: 0, moveCounts: { E: 0, S: 0, D: 0 }, finalMoves: [], lastVerdict: null, lateEscalations: 0, lastSeen: null, roundMoves: Array.from({ length: 5 }, () => ({ E: 0, S: 0, D: 0 })) };
 }
