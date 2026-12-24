@@ -19,7 +19,8 @@ export function loadProfile(store: KV | null): Profile {
     if (p.version !== 1 || typeof p.encounters !== 'number') return emptyProfile();
     const base = emptyProfile();
     const rm = Array.isArray(p.roundMoves) && p.roundMoves.length === 5 ? p.roundMoves : base.roundMoves;
-    return { ...base, ...p, roundMoves: rm };
+    const rx = p.reactMoves && p.reactMoves.E && p.reactMoves.S && p.reactMoves.D ? p.reactMoves : base.reactMoves;
+    return { ...base, ...p, roundMoves: rm, reactMoves: rx };
   } catch {
     return emptyProfile();
   }
@@ -28,6 +29,11 @@ export function loadProfile(store: KV | null): Profile {
 export function recordEncounter(profile: Profile, game: GameState, now = new Date()): Profile {
   const moveCounts = { ...profile.moveCounts };
   const roundMoves = (profile.roundMoves ?? emptyProfile().roundMoves).map((d) => ({ ...d }));
+  const base = emptyProfile().reactMoves;
+  const reactMoves = { E: { ...(profile.reactMoves?.E ?? base.E) }, S: { ...(profile.reactMoves?.S ?? base.S) }, D: { ...(profile.reactMoves?.D ?? base.D) } };
+  game.history.forEach((r, j) => {
+    if (j > 0) reactMoves[game.history[j - 1]!.adversary][r.player] += 1;
+  });
   let late = profile.lateEscalations;
   for (const r of game.history) {
     moveCounts[r.player] += 1;
@@ -41,6 +47,7 @@ export function recordEncounter(profile: Profile, game: GameState, now = new Dat
     encounters: profile.encounters + 1,
     moveCounts,
     roundMoves,
+    reactMoves,
     finalMoves: last && last.round === game.totalRounds ? [...profile.finalMoves, last.player].slice(-6) : profile.finalMoves,
     lastVerdict: game.verdict,
     lateEscalations: late,

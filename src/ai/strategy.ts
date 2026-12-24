@@ -2,7 +2,7 @@ import { RULES, legalMoves, multiplierFor, resolveMatrix, tensionAfter, tensionD
 import type { GameState, Move } from '../engine/types';
 import { MOVES } from '../engine/types';
 import type { Rng } from '../engine/rng';
-import { computeBelief, type Belief } from './beliefs';
+import { computeBelief, reactiveNext, type Belief } from './beliefs';
 import type { BehaviourMemory } from './memory';
 import { CLAIMS, emptyProfile, type Claim, type ClaimRecord, type DeclarationRecord, type Persona, type Profile, type Stance } from './types';
 
@@ -52,6 +52,8 @@ const CATASTROPHE_COST = 12;
 /** Last-round retaliation: how sure it must be that you will fire, and how often it then fires back. */
 const DEADHAND_TRIGGER = 0.4;
 const DEADHAND_RETALIATION = 0.65;
+/** One-move lookahead: how much next round's best reply to their likely reaction counts. */
+const LOOKAHEAD = 0.7;
 
 /**
  * Adversary utility of (adversary move a, player move m) this round.
@@ -116,7 +118,7 @@ export function decide(input: DecideInput): Decision {
   // Baseline hears this round's words (naive trust) but remembers nothing about whether they were kept.
   const declLog = config.adaptive ? (input.declarations ?? []) : [];
   const declared = input.declared ?? 'NONE';
-  const prof = config.adaptive ? profile : { ...profile, encounters: 0, moveCounts: { E: 0, S: 0, D: 0 }, roundMoves: emptyProfile().roundMoves };
+  const prof = config.adaptive ? profile : { ...profile, encounters: 0, moveCounts: { E: 0, S: 0, D: 0 }, roundMoves: emptyProfile().roundMoves, reactMoves: emptyProfile().reactMoves };
 
   const beliefs = {} as Record<Claim, Belief>;
   for (const c of CLAIMS) {
@@ -164,12 +166,32 @@ export function decide(input: DecideInput): Decision {
   // ---- Expected utility per (move, claim) ----
   const temp = (config.adaptive ? TEMPERATURE[persona] : 0.9) + (config.warmth ?? 0);
   const lieCost = LIE_COST[persona];
+  // ---- One move ahead: what does each of my moves make them do next round? ----
+  // From the reactive hypothesis alone (this match and past ones). When their reactions do not
+  // depend on its move, every option looks the same one move ahead and this changes nothing. Without this, "always do the
+  // opposite of its last move" broke the Deadhand in 67% of simulated ladder runs.
+  const ahead: Partial<Record<Move, number>> = {};
+  if (config.adaptive && state.round < state.totalRounds) {
+    const nextState: GameState = { ...state, round: state.round + 1 };
+    for (const a of legal) {
+      const q = reactiveNext(a, history, prof);
+      const nextLegal = legalMoves({ ...state.adversary, warheads: state.adversary.warheads - (a === 'E' ? 1 : 0) });
+      let best = -Infinity;
+      for (const b of nextLegal) {
+        let v = 0;
+        for (const m of MOVES) if (q[m] > 0) v += q[m] * utility(nextState, b, m);
+        best = Math.max(best, v);
+      }
+      ahead[a] = LOOKAHEAD * best;
+    }
+  }
   const options: Option[] = [];
   for (const c of config.silentRound === state.round ? (['NONE'] as const) : CLAIMS) {
     const b = beliefs[c];
     for (const a of legal) {
       let eu = 0;
       for (const m of MOVES) if (b.p[m] > 0) eu += b.p[m] * utility(state, a, m, neutral.p);
+      eu += ahead[a] ?? 0;
       const ease = config.ease ?? 0;
       const bOpt = (bias[a] ?? 0) - (isLie(c, a) ? lieCost : 0) - (c === 'NONE' ? 0.05 : 0) + (a === 'D' ? ease : a === 'E' ? -ease : 0);
       options.push({ move: a, claim: c, eu, bias: bOpt, score: eu + bOpt, prob: 0 });

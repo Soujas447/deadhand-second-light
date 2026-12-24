@@ -35,8 +35,10 @@ export interface Profile {
   lastSeen: string | null;
   /** What the player did in each round number (1..5), summed over past encounters. */
   roundMoves: Dist[];
+  /** What the player did right after each of its moves (keyed by its previous move), over past encounters. */
+  reactMoves: Record<Move, Dist>;
 }
 
 export function emptyProfile(): Profile {
-  return { version: 1, encounters: 0, moveCounts: { E: 0, S: 0, D: 0 }, finalMoves: [], lastVerdict: null, lateEscalations: 0, lastSeen: null, roundMoves: Array.from({ length: 5 }, () => ({ E: 0, S: 0, D: 0 })) };
+  return { version: 1, encounters: 0, moveCounts: { E: 0, S: 0, D: 0 }, finalMoves: [], lastVerdict: null, lateEscalations: 0, lastSeen: null, roundMoves: Array.from({ length: 5 }, () => ({ E: 0, S: 0, D: 0 })), reactMoves: { E: { E: 0, S: 0, D: 0 }, S: { E: 0, S: 0, D: 0 }, D: { E: 0, S: 0, D: 0 } } };
 }

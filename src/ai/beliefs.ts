@@ -90,6 +90,11 @@ function alphaFor(model: ModelId, ctx: Ctx, data: readonly RoundRecord[], claims
     if (ctx.declared === 'CLAIM_DOWN') a.D += 1.5;
     if (ctx.declared === 'CLAIM_REAL') a.E += 1.0;
   }
+  if (model === 'reactive' && ctx.prevAdv && profile?.reactMoves) {
+    // Across encounters too: what they did right after this move of mine, in past matches.
+    const past = profile.reactMoves[ctx.prevAdv];
+    for (const m of MOVES) a[m] += past[m];
+  }
   for (let j = 0; j < data.length; j++) {
     const r = data[j]!;
     let match = false;
@@ -199,4 +204,13 @@ function softmaxWeights(logW: Record<ModelId, number>): Record<ModelId, number> 
 
 export function argmax(d: Dist): Move {
   return MOVES.reduce((best, m) => (d[m] > d[best] ? m : best), 'D' as Move);
+}
+
+/**
+ * "If I play `mine` now, what will they do next round?": the reactive hypothesis alone, from this
+ * match and past ones. Used for the adversary's one-move lookahead.
+ */
+export function reactiveNext(mine: Move, history: readonly RoundRecord[], profile: Profile): Dist {
+  const ctx: Ctx = { prevAdv: mine, prevSelf: null, claim: 'NONE', declared: 'NONE', round: history.length + 2 };
+  return normalise(alphaFor('reactive', ctx, history, [], priorAlpha(profile), [], profile));
 }

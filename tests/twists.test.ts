@@ -56,3 +56,22 @@ describe('how it played you', () => {
     expect(ins.habit).toBeNull();
   });
 });
+
+describe('one move ahead', () => {
+  it('remembers how you react to each of its moves, across matches', async () => {
+    const { reactiveNext } = await import('../src/ai/beliefs');
+    const { loadProfile } = await import('../src/ai/profile');
+    const opp = (m: Move): Move => (m === 'E' ? 'D' : m === 'D' ? 'E' : 'S');
+    const mo = { name: 'mo', play: (v: { history: readonly { adversary: Move }[]; state: { player: { warheads: number } } }) => { const m = v.history.length ? opp(v.history[v.history.length - 1]!.adversary) : 'S'; return m === 'E' && v.state.player.warheads <= 0 ? 'S' : m; } };
+    let profile = emptyProfile();
+    for (let i = 0; i < 3; i++) profile = recordEncounter(profile, (await simulate(mo as never, 300 + i, { profile })).state);
+    const total = (['E', 'S', 'D'] as Move[]).reduce((s, a) => s + profile.reactMoves[a].E + profile.reactMoves[a].S + profile.reactMoves[a].D, 0);
+    expect(total).toBe(12); // 4 reactions per match
+    if (profile.reactMoves.D.E + profile.reactMoves.D.S + profile.reactMoves.D.D >= 2) expect(reactiveNext('D', [], profile).E).toBeGreaterThan(0.5);
+    // Old saves without reaction memory still load.
+    const kv = new Map<string, string>();
+    const store = { getItem: (k: string) => kv.get(k) ?? null, setItem: (k: string, v: string) => void kv.set(k, v), removeItem: () => {} };
+    store.setItem('deadhand.profile.v1', JSON.stringify({ ...emptyProfile(), reactMoves: undefined, encounters: 2 }));
+    expect(loadProfile(store).reactMoves.E).toEqual({ E: 0, S: 0, D: 0 });
+  });
+});
