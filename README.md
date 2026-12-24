@@ -29,7 +29,7 @@ After every round it answers its own guess out loud: it gloats when it read you 
 
 **Today's machine.** One daily match (Daily #1 = 23 Dec 2026). Everyone faces the same machine: same seed, no memory of anyone. The same moves give the same match, whoever plays them (tested), so results can be compared with friends. One try a day; the daily never moves your rank. It has its own greeting, its own share header (`DEADHAND DAILY #N`) and a daily streak. Press **D** on the title screen.
 
-**The ladder.** You start at **DEFCON 5**. A win moves you up one, a loss or catastrophe moves you down one, and a draw or peace holds. Win at DEFCON 1 and you **break the Deadhand**. The higher you climb, the less its lies leak: the tell rate is ×1.0 at DEFCON 5 and ×0.5 at DEFCON 1. The title screen shows your rank, record, win streak, days in a row, and how often it reads you overall.
+**The ladder.** You start at **DEFCON 5**. The ladder is forgiving. A win moves you up one and gives you a **shield**. A draw or peace counts too: **two draws move you up one**. A loss breaks your shield if you have one (you keep your rank); without a shield it moves you down one. You can never drop below DEFCON 5. After two losses in a row the debrief gives one plain tip. Win at DEFCON 1 and you **break the Deadhand**. The higher you climb, the less its lies leak: the tell rate is ×1.0 at DEFCON 5 and ×0.5 at DEFCON 1. The title screen shows your rank, record, win streak, days in a row, and how often it reads you overall.
 
 **Orders and classified files.** There are always three open orders: small, clear tasks such as *"Make its guess wrong once"*, *"Catch its bluff: fire when it only signals"* or *"Win while it reads you once or less"*. There are 12 orders, from easiest to hardest, and each one teaches a real skill. They show on the title screen and in a box on the left during play, and an order ticks off with a sound the moment you earn it. Each order you finish unlocks the next of 12 classified files. Together they tell the machine's story in order, with a twist at the end, and each file types itself out on the end screen. Press **F** on the title to read the ones you have opened. Orders are checked against what really happened in the match (engine history, your declarations, its sealed guesses). A test plays 600 random matches to prove every order can be completed. The files are text only, not voiced.
 
@@ -134,7 +134,7 @@ Libraries only: three.js (MIT), Vite, TypeScript, Vitest and tsx. The game itsel
 ## Tests
 
 ```bash
-npm test          # 64 tests: rules, fairness, beliefs, grounding, determinism, adaptation, replay, ladder, daily, cities, orders
+npm test          # 66 tests: rules, fairness, beliefs, grounding, determinism, adaptation, replay, ladder, daily, cities, orders
 npm run typecheck
 npm run eval      # regenerates docs/EVALUATION.md
 ```

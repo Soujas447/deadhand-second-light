@@ -3,8 +3,10 @@ import type { Verdict } from '../engine/types';
 
 /**
  * The ladder. DEFCON 5 (start) climbs to DEFCON 1; winning at DEFCON 1 breaks
- * the Deadhand (rank 0). A win moves you up one, a loss or a catastrophe moves
- * you down one, a draw or peace holds. Higher ranks face a machine whose lies
+ * the Deadhand (rank 0). Built to be forgiving:
+ *  - a win moves you up one and gives you a shield;
+ *  - a draw or peace earns a star; two stars move you up one;
+ *  - a loss breaks your shield if you have one (rank kept), otherwise moves you down one. Higher ranks face a machine whose lies
  * leak less (see TELL_SCALE). Stored locally; nothing leaves the browser.
  */
 export interface Career {
@@ -29,6 +31,12 @@ export interface Career {
   dailyStreak: number;
   /** Ids of orders done (see orders.ts); each one unlocked a file. */
   orders: string[];
+  /** Draws/peace toward the next rank (two = climb). */
+  stars: number;
+  /** A fresh rank is protected: the first loss there breaks this instead of the rank. */
+  shield: boolean;
+  /** Losses in a row (for the tip after a rough run). */
+  lossStreak: number;
 }
 
 export interface DailyResult {
@@ -68,7 +76,7 @@ export function playedToday(c: Career, now = new Date()): boolean {
 const KEY = 'deadhand.career.v1';
 
 export function emptyCareer(): Career {
-  return { v: 1, rank: 5, best: 5, wins: 0, losses: 0, draws: 0, winStreak: 0, bestWinStreak: 0, dayStreak: 0, lastDay: null, reads: 0, rounds: 0, daily: null, dailyStreak: 0, orders: [] };
+  return { v: 1, rank: 5, best: 5, wins: 0, losses: 0, draws: 0, winStreak: 0, bestWinStreak: 0, dayStreak: 0, lastDay: null, reads: 0, rounds: 0, daily: null, dailyStreak: 0, orders: [], stars: 0, shield: false, lossStreak: 0 };
 }
 
 /** Add the orders this match completed; returns the new career and how many files it unlocked. */
@@ -123,15 +131,51 @@ export function outcomeOf(v: Verdict): Outcome {
 
 const dayOf = (d: Date) => d.toISOString().slice(0, 10);
 
+/** Stars needed to climb on draws alone. */
+export const STARS_TO_CLIMB = 2;
+
+/** What happened to your rank, in one word. */
+export type RankMove = 'UP' | 'DOWN' | 'SAVED' | 'STAR' | 'HELD';
+
 export interface CareerUpdate {
   before: Career;
   after: Career;
   outcome: Outcome;
+  move: RankMove;
 }
 
 export function recordMatch(c: Career, verdict: Verdict, reads: number, rounds: number, now = new Date()): CareerUpdate {
   const outcome = outcomeOf(verdict);
-  const rank = outcome === 'WIN' ? Math.max(0, c.rank - 1) : outcome === 'LOSS' ? Math.min(5, c.rank + (c.rank === 0 ? 0 : 1)) : c.rank;
+  let { rank, stars, shield } = c;
+  let move: RankMove = 'HELD';
+  if (outcome === 'WIN') {
+    if (rank > 0) {
+      rank -= 1;
+      move = 'UP';
+    }
+    stars = 0;
+    shield = rank > 0;
+  } else if (outcome === 'HOLD') {
+    if (rank > 0) {
+      stars += 1;
+      move = 'STAR';
+      if (stars >= STARS_TO_CLIMB) {
+        rank -= 1;
+        stars = 0;
+        shield = rank > 0;
+        move = 'UP';
+      }
+    }
+  } else if (rank > 0 && rank < 5) {
+    if (shield) {
+      shield = false;
+      move = 'SAVED';
+    } else {
+      rank += 1;
+      stars = 0;
+      move = 'DOWN';
+    }
+  }
   const today = dayOf(now);
   const yesterday = dayOf(new Date(now.getTime() - 86400000));
   const dayStreak = c.lastDay === today ? c.dayStreak : c.lastDay === yesterday ? c.dayStreak + 1 : 1;
@@ -139,6 +183,9 @@ export function recordMatch(c: Career, verdict: Verdict, reads: number, rounds: 
   const after: Career = {
     ...c,
     rank,
+    stars,
+    shield,
+    lossStreak: outcome === 'LOSS' ? c.lossStreak + 1 : 0,
     best: Math.min(c.best, rank),
     wins: c.wins + (outcome === 'WIN' ? 1 : 0),
     losses: c.losses + (outcome === 'LOSS' ? 1 : 0),
@@ -150,5 +197,5 @@ export function recordMatch(c: Career, verdict: Verdict, reads: number, rounds: 
     reads: c.reads + reads,
     rounds: c.rounds + rounds,
   };
-  return { before: c, after, outcome };
+  return { before: c, after, outcome, move };
 }

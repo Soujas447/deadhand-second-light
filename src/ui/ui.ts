@@ -4,7 +4,7 @@ import { RULES } from '../engine/rules';
 import type { GameState, Move, PlayerDecision, RoundRecord, Verdict } from '../engine/types';
 import { MOVE_NAME } from '../engine/types';
 import { citiesLeft, cityWord, explainRecord, previewOutcome, previewText, type NearMiss } from '../engine/preview';
-import { rankName, type Career, type CareerUpdate, type DailyResult } from '../director/career';
+import { STARS_TO_CLIMB, rankName, type Career, type CareerUpdate, type DailyResult } from '../director/career';
 import { FILES } from '../director/orders';
 
 export interface DailyInfo {
@@ -86,7 +86,7 @@ export class UI {
   // ------------------------------------------------------------ start
   start(returning: boolean, status: string, night = 1, career?: Career, daily?: DailyInfo, info?: OrdersInfo): Promise<'LADDER' | 'DAILY'> {
     const el = h('div', 'start');
-    const ladder = career ? ladderHtml(career.rank) : '';
+    const ladder = career ? ladderHtml(career.rank, undefined, career) : '';
     const streaks = career && career.wins + career.losses + career.draws > 0
       ? `<div class="streaks">${career.wins}W · ${career.losses}L${career.winStreak >= 2 ? ` · <b>${career.winStreak} WIN STREAK</b>` : ''}${career.dayStreak >= 2 ? ` · <b>${career.dayStreak} DAYS IN A ROW</b>` : ''}${career.rounds ? ` · it reads you ${Math.round((100 * career.reads) / career.rounds)}%` : ''}</div>`
       : '';
@@ -652,12 +652,21 @@ export class UI {
       againLabel = 'Play the ladder';
     }
     if (x?.climb) {
-      const { before, after, outcome } = x.climb;
-      const moved = after.rank !== before.rank;
-      const arrow = outcome === 'WIN' ? (after.rank === 0 ? 'YOU BROKE THE DEADHAND' : 'RANK UP') : outcome === 'LOSS' ? (moved ? 'RANK DOWN' : 'RANK HELD') : 'RANK HELD';
-      climb = `<div class="climb ${outcome === 'WIN' ? 'up' : outcome === 'LOSS' && moved ? 'down' : ''}">
-        <div class="arrow">${arrow}</div>${ladderHtml(after.rank, before.rank)}
-        <div class="sub">${outcome === 'WIN' && after.rank > 0 ? `Next: ${rankName(after.rank)} · its lies leak less` : outcome === 'WIN' ? 'Its lies barely leak now. Hold the line.' : outcome === 'LOSS' ? 'Win to climb back.' : 'A draw holds your rank.'}${after.winStreak >= 2 ? ` · ${after.winStreak} wins in a row` : ''}</div></div>`;
+      const { after, outcome, move } = x.climb;
+      const before = x.climb.before;
+      const arrow = move === 'UP' ? (after.rank === 0 ? 'YOU BROKE THE DEADHAND' : 'RANK UP') : move === 'DOWN' ? 'RANK DOWN' : move === 'SAVED' ? 'SHIELD BROKE · RANK KEPT' : move === 'STAR' ? 'HALFWAY TO THE NEXT RANK' : 'RANK HELD';
+      const why = move === 'UP' && after.rank > 0
+        ? `Next: ${rankName(after.rank)} · its lies leak less · <b>your shield protects this rank once</b>`
+        : move === 'UP' ? 'Its lies barely leak now. Hold the line.'
+        : move === 'SAVED' ? 'Your shield took the hit. Lose again here and you drop.'
+        : move === 'STAR' ? 'That draw counts. One more draw, or any win, and you climb.'
+        : move === 'DOWN' ? 'Win once to climb back.'
+        : outcome === 'LOSS' ? 'DEFCON 5 is the floor: you cannot drop. Win once to climb.'
+        : 'Hold the line.';
+      const tip = outcome === 'LOSS' && after.lossStreak >= 2 ? `<div class="tip">${LOSS_TIPS[(after.lossStreak - 2) % LOSS_TIPS.length]}</div>` : '';
+      climb = `<div class="climb ${move === 'UP' || move === 'STAR' ? 'up' : move === 'DOWN' ? 'down' : ''}">
+        <div class="arrow">${arrow}</div>${ladderHtml(after.rank, before.rank, after)}
+        <div class="sub">${why}${after.winStreak >= 2 ? ` · ${after.winStreak} wins in a row` : ''}</div>${tip}</div>`;
       if (x.near) {
         const m = x.near;
         near = m.kind === 'WIN'
@@ -743,11 +752,25 @@ function verdictWord(v: Verdict): string {
 const VERB: Record<Move, string> = { E: 'fire', S: 'bluff', D: 'back off' };
 
 /** DEFCON 5 → 1 as five pips; the current rank lit, the previous one marked. */
-function ladderHtml(rank: number, prev?: number): string {
+/** Shown after two or more losses in a row: one plain idea at a time. */
+const LOSS_TIPS = [
+  'Tip: backing off never scores. To win cities you have to fire or bluff.',
+  'Tip: if it says it will back off, fire. Fire beats back off.',
+  'Tip: it learns your habits. Do the opposite of what you did last time.',
+  'Tip: the last round counts double. Keep a missile for it.',
+];
+
+function progressHtml(c?: Pick<Career, 'rank' | 'stars' | 'shield'>): string {
+  if (!c || c.rank <= 0) return '';
+  const stars = `<span class="stars">${c.stars} / ${STARS_TO_CLIMB}</span>`;
+  return `<div class="prog">${c.shield ? '<span class="shield">SHIELD ON</span> · ' : ''}Win to climb · or draw twice (${stars})</div>`;
+}
+
+function ladderHtml(rank: number, prev?: number, c?: Pick<Career, 'rank' | 'stars' | 'shield'>): string {
   const pips = [5, 4, 3, 2, 1]
     .map((r) => `<span class="pip ${r === rank ? 'on' : r > rank ? 'done' : ''} ${prev !== undefined && r === prev && prev !== rank ? 'prev' : ''}">${r}</span>`)
     .join('');
-  return `<div class="ladder"><div class="pips">${pips}<span class="pip skull ${rank === 0 ? 'on' : ''}">✕</span></div><div class="lname">${rankName(rank)}</div></div>`;
+  return `<div class="ladder"><div class="pips">${pips}<span class="pip skull ${rank === 0 ? 'on' : ''}">✕</span></div><div class="lname">${rankName(rank)}</div>${progressHtml(c)}</div>`;
 }
 
 function outcomeText(r: RoundRecord): string {

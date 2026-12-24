@@ -6,7 +6,7 @@ import { advance, createGame, resolveRound, sealAdversary } from '../src/engine/
 import { nearMiss } from '../src/engine/preview';
 import { Rng } from '../src/engine/rng';
 import type { Move, PlayerDecision } from '../src/engine/types';
-import { emptyCareer, recordMatch } from '../src/director/career';
+import { emptyCareer, loadCareer, recordMatch } from '../src/director/career';
 import { BOTS, simulate } from '../src/sim/simulate';
 
 const dec = (move: Move): PlayerDecision => ({ move, decisionMs: 1000, windowMs: 12000, timedOut: false, selectionChanges: 0 });
@@ -96,22 +96,47 @@ describe('the ladder', () => {
     let c = emptyCareer();
     expect(c.rank).toBe(5);
     const day = new Date('2027-01-10T12:00:00Z');
-    c = recordMatch(c, 'PREVAILED', 2, 5, day).after;
-    expect(c.rank).toBe(4);
-    c = recordMatch(c, 'PARITY', 2, 5, day).after;
-    expect(c.rank).toBe(4);
-    c = recordMatch(c, 'YIELDED', 2, 5, day).after;
-    expect(c.rank).toBe(5);
-    c = recordMatch(c, 'CATASTROPHE', 2, 5, day).after;
-    expect(c.rank).toBe(5); // floor
+    let u = recordMatch(c, 'PREVAILED', 2, 5, day);
+    c = u.after;
+    expect([c.rank, c.shield, u.move]).toEqual([4, true, 'UP']);
+    u = recordMatch(c, 'PARITY', 2, 5, day);
+    c = u.after;
+    expect([c.rank, c.stars, u.move]).toEqual([4, 1, 'STAR']);
+    u = recordMatch(c, 'YIELDED', 2, 5, day);
+    c = u.after;
+    expect([c.rank, c.shield, u.move]).toEqual([4, false, 'SAVED']); // the shield takes the first loss
+    u = recordMatch(c, 'CATASTROPHE', 2, 5, day);
+    c = u.after;
+    expect([c.rank, u.move, c.lossStreak]).toEqual([5, 'DOWN', 2]);
+    u = recordMatch(c, 'YIELDED', 2, 5, day);
+    c = u.after;
+    expect([c.rank, u.move]).toEqual([5, 'HELD']); // floor
     for (let i = 0; i < 5; i++) c = recordMatch(c, 'PREVAILED', 1, 5, day).after;
     expect(c.rank).toBe(0);
     expect(c.best).toBe(0);
     expect(c.winStreak).toBe(5);
+    expect(c.lossStreak).toBe(0);
     c = recordMatch(c, 'YIELDED', 1, 5, day).after;
     expect(c.rank).toBe(0); // once broken, stays broken
     expect(c.winStreak).toBe(0);
-    expect(c.reads).toBe(2 * 4 + 5 + 1);
+    expect(c.reads).toBe(2 * 5 + 5 + 1);
+  });
+
+  it('two draws climb one rank, and a fresh rank has a shield', () => {
+    const day = new Date('2027-01-10T12:00:00Z');
+    let c = emptyCareer();
+    c = recordMatch(c, 'ACCORD', 0, 5, day).after;
+    expect([c.rank, c.stars]).toEqual([5, 1]);
+    const u = recordMatch(c, 'PARITY', 0, 5, day);
+    expect([u.after.rank, u.after.stars, u.after.shield, u.move]).toEqual([4, 0, true, 'UP']);
+  });
+
+  it('loads an old save without the new fields', () => {
+    const store = new Map<string, string>();
+    const kv = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v), removeItem: (k: string) => void store.delete(k) };
+    kv.setItem('deadhand.career.v1', JSON.stringify({ v: 1, rank: 3, best: 3, wins: 2, losses: 0, draws: 0 }));
+    const c = loadCareer(kv);
+    expect([c.rank, c.stars, c.shield, c.lossStreak]).toEqual([3, 0, false, 0]);
   });
 
   it('counts consecutive days, not matches', () => {
