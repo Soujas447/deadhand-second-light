@@ -61,7 +61,7 @@ export function explainRecord(r: RoundRecord): string {
     case 'BLUFF_WINS':
       return r.winner === 'player' ? `You bluffed and it backed off. ${cap(its(youGet))}.` : `It bluffed and you backed off. ${cap(yours(itGets))}.`;
     case 'BLUFF_IGNORED':
-      return 'A bluff only works while you still have warheads and have not been caught twice. No cities lost.';
+      return 'A bluff only works while you still have missiles and have not been caught twice. No cities lost.';
     case 'STANDOFF':
       return 'You both bluffed. No cities lost.';
     case 'RESTRAINT':

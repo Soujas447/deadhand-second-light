@@ -52,7 +52,7 @@ const ROMAN_N = (n: number): string => (n <= 10 ? ['I', 'II', 'III', 'IV', 'V', 
 
 /** Plain words under each move, always visible. */
 const DESC: Record<Move, string> = {
-  E: 'Fire for real · uses 1 of your 2 warheads',
+  E: 'Fire for real · uses 1 of your 2 missiles',
   S: 'Bluff · pretend to fire',
   D: 'Back off · safe, but takes nothing',
 };
@@ -167,7 +167,7 @@ export class UI {
     el.innerHTML = `<div class="ht">How to play</div>
       <p class="lead">Five rounds. Each round you and the machine both pick a move <b>in secret</b>. Then both moves are shown at once.</p>
       <div class="moves">
-        <div><b class="E">ESCALATE</b><span>Fire for real. Beats a bluff or a back-off: <i>2 of its cities go dark</i>. You have only 2 warheads.</span></div>
+        <div><b class="E">ESCALATE</b><span>Fire for real. Beats a bluff or a back-off: <i>2 of its cities go dark</i>. You have only 2 missiles.</span></div>
         <div><b class="S">SIGNAL</b><span>Bluff. If it backs off, <i>1 of its cities goes dark</i>. If it fires, your bluff is caught.</span></div>
         <div><b class="D">STAND DOWN</b><span>Back off. Safe, but it lets the other side score.</span></div>
       </div>
@@ -363,7 +363,7 @@ export class UI {
       const b = h('button', 'choice', `<span class="key">${keys[m]}</span>${MOVE_NAME[m]}<span class="desc">${DESC[m]}</span><span class="bar"></span><span class="hold"></span>`);
       b.dataset.m = m;
       b.disabled = !legal.includes(m);
-      if (b.disabled) b.title = coach ? 'Not this time: follow the training' : 'No warheads left';
+      if (b.disabled) b.title = coach ? 'Not this time: follow the training' : 'No missiles left';
       wrap.append(b);
       buttons.set(m, b);
     }
@@ -521,7 +521,7 @@ export class UI {
     const timer = h('div', 'timer', '<div class="t"></div>');
     const opts: [Claim, string, string][] = [
       ['CLAIM_DOWN', 'I will back off', 'A promise. You can break it.'],
-      ['CLAIM_REAL', 'I will fire', canThreaten ? 'A warning. True or not.' : 'No warheads left to fire.'],
+      ['CLAIM_REAL', 'I will fire', canThreaten ? 'A warning. True or not.' : 'No missiles left to fire.'],
       ['NONE', 'Say nothing', 'Give it nothing to go on.'],
     ];
     const buttons: HTMLButtonElement[] = [];
