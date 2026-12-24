@@ -663,7 +663,12 @@ export class UI {
         : move === 'DOWN' ? 'Win once to climb back.'
         : outcome === 'LOSS' ? 'DEFCON 5 is the floor: you cannot drop. Win once to climb.'
         : 'Hold the line.';
-      const tip = outcome === 'LOSS' && after.lossStreak >= 2 ? `<div class="tip">${LOSS_TIPS[(after.lossStreak - 2) % LOSS_TIPS.length]}</div>` : '';
+      const neverFired = !s.history.some((r) => r.player === 'E');
+      const tipText = outcome !== 'LOSS' ? ''
+        : neverFired ? 'Tip: you never fired. Backing off can never win cities: try firing once when it says it will back off.'
+        : after.lossStreak >= 2 ? LOSS_TIPS[(after.lossStreak - 2) % LOSS_TIPS.length]! : '';
+      const mercy = outcome === 'LOSS' && after.lossStreak >= 1 && after.rank >= 1 ? '<div class="mercy">Next match it backs off a little more.</div>' : '';
+      const tip = tipText ? `<div class="tip">${tipText}</div>${mercy}` : mercy;
       climb = `<div class="climb ${move === 'UP' || move === 'STAR' ? 'up' : move === 'DOWN' ? 'down' : ''}">
         <div class="arrow">${arrow}</div>${ladderHtml(after.rank, before.rank, after)}
         <div class="sub">${why}${after.winStreak >= 2 ? ` · ${after.winStreak} wins in a row` : ''}</div>${tip}</div>`;

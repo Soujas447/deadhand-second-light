@@ -91,6 +91,21 @@ export const TELL_SCALE: Record<number, number> = { 5: 1, 4: 0.9, 3: 0.8, 2: 0.6
 /** Extra randomness in its choices at each rank: at DEFCON 5 it is still finding its feet. */
 export const WARMTH: Record<number, number> = { 5: 0.6, 4: 0.3, 3: 0.1, 2: 0, 1: 0, 0: 0 };
 
+/**
+ * Mercy: after losses in a row, the next ladder match it leans toward backing off (and away from
+ * firing): 1.2 utility per loss, up to two losses, scaled down as you climb so the top stays hard.
+ * A win or a draw ends it. Never used by the daily.
+ *
+ * Why this and not more randomness: a simulated 20-persona ladder playtest (scripts/ladder-playtest.ts)
+ * found most styles hit four losses in a row within ten matches. Extra randomness helped a little but
+ * also made it fire more (more world-ends); leaning it toward backing off removed most cold runs.
+ */
+export const MERCY_PER_LOSS = 1.2;
+export const MERCY_SCALE: Record<number, number> = { 5: 1, 4: 1, 3: 0.5, 2: 0, 1: 0, 0: 0 };
+export function mercyFor(c: Pick<Career, 'lossStreak' | 'rank'>): number {
+  return MERCY_PER_LOSS * Math.min(2, c.lossStreak) * (MERCY_SCALE[c.rank] ?? 0);
+}
+
 export function rankName(rank: number): string {
   return rank <= 0 ? 'DEADHAND BROKEN' : `DEFCON ${rank}`;
 }

@@ -370,3 +370,4 @@ body.choosing .predseal { opacity: 0; }
 .ladder .prog .stars { color: var(--amber); letter-spacing: 0.15em; }
 .ladder .prog .shield { color: var(--amber); }
 .ending .climb .tip { margin-top: 1em; max-width: 34em; padding: 0.6em 1em; border: 1px solid rgba(255,190,90,0.35); font-size: 14px; color: var(--bone); text-align: center; }
+.ending .climb .mercy { margin-top: 0.6em; font-size: 12px; letter-spacing: 0.12em; color: var(--amber); }

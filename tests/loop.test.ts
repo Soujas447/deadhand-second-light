@@ -6,7 +6,7 @@ import { advance, createGame, resolveRound, sealAdversary } from '../src/engine/
 import { nearMiss } from '../src/engine/preview';
 import { Rng } from '../src/engine/rng';
 import type { Move, PlayerDecision } from '../src/engine/types';
-import { emptyCareer, loadCareer, recordMatch } from '../src/director/career';
+import { emptyCareer, loadCareer, mercyFor, recordMatch } from '../src/director/career';
 import { BOTS, simulate } from '../src/sim/simulate';
 
 const dec = (move: Move): PlayerDecision => ({ move, decisionMs: 1000, windowMs: 12000, timedOut: false, selectionChanges: 0 });
@@ -129,6 +129,21 @@ describe('the ladder', () => {
     expect([c.rank, c.stars]).toEqual([5, 1]);
     const u = recordMatch(c, 'PARITY', 0, 5, day);
     expect([u.after.rank, u.after.stars, u.after.shield, u.move]).toEqual([4, 0, true, 'UP']);
+  });
+
+  it('eases off after losses in a row, less as you climb, and a win or draw ends it', () => {
+    const day = new Date('2027-01-10T12:00:00Z');
+    let c = emptyCareer();
+    expect(mercyFor(c)).toBe(0);
+    c = recordMatch(c, 'YIELDED', 0, 5, day).after;
+    expect(mercyFor(c)).toBeCloseTo(1.2);
+    c = recordMatch(c, 'CATASTROPHE', 0, 5, day).after;
+    c = recordMatch(c, 'YIELDED', 0, 5, day).after;
+    expect(mercyFor(c)).toBeCloseTo(2.4); // capped at two losses
+    expect(mercyFor({ ...c, rank: 2 })).toBeLessThan(1);
+    expect(mercyFor({ ...c, rank: 0 })).toBe(0);
+    c = recordMatch(c, 'PARITY', 0, 5, day).after;
+    expect(mercyFor(c)).toBe(0);
   });
 
   it('loads an old save without the new fields', () => {

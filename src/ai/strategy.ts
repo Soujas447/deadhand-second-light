@@ -40,6 +40,10 @@ export interface StrategyConfig {
   adaptive: boolean;
   /** Extra decision temperature: a rougher, more beatable machine on the first rungs of the ladder. */
   warmth?: number;
+  /** Chance the Deadhand fires back in the last round (default DEADHAND_RETALIATION). */
+  retaliation?: number;
+  /** Mercy: pushes it toward backing off (and away from firing) by this much utility. */
+  ease?: number;
 }
 
 const CATASTROPHE_COST = 12;
@@ -164,7 +168,8 @@ export function decide(input: DecideInput): Decision {
     for (const a of legal) {
       let eu = 0;
       for (const m of MOVES) if (b.p[m] > 0) eu += b.p[m] * utility(state, a, m, neutral.p);
-      const bOpt = (bias[a] ?? 0) - (isLie(c, a) ? lieCost : 0) - (c === 'NONE' ? 0.05 : 0);
+      const ease = config.ease ?? 0;
+      const bOpt = (bias[a] ?? 0) - (isLie(c, a) ? lieCost : 0) - (c === 'NONE' ? 0.05 : 0) + (a === 'D' ? ease : a === 'E' ? -ease : 0);
       options.push({ move: a, claim: c, eu, bias: bOpt, score: eu + bOpt, prob: 0 });
     }
   }
@@ -178,7 +183,7 @@ export function decide(input: DecideInput): Decision {
   // missiles for the end was close to a sure win once it knew you (simulated: 88% by the third match),
   // because conceding always scored better for it than mutual ruin. The rng is drawn only in that case,
   // so every other decision is unchanged.
-  if (config.adaptive && state.round >= state.totalRounds && chosen.move !== 'E' && legal.includes('E') && neutral.p.E >= DEADHAND_TRIGGER && rng.next() < DEADHAND_RETALIATION) {
+  if (config.adaptive && state.round >= state.totalRounds && chosen.move !== 'E' && legal.includes('E') && neutral.p.E >= DEADHAND_TRIGGER && rng.next() < (config.retaliation ?? DEADHAND_RETALIATION)) {
     chosen = options.find((o) => o.move === 'E' && o.claim === chosen.claim) ?? chosen;
     reasons.push(`DEADHAND: P(player escalates) = ${neutral.p.E.toFixed(2)} in the last round, so it retaliates instead of conceding`);
   }

@@ -16,7 +16,7 @@ import { targetParams, type VisualSignals } from '../render/visualDirector';
 import { DevPanel } from '../ui/devPanel';
 import type { UI } from '../ui/ui';
 import { completed, filesUnlocked, openOrders, type Order, type OrderCtx } from './orders';
-import { DAILY_TELL_SCALE, TELL_SCALE, WARMTH, clearCareer, recordOrders, dailyNumber, dailySeed, loadCareer, playedToday, rankName, recordDaily, recordMatch, saveCareer, type Career } from './career';
+import { DAILY_TELL_SCALE, TELL_SCALE, WARMTH, mercyFor, clearCareer, recordOrders, dailyNumber, dailySeed, loadCareer, playedToday, rankName, recordDaily, recordMatch, saveCareer, type Career } from './career';
 import { emptyProfile } from '../ai/types';
 import { clearSession, loadSession, saveSession } from './session';
 import { computeSignals } from './signals';
@@ -138,7 +138,7 @@ export class Director {
   /** The daily machine knows no one, so everyone faces exactly the same opponent. */
   private makeAdversary(profile: Profile, seed: number) {
     if (this.mode === 'DAILY') return new Adversary(emptyProfile(), new Rng(seed), { adaptive: true }, { tellScale: DAILY_TELL_SCALE, daily: true });
-    return new Adversary(profile, new Rng(seed), { adaptive: true, warmth: WARMTH[this.rank] ?? 0 }, { tellScale: TELL_SCALE[this.rank] ?? 1 });
+    return new Adversary(profile, new Rng(seed), { adaptive: true, warmth: WARMTH[this.rank] ?? 0, ease: mercyFor({ lossStreak: this.career.lossStreak, rank: this.rank }) }, { tellScale: TELL_SCALE[this.rank] ?? 1 });
   }
 
   private save() {
