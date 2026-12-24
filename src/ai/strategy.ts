@@ -44,6 +44,8 @@ export interface StrategyConfig {
   retaliation?: number;
   /** Mercy: pushes it toward backing off (and away from firing) by this much utility. */
   ease?: number;
+  /** Radio silence: in this round it makes no claim at all. */
+  silentRound?: number;
 }
 
 const CATASTROPHE_COST = 12;
@@ -163,7 +165,7 @@ export function decide(input: DecideInput): Decision {
   const temp = (config.adaptive ? TEMPERATURE[persona] : 0.9) + (config.warmth ?? 0);
   const lieCost = LIE_COST[persona];
   const options: Option[] = [];
-  for (const c of CLAIMS) {
+  for (const c of config.silentRound === state.round ? (['NONE'] as const) : CLAIMS) {
     const b = beliefs[c];
     for (const a of legal) {
       let eu = 0;

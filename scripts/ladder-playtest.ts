@@ -13,7 +13,7 @@ import { legalMoves } from '../src/engine/rules';
 import type { Move, Verdict } from '../src/engine/types';
 import { recordEncounter } from '../src/ai/profile';
 import { emptyProfile } from '../src/ai/types';
-import { TELL_SCALE, WARMTH, emptyCareer, mercyFor, recordMatch } from '../src/director/career';
+import { FEINTS, RETALIATION, TELL_SCALE, WARMTH, emptyCareer, mercyFor, recordMatch, silentRoundFor } from '../src/director/career';
 
 const RUNS = Number(process.env.RUNS ?? 100);
 const MATCHES = Number(process.env.MATCHES ?? 10);
@@ -131,7 +131,7 @@ for (const p of PERSONAS) {
     let first = -1, streak = 0, cold = false, reached3 = false;
     for (let m = 0; m < MATCHES; m++) {
       const rank = career.rank;
-      const r = await simulate(bot, 7000 + run * 131 + m * 7919, { profile, warmth: (WARMTH[rank] ?? 0) + (help(career.lossStreak) ?? 0), tellScale: TELL_SCALE[rank] ?? 1, retaliation: RET?.[rank], ease: EASE !== undefined ? EASE * Math.min(career.lossStreak, 2) : mercyFor(career) });
+      const r = await simulate(bot, 7000 + run * 131 + m * 7919, { profile, warmth: (WARMTH[rank] ?? 0) + (help(career.lossStreak) ?? 0), tellScale: TELL_SCALE[rank] ?? 1, retaliation: RET?.[rank] ?? RETALIATION[rank], feints: FEINTS[rank] ?? 0, silentRound: silentRoundFor(rank, 7000 + run * 131 + m * 7919), ease: EASE !== undefined ? EASE * Math.min(career.lossStreak, 2) : mercyFor(career) });
       const v = r.state.verdict!;
       profile = recordEncounter(profile, r.state);
       const u = recordMatch(career, v, r.adversary.readsOf(r.state.history).length, r.state.history.length);

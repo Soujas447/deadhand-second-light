@@ -106,6 +106,27 @@ export function mercyFor(c: Pick<Career, 'lossStreak' | 'rank'>): number {
   return MERCY_PER_LOSS * Math.min(2, c.lossStreak) * (MERCY_SCALE[c.rank] ?? 0);
 }
 
+/**
+ * Each rank adds one real twist, so climbing feels like meeting a new opponent. They stack.
+ * DEFCON 4: fake glitches · 3: radio silence · 2: its lies barely leak (TELL_SCALE) · 1: the Deadhand is awake.
+ */
+export const RANK_TWIST: Record<number, { name: string; text: string }> = {
+  5: { name: 'IT IS STILL LEARNING YOU', text: 'When it lies, it often glitches. Watch for it.' },
+  4: { name: 'NEW · FAKE GLITCHES', text: 'Now it can glitch when it tells the truth. A glitch is a clue, not proof.' },
+  3: { name: 'NEW · RADIO SILENCE', text: 'Once a match it will not say what it plays. You only have its habits.' },
+  2: { name: 'NEW · A COLD LIAR', text: 'Its lies barely glitch now. Trust your read of it.' },
+  1: { name: 'NEW · THE DEADHAND IS AWAKE', text: 'If it thinks you will fire in the last round, it almost always fires back.' },
+  0: { name: 'YOU BROKE THE DEADHAND', text: 'It still plays at full strength. Every twist is on.' },
+};
+/** Share of truthful claims that glitch anyway, from DEFCON 4 up. */
+export const FEINTS: Record<number, number> = { 5: 0, 4: 0.25, 3: 0.25, 2: 0.25, 1: 0.25, 0: 0.25 };
+/** The Deadhand's last-round retaliation chance (strategy default 0.65). */
+export const RETALIATION: Record<number, number | undefined> = { 1: 0.9, 0: 0.9 };
+/** Radio silence (DEFCON 3 up): which round it stays quiet, 2..4, fixed by the match seed. */
+export function silentRoundFor(rank: number, seed: number): number | undefined {
+  return rank <= 3 ? 2 + (seed % 3) : undefined;
+}
+
 export function rankName(rank: number): string {
   return rank <= 0 ? 'DEADHAND BROKEN' : `DEFCON ${rank}`;
 }

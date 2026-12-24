@@ -85,6 +85,8 @@ export interface AdversaryOptions {
   tellScale?: number;
   /** The shared daily machine: greets everyone the same way. */
   daily?: boolean;
+  /** Fake tells from the first round (a rank twist): this share of truthful claims glitch too. */
+  feints?: number;
 }
 
 /**
@@ -106,6 +108,8 @@ export class Adversary {
   readonly tellsCaught: number[] = [];
   private feinting = false;
   private feintAnnounced = false;
+  /** Rank twist: fake tells from the start, at this rate on truthful claims. */
+  private readonly feintRate: number;
   private readonly readRounds = new Set<number>();
   /** Separate stream for prediction nonces, so they never perturb decisions or tells. */
   private readonly predRng: Rng;
@@ -120,6 +124,7 @@ export class Adversary {
   ) {
     this.tellScale = Math.max(0, Math.min(1, opts.tellScale ?? 1));
     this.daily = !!opts.daily;
+    this.feintRate = opts.feints ?? 0;
     this.predRng = forkRng(rng, 0x9e3d);
     this.tellRng = forkRng(rng, 0x7e11);
     this.tellChannel = TELLS[Math.floor(this.tellRng.next() * TELLS.length)]!;
@@ -192,6 +197,7 @@ export class Adversary {
     if (d.claim !== 'NONE') {
       if (truthful === false) tell = { ...tell, shown: this.tellRng.next() < TELL_ON_LIE[this.persona] * this.tellScale };
       else if (this.feinting) tell = { ...tell, shown: this.tellRng.next() < TELL_FEINT_RATE, feint: true };
+      else if (this.feintRate > 0) tell = { ...tell, shown: this.tellRng.next() < this.feintRate, feint: true };
       else tell = { ...tell, shown: this.tellRng.next() < TELL_ON_TRUTH };
       if (!tell.shown) tell.feint = false;
     }

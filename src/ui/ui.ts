@@ -3,6 +3,7 @@ import type { Claim } from '../ai/types';
 import { RULES } from '../engine/rules';
 import type { GameState, Move, PlayerDecision, RoundRecord, Verdict } from '../engine/types';
 import { MOVE_NAME } from '../engine/types';
+import type { Insight } from '../director/insight';
 import { citiesLeft, cityWord, explainRecord, previewOutcome, previewText, type NearMiss } from '../engine/preview';
 import { STARS_TO_CLIMB, rankName, type Career, type CareerUpdate, type DailyResult } from '../director/career';
 import { FILES } from '../director/orders';
@@ -32,6 +33,7 @@ export interface EndingExtras {
   /** Files unlocked before and after this match, and the orders now open. */
   files?: { from: number; to: number; next: string[] };
   onFile?: () => void;
+  insight?: Insight;
 }
 
 /** Shown on the title: what to go and do, and how much of the story is open. */
@@ -691,9 +693,11 @@ export class UI {
       files = `<div class="files quiet"><div class="fcount">FILES ${f.to} / ${FILES.length} · next file unlocks when you:</div>${f.next.map((t) => `<div class="o">${t}</div>`).join('')}</div>`;
     }
     const mind = x ? `<div class="mindsum">It read you <b>${x.reads} of ${x.rounds}</b>${x.reads <= 1 ? ' · you were hard to read' : x.reads >= 4 ? ' · it saw you coming' : ''}</div>` : '';
+    const ins = x?.insight;
+    const insight = ins && (ins.key || ins.habit) ? `<div class="insight"><div class="ih">HOW IT PLAYED YOU</div>${ins.key ? `<div class="ik">${ins.key}</div>` : ''}${ins.habit ? `<div class="ihb">${ins.habit}</div>` : ''}</div>` : '';
     el.innerHTML = `<div class="t1">${t1}</div><div class="t2 ${verdict === 'CATASTROPHE' ? 'cat' : ''}">${t2}</div>
       <div class="score">CITIES LEFT · YOU ${citiesLeft(s).you} — IT ${citiesLeft(s).it}</div>
-      ${files}${near}${mind}${climb}
+      ${files}${near}${mind}${insight}${climb}
       <button class="again primary">${againLabel} <span>Enter</span></button>
       <details class="more"><summary>Rounds and share</summary>
       <div class="stats">${stats.join('<br/>')}</div>

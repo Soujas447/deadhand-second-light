@@ -371,3 +371,7 @@ body.choosing .predseal { opacity: 0; }
 .ladder .prog .shield { color: var(--amber); }
 .ending .climb .tip { margin-top: 1em; max-width: 34em; padding: 0.6em 1em; border: 1px solid rgba(255,190,90,0.35); font-size: 14px; color: var(--bone); text-align: center; }
 .ending .climb .mercy { margin-top: 0.6em; font-size: 12px; letter-spacing: 0.12em; color: var(--amber); }
+.ending .insight { margin-top: 1.4em; max-width: 36em; text-align: center; }
+.ending .insight .ih { font-size: 11px; letter-spacing: 0.24em; color: var(--amber); }
+.ending .insight .ik { margin-top: 0.5em; font-size: 15px; color: var(--bone); }
+.ending .insight .ihb { margin-top: 0.35em; font-size: 13px; font-family: var(--serif); font-style: italic; color: var(--bone-dim); }

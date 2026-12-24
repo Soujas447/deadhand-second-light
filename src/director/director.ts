@@ -16,7 +16,8 @@ import { targetParams, type VisualSignals } from '../render/visualDirector';
 import { DevPanel } from '../ui/devPanel';
 import type { UI } from '../ui/ui';
 import { completed, filesUnlocked, openOrders, type Order, type OrderCtx } from './orders';
-import { DAILY_TELL_SCALE, TELL_SCALE, WARMTH, mercyFor, clearCareer, recordOrders, dailyNumber, dailySeed, loadCareer, playedToday, rankName, recordDaily, recordMatch, saveCareer, type Career } from './career';
+import { howItPlayedYou } from './insight';
+import { DAILY_TELL_SCALE, FEINTS, RANK_TWIST, RETALIATION, TELL_SCALE, WARMTH, mercyFor, silentRoundFor, clearCareer, recordOrders, dailyNumber, dailySeed, loadCareer, playedToday, rankName, recordDaily, recordMatch, saveCareer, type Career } from './career';
 import { emptyProfile } from '../ai/types';
 import { clearSession, loadSession, saveSession } from './session';
 import { computeSignals } from './signals';
@@ -121,6 +122,9 @@ export class Director {
       const q = new URLSearchParams(location.search);
       if ((this.profile.encounters === 0 && !q.has('skip')) || q.has('practice')) await this.practice();
       if (q.has('howto')) await this.ui.howTo();
+      // Each rank adds a twist: say which, before the first round.
+      const twist = RANK_TWIST[this.rank];
+      if (this.mode !== 'DAILY' && this.profile.encounters > 0 && twist) await this.ui.card(rankName(this.rank), twist.name, twist.text, 3200);
     }
     await this.rounds();
     await this.secondLight();
@@ -138,7 +142,13 @@ export class Director {
   /** The daily machine knows no one, so everyone faces exactly the same opponent. */
   private makeAdversary(profile: Profile, seed: number) {
     if (this.mode === 'DAILY') return new Adversary(emptyProfile(), new Rng(seed), { adaptive: true }, { tellScale: DAILY_TELL_SCALE, daily: true });
-    return new Adversary(profile, new Rng(seed), { adaptive: true, warmth: WARMTH[this.rank] ?? 0, ease: mercyFor({ lossStreak: this.career.lossStreak, rank: this.rank }) }, { tellScale: TELL_SCALE[this.rank] ?? 1 });
+    const r = this.rank;
+    return new Adversary(
+      profile,
+      new Rng(seed),
+      { adaptive: true, warmth: WARMTH[r] ?? 0, ease: mercyFor({ lossStreak: this.career.lossStreak, rank: r }), retaliation: RETALIATION[r], silentRound: silentRoundFor(r, seed) },
+      { tellScale: TELL_SCALE[r] ?? 1, feints: FEINTS[r] ?? 0 },
+    );
   }
 
   private save() {
@@ -267,6 +277,7 @@ export class Director {
       this.state = sealAdversary(this.state, prep.move, prep.nonce, prep.hash);
       this.ui.seal(prep.hash);
       this.ui.prediction(prep.prediction.hash);
+      if (this.mode !== 'DAILY' && silentRoundFor(this.rank, this.seed) === this.state.round) this.ui.toast('RADIO SILENCE · it will not say what it plays', 3200);
       this.dev.render(this.state, this.adversary, true);
       void this.voice.preload(prep.transmission.map((l) => l.text));
 
@@ -637,7 +648,7 @@ export class Director {
         clearCareer(store);
       },
       this.shareText(),
-      { climb, daily: dailyAfter ? { num: this.dailyNum, streak: dailyAfter.dailyStreak } : null, reads: this.reads(), rounds: this.state.history.length, near: verdict === 'PREVAILED' ? null : nearMiss(this.state.history, this.seed), files, onFile: () => this.audio.fileOpen() },
+      { climb, daily: dailyAfter ? { num: this.dailyNum, streak: dailyAfter.dailyStreak } : null, reads: this.reads(), rounds: this.state.history.length, near: verdict === 'PREVAILED' ? null : nearMiss(this.state.history, this.seed), files, onFile: () => this.audio.fileOpen(), insight: howItPlayedYou(this.state.history, this.adversary.readsOf(this.state.history), new Map([...this.predictions].map(([k, p]) => [k, p.move])), updated) },
     );
   }
 }
