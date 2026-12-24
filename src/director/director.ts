@@ -9,7 +9,7 @@ import { citiesLeft, nearMiss } from '../engine/preview';
 import { advance, createGame, playerLegalMoves, resolveRound, sealAdversary } from '../engine/engine';
 import { decisionWindowFor } from '../engine/rules';
 import { Rng } from '../engine/rng';
-import type { GameState, PlayerDecision, RoundRecord } from '../engine/types';
+import type { GameState, Move, PlayerDecision, RoundRecord } from '../engine/types';
 import { MOVE_NAME } from '../engine/types';
 import type { World } from '../render/world';
 import { targetParams, type VisualSignals } from '../render/visualDirector';
@@ -117,8 +117,10 @@ export class Director {
       if (new URLSearchParams(location.search).has('skip')) this.skipRequested = true;
       await this.opening(again);
       this.skipRequested = false;
-      // First encounter: the rules in plain words, once, before anything is at stake.
-      if (this.profile.encounters === 0 || new URLSearchParams(location.search).has('howto')) await this.ui.howTo();
+      // First encounter: learn by doing, once, before anything is at stake.
+      const q = new URLSearchParams(location.search);
+      if ((this.profile.encounters === 0 && !q.has('skip')) || q.has('practice')) await this.practice();
+      if (q.has('howto')) await this.ui.howTo();
     }
     await this.rounds();
     await this.secondLight();
@@ -349,6 +351,88 @@ export class Director {
       this.state = advance(this.state);
       this.ui.seal(null);
     }
+  }
+
+  // ------------------------------------------------------------ PRACTICE
+  /**
+   * Three guided rounds on a throwaway board, nothing at stake. Each teaches one rule by
+   * playing it: you are told what it will do, you are given the one move that beats it,
+   * and the real engine resolves it. Esc skips. The real match starts from a fresh board.
+   */
+  private async practice() {
+    let skip = false;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !skip) {
+        skip = true;
+        this.voice.stop();
+        this.ui.clearSubs();
+        this.ui.abortChoose?.();
+      }
+    };
+    addEventListener('keydown', onKey);
+    const coach = async (text: string, hold = 900) => {
+      if (skip) return;
+      const secs = Math.max(1.6, text.split(/\s+/).length * 0.3);
+      void this.ui.say({ text, kind: 'INTRO', persona: 'DIPLOMAT' }, secs, { who: 'TRAINING' });
+      const t0 = performance.now();
+      while (!skip && performance.now() - t0 < secs * 1000 + hold) await wait(50);
+    };
+    const drills: { it: Move; you: Move; before: string[]; prompt: string; after: string }[] = [
+      {
+        it: 'D', you: 'E',
+        before: ['Practice round. Nothing counts.', 'You both pick a move in secret. Then both are shown.', 'This time it will STAND DOWN: back off.', 'Hit it while it backs off. Pick ESCALATE.'],
+        prompt: 'Pick ESCALATE (key 1) · hold it to lock in',
+        after: 'It backed off, you fired: 2 of its cities went dark. But you only get 2 missiles a game.',
+      },
+      {
+        it: 'D', you: 'S',
+        before: ['It will back off again. Save your missile.', 'Fake it instead. Pick SIGNAL: a bluff.'],
+        prompt: 'Pick SIGNAL (key 2) · hold it to lock in',
+        after: 'Your bluff scared it off: 1 city. Bluffing is cheap, but weaker.',
+      },
+      {
+        it: 'S', you: 'E',
+        before: ['Now it is bluffing. It only pretends to fire.', 'Call the bluff. Fire for real: ESCALATE.'],
+        prompt: 'Pick ESCALATE (key 1) · hold it to lock in',
+        after: 'Bluff called: 2 more cities. And a caught bluffer is believed less next time.',
+      },
+    ];
+    let st = createGame(1);
+    this.ui.toast('TRAINING · press Esc to skip', 3500);
+    this.world.rig.go('GAME', 2);
+    for (const d of drills) {
+      if (skip) break;
+      for (const line of d.before) await coach(line);
+      if (skip) break;
+      this.ui.clearSubs();
+      this.world.rig.go('COMMIT', 2);
+      st = sealAdversary(st, d.it, 'practice', 'practice');
+      const cb = { onSelect: () => this.audio.select(), onHoldStart: (s: number) => this.audio.holdStart(s), onHoldCancel: () => this.audio.holdStop(), onLock: () => this.audio.lock(), onTick: () => {} };
+      const dec = await this.ui.choose([d.you], 120000, cb, st, d.prompt);
+      if (skip) break;
+      const res = resolveRound(st, { ...dec, move: d.you, timedOut: false });
+      st = advance(res.state);
+      this.world.rig.go('GAME', 3);
+      this.audio.reveal(0.6);
+      this.launchStrikes(res.record);
+      const left = citiesLeft(st);
+      setTimeout(() => {
+        this.world.cities.set('adversary', left.it);
+        this.audio.cityOut();
+      }, 1500);
+      await this.ui.reveal(res.record, null, '', 'NONE');
+      await wait(900);
+      await coach(d.after, 1400);
+    }
+    await coach('Last rule: if you BOTH fire, everyone loses. Nobody wins a nuclear war.', 1200);
+    await coach('In the real game it does not tell you its move. It says one, and it may be lying.', 1200);
+    await coach('It also learns your habits. Be hard to read. Five rounds, more cities wins. Good luck.', 1500);
+    removeEventListener('keydown', onKey);
+    this.ui.clearSubs();
+    this.world.strikes.clear();
+    this.world.cities.set('player', 10, true);
+    this.world.cities.set('adversary', 10, true);
+    await wait(600);
   }
 
   private orderCtx(): OrderCtx {

@@ -329,11 +329,14 @@ export class UI {
    * The commitment. Select with 1/2/3, arrows or pointer; HOLD (key, Space,
    * Enter or pointer) for RULES.lockHoldMs to lock. Times out to STAND DOWN.
    */
-  choose(legal: Move[], windowMs: number, cb: ChooseCallbacks, state?: GameState): Promise<PlayerDecision> {
+  /** Ends the open move picker at once (training skip). Null when none is open. */
+  abortChoose: (() => void) | null = null;
+
+  choose(legal: Move[], windowMs: number, cb: ChooseCallbacks, state?: GameState, coach?: string): Promise<PlayerDecision> {
     const wrap = h('div', 'choices');
     const timer = h('div', 'timer', '<div class="t"></div>');
-    const guessed = !this.predEl.classList.contains('hidden');
-    const prompt = h('div', 'prompt', 'Pick a move · then hold it to lock in');
+    const guessed = !coach && !this.predEl.classList.contains('hidden');
+    const prompt = h('div', 'prompt', coach ?? 'Pick a move · then hold it to lock in');
     const dare = h('div', 'dare', '<span class="eye"></span>It has already guessed your move. Prove it wrong.');
     // Payoff strip: what the selected move does against each of its possible moves.
     const payoff = h('div', 'payoff');
@@ -360,7 +363,7 @@ export class UI {
       const b = h('button', 'choice', `<span class="key">${keys[m]}</span>${MOVE_NAME[m]}<span class="desc">${DESC[m]}</span><span class="bar"></span><span class="hold"></span>`);
       b.dataset.m = m;
       b.disabled = !legal.includes(m);
-      if (b.disabled) b.title = 'No warheads left';
+      if (b.disabled) b.title = coach ? 'Not this time: follow the training' : 'No warheads left';
       wrap.append(b);
       buttons.set(m, b);
     }
@@ -380,6 +383,7 @@ export class UI {
       const finish = (move: Move, timedOut: boolean) => {
         if (done) return;
         done = true;
+        this.abortChoose = null;
         cancelAnimationFrame(raf);
         removeEventListener('keydown', onKey);
         removeEventListener('keyup', onKeyUp);
@@ -413,7 +417,7 @@ export class UI {
           if (selected !== null) changes++;
           selected = m;
           cb.onSelect();
-          prompt.textContent = 'Keep holding to lock in';
+          prompt.textContent = coach ? 'Keep holding to lock it in' : 'Keep holding to lock in';
           renderPayoff(m);
         }
         for (const [k, b] of buttons) b.classList.toggle('sel', k === m);
@@ -474,6 +478,7 @@ export class UI {
       addEventListener('keyup', onKeyUp);
       addEventListener('pointerup', onUp);
       addEventListener('blur', onBlur);
+      this.abortChoose = () => finish(legal[0] ?? 'D', true);
 
       const bar = timer.firstElementChild as HTMLElement;
       const loop = () => {

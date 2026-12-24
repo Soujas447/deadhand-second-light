@@ -12,7 +12,7 @@ Two sides. Five rounds. Each round you both choose in secret:
 
 The choices are revealed together. If you both escalate, nothing remains. If tension climbs too far, the Deadhand fires on its own.
 
-**New here?** The game shows a 20-second *How to play* card before your first round, and every move has plain words under it ("Fire for real", "Bluff", "Back off"). Point at a move to see exactly what it does.
+**New here?** Before your first match you play a guided practice round: three short drills where you are told what the machine will do and play the one move that beats it, so each rule is learned by doing (Esc skips; add `?practice` to the URL to replay it). Every move also has plain words under it ("Fire for real", "Bluff", "Back off"). Point at a move to see exactly what it does.
 
 **Each round, in order:**
 
