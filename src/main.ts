@@ -1,3 +1,4 @@
+import { Arcade } from './arcade/arcade';
 import { Director } from './director/director';
 import { World, pickQuality } from './render/world';
 import { UI } from './ui/ui';
@@ -30,7 +31,10 @@ if (!supportsWebGL2()) {
     ui.error('The renderer could not start on this device. Try enabling hardware acceleration, or open with ?q=low');
     throw e;
   }
-  const director = new Director(world, ui);
+  // The arcade is the main game; the original five-round duel stays one click away (?classic).
+  const q = new URLSearchParams(location.search);
+  const classic = ['classic', 'again', 'practice', 'howto', 'skip', 'dev'].some((k) => q.has(k));
+  const director: { frame(dt: number): void; run(): Promise<void> } = classic ? new Director(world, ui) : new Arcade(world, uiRoot);
 
   // Governor: every 2 s, take the median frame time (robust to one-off spikes such as
   // shader compilation); if it is consistently above budget, lower resolution.
