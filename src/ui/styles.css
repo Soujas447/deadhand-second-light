@@ -398,3 +398,20 @@ body.choosing .predseal { opacity: 0; }
 .arcade-panel .learned { margin-top: 2em; border-top: 1px solid rgba(233,227,214,0.2); padding-top: 1.2em; font-family: var(--serif); font-size: 16px; line-height: 1.6; color: var(--bone); }
 .arcade-panel .learned .lh { font-family: var(--sans); font-size: 11px; letter-spacing: 0.3em; color: var(--amber); margin-bottom: 0.6em; }
 .arcade-panel .learned .lf { font-size: 13px; color: var(--bone-dim); font-style: italic; margin-top: 0.4em; }
+.arcade-panel .rules { display: flex; gap: 18px; justify-content: center; margin: 0.6em 0 1.2em; }
+.arcade-panel .rules div { flex: 1; max-width: 250px; border: 1px solid rgba(255,181,74,0.35); padding: 14px 16px; text-align: left; background: rgba(0,0,0,0.35); }
+.arcade-panel .rules b { display: block; font-size: 13px; letter-spacing: 0.35em; color: #ffb54a; margin-bottom: 6px; font-weight: 700; }
+.arcade-panel .rules div:first-child b { color: #7fe7ff; }
+.arcade-panel .rules span { font-family: var(--serif); font-size: 15px; line-height: 1.45; color: var(--bone); }
+.arcade-panel .keys span { min-width: 54px; font-size: 20px; padding: 10px 0; border-color: rgba(255,181,74,0.5); box-shadow: 0 0 18px rgba(255,181,74,0.15); }
+.arcade-panel .go { font-weight: 700; color: #ffb54a; text-shadow: 0 0 18px rgba(255,181,74,0.6); }
+.arcade-panel .ab b { color: var(--bone); }
+.arcade-panel .score { font-weight: 100; text-shadow: 0 0 40px rgba(255,181,74,0.45); font-variant-numeric: tabular-nums; }
+.arcade-panel .nb { font-weight: 800; font-size: 18px; text-shadow: 0 0 22px rgba(255,181,74,0.8); animation: breathe 1.2s ease-in-out infinite; }
+.arcade-panel .bottom { display: flex; gap: 24px; align-items: center; justify-content: center; margin-top: 1.4em; }
+.arcade-panel .board { list-style: none; margin: 0; padding: 0; font-size: 13px; letter-spacing: 0.1em; color: var(--bone-dim); text-align: left; font-variant-numeric: tabular-nums; }
+.arcade-panel .board li span { display: inline-block; width: 1.6em; color: var(--bone-faint); }
+.arcade-panel .board li.me { color: #ffb54a; font-weight: 700; }
+.arcade-panel .copy { pointer-events: auto; background: transparent; border: 1px solid rgba(242,236,224,0.4); color: var(--bone); padding: 9px 16px; font: 600 12px var(--sans); letter-spacing: 0.15em; cursor: pointer; max-width: 260px; }
+.arcade-panel .copy:hover { border-color: #ffb54a; color: #ffb54a; }
+body.arcade-on { cursor: crosshair; }

@@ -244,7 +244,8 @@ function topLane(rs: readonly ShotRecord[]): { lane: Lane; pct: number } | null 
   for (const r of rs) c[r.block!]++;
   const top = argmax(c);
   const pct = Math.round((100 * c[top]) / rs.length);
-  return pct >= 45 ? { lane: top, pct } : null;
+  // A real habit, not luck: at least 8 picks and well above the 33% chance level.
+  return rs.length >= 8 && pct >= 55 ? { lane: top, pct } : null;
 }
 
 function repeatRate(rs: readonly ShotRecord[]): number | null {
