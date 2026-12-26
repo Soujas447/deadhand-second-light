@@ -1377,6 +1377,22 @@ export class HeatScene {
   private carTrim = new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, metalness: 0.4, roughness: 0.5 });
   private carShadow: THREE.MeshBasicMaterial | null = null;
 
+  private ghostMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0x4a90ff).multiplyScalar(0.4), transparent: true, opacity: 0.3, blending: THREE.AdditiveBlending, depthWrite: false });
+
+  /** GHOST: the player's car turns to see-through blue light */
+  setGhost(on: boolean) {
+    this.player.group.traverse((o) => {
+      if (!(o instanceof THREE.Mesh) || o.renderOrder === -1) return;
+      if (on && !o.userData.mat) {
+        o.userData.mat = o.material;
+        o.material = this.ghostMat;
+      } else if (!on && o.userData.mat) {
+        o.material = o.userData.mat as THREE.Material;
+        delete o.userData.mat;
+      }
+    });
+  }
+
   makeCar(color: number, kind: Kind): CarMesh {
     const g = new THREE.Group();
     const sport = kind === 'player';

@@ -466,8 +466,8 @@ body.arcade-on { cursor: crosshair; }
 .heat-hud .h-kmh { font-family: var(--cine); font-size: 10px; letter-spacing: 0.55em; color: var(--steel); margin: 4px 0 14px; }
 .heat-hud .h-bar { display: grid; grid-template-columns: 52px 1fr; align-items: center; gap: 10px; margin-top: 7px; }
 .heat-hud .h-bar label { font-size: 9.5px; letter-spacing: 0.35em; color: var(--steel); text-align: left; }
-.heat-hud .h-hp, .heat-hud .h-nos { height: 3px; background: rgba(233,227,214,0.14); }
-.heat-hud .h-hp i, .heat-hud .h-nos i { display: block; height: 100%; transition: width 0.15s; }
+.heat-hud .h-hp, .heat-hud .h-nos, .heat-hud .h-gh { height: 3px; background: rgba(233,227,214,0.14); }
+.heat-hud .h-hp i, .heat-hud .h-nos i, .heat-hud .h-gh i { display: block; height: 100%; transition: width 0.15s; }
 .heat-hud .h-hp i { background: var(--bone); }
 .heat-hud .h-hp i.low { background: var(--crimson); box-shadow: 0 0 10px var(--crimson); animation: breathe 0.6s infinite; }
 .heat-hud .h-nos i { background: #6aa8ff; box-shadow: 0 0 8px rgba(106,168,255,0.6); }
@@ -529,3 +529,6 @@ body.arcade-on { cursor: crosshair; }
 .heat-hud .h-bar.full { grid-template-columns: 1fr; }
 .heat-hud .h-bar.full label { text-align: right; color: #cfe2ff; text-shadow: 0 0 12px #6aa8ff; animation: breathe 0.8s ease-in-out infinite; }
 .heat-hud .h-bar.full .h-nos i { background: #fff; box-shadow: 0 0 18px #8fb8ff, 0 0 4px #fff; }
+
+.heat-hud .h-gh i { background: #8fd0ff; }
+.heat-hud .h-gh i.on { background: #e6f6ff; box-shadow: 0 0 16px #8fd0ff; }

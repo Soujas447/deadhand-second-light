@@ -18,6 +18,24 @@ import { driveCiv, spawnCiv, type Civ } from './traffic';
  */
 const MEM_KEY = 'deadhand.heat.v1';
 const SCORES_KEY = 'deadhand.heat.scores';
+const DAILY_KEY = 'deadhand.heat.daily';
+const GHOST_TIME = 3;
+
+/** Daily heist number, counted in UTC days so everyone shares it: #1 is 26 Dec 2026. */
+function dayNo(): number {
+  return Math.floor((Date.now() - Date.UTC(2026, 11, 26)) / 86400000) + 1;
+}
+
+function mulberry32(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
 const BUST_TIME = 1.8;
 const CIVS = 22;
 const CIV_COLORS = [0x8a8f96, 0x1d2a3a, 0x4a1616, 0xb8a676, 0x2a2a2c, 0x5c6066, 0x203a30];
@@ -118,7 +136,12 @@ export class Heat {
   private driftT = 0;
   private puffT = 0;
   private copDist = Infinity;
-  private rng = Math.random;
+  private rng: () => number = Math.random;
+  /** GHOST: once per job, drive through cars and roadblocks for a few seconds */
+  private ghost = 1;
+  private ghostT = 0;
+  /** daily heist: same seed for everyone today, a fresh police file, its own best */
+  private daily = false;
   /** dev/testing: drive itself */
   auto = false;
   autoExit: Exit = 0;
@@ -130,14 +153,15 @@ export class Heat {
     this.hud.innerHTML = `
       <div class="h-tl"><div class="h-job">JOB 01</div><div class="h-score">$0</div><div class="h-bag"></div></div>
       <div class="h-tr"><div class="h-heat">${'<i></i>'.repeat(5)}</div><div class="h-heatl">HEAT</div></div>
-      <div class="h-radio"><b>DEADHAND · PREDICTIVE DISPATCH</b><span></span></div>
-      <div class="h-read"><div class="rh">DEADHAND IS READING YOU</div>${EXITS.map((e) => `<div class="rr" data-e="${e.id}"><span>${e.name}</span><i><u></u></i><b>25%</b><em></em></div>`).join('')}<div class="rf">Lie to it. Drive at one exit, escape by another.</div></div>
+      <div class="h-radio"><b>POLICE RADIO</b><span></span></div>
+      <div class="h-read"><div class="rh">POLICE GUESS · YOUR EXIT</div>${EXITS.map((e) => `<div class="rr" data-e="${e.id}"><span>${e.name}</span><i><u></u></i><b>25%</b><em></em></div>`).join('')}<div class="rf">Trick them: drive toward one exit, then escape by another.</div></div>
       <div class="h-slam"></div>
       <div class="h-card"></div>
       <div class="h-obj"></div>
       <div class="h-br"><div class="h-spd">0</div><div class="h-kmh">KM/H</div>
         <div class="h-bar"><label>CAR</label><div class="h-hp"><i></i></div></div>
         <div class="h-bar"><label>NITRO</label><div class="h-nos"><i></i></div></div>
+        <div class="h-bar"><label>GHOST</label><div class="h-gh"><i></i></div></div>
         <div class="h-bust"><i></i><span>BUSTED</span></div></div>
       <div class="h-seal"></div>`;
     this.lines.className = 'h-lines';
@@ -154,12 +178,18 @@ export class Heat {
       if (e.code === 'KeyM') this.sound.setMuted(!this.sound.muted);
       if (e.code === 'KeyR' && (this.phase === 'chase' || this.phase === 'drive')) this.resetCar();
       if ((e.code === 'ShiftLeft' || e.code === 'ShiftRight') && !e.repeat && this.nitro >= 0.98 && (this.phase === 'chase' || this.phase === 'drive')) this.shockwave();
+      if (e.code === 'KeyE' && !e.repeat && this.ghost > 0 && this.ghostT <= 0 && (this.phase === 'chase' || this.phase === 'drive')) this.goGhost();
     });
     addEventListener('keyup', (e) => this.keys.delete(e.code));
     addEventListener('blur', () => this.keys.clear());
     addEventListener('resize', () => this.sizeLines());
     this.sizeLines();
     for (let i = 0; i < CIVS; i++) this.civs.push(spawnCiv(this.rng, { x: -999, z: -999 }, 0, CIV_COLORS[i % CIV_COLORS.length]!));
+  }
+
+  /** the daily heist never writes to your real police file */
+  private persist() {
+    if (!this.daily) save(MEM_KEY, this.mem);
   }
 
   private freshRun(): Run {
@@ -189,27 +219,39 @@ export class Heat {
     this.view.sat = 0.55;
     this.hud.classList.remove('show');
     const studied = this.mem.getaways
-      ? `<div class="ab">BEST <b>${money(this.mem.best)}</b><span class="sep">·</span>DEADHAND HAS STUDIED <b>${this.mem.getaways}</b> OF YOUR GETAWAYS</div>`
-      : `<div class="ab">DEADHAND HAS NO FILE ON YOU. YET.</div>`;
+      ? `<div class="ab">BEST <b>${money(this.mem.best)}</b><span class="sep">·</span>THE POLICE HAVE STUDIED <b>${this.mem.getaways}</b> OF YOUR ESCAPES</div>`
+      : `<div class="ab">THE POLICE HAVE NO FILE ON YOU. YET.</div>`;
+    const db = load<{ day: number; best: number }>(DAILY_KEY, { day: 0, best: 0 }, (v) => typeof v === 'object' && v !== null);
+    const dailyBest = db.day === dayNo() && db.best > 0 ? `<div class="ab">DAILY HEIST #${dayNo()} · YOUR BEST TODAY <b>${money(db.best)}</b></div>` : '';
     this.panel.innerHTML = `<div class="atitle cine"><div class="ak">A DEADHAND STORY</div><h1>HEAT</h1>
       <p class="tag">The city's AI predicts every getaway. Make it wrong.</p>
-      <div class="rules"><div><b>I · ROB</b><span>Drive to the gold light. Crack the vault.</span></div><div><b>II · RUN</b><span>Escape by the <em>Bridge</em>, <em>Tunnel</em>, <em>Docks</em> or <em>Highway</em>.</span></div><div><b>III · DECEIVE</b><span>It learns your habits and reads your driving. You can see what it thinks. Lie to it.</span></div></div>
-      <div class="keys"><span>W A S D</span><span>SPACE</span><span>SHIFT</span></div><div class="small">drive · handbrake drift · hold for nitro, tap a full bar for SHOCKWAVE · R reset · M mute</div>
-      ${studied}<div class="go">PRESS ENTER</div><div class="alt"><a href="?lanes">lane arcade</a> · <a href="?classic">classic duel</a></div></div>`;
+      <div class="rules"><div><b>1 · ROB</b><span>Follow the arrow to the bank.</span></div><div><b>2 · ESCAPE</b><span>Drive off the map by one of 4 exits: <em>Bridge</em>, <em>Tunnel</em>, <em>Docks</em> or <em>Highway</em>.</span></div><div><b>3 · TRICK THE POLICE</b><span>They guess your exit, and you can see their guess. Go the other way. They remember your habits.</span></div></div>
+      <div class="keys"><span>W A S D</span><span>SPACE</span><span>SHIFT</span><span>E</span></div><div class="small">drive · drift · nitro (full bar: tap for a shockwave) · GHOST: drive through anything for 3 s, once per job · R reset · M mute</div>
+      ${studied}${dailyBest}<div class="go">ENTER · PLAY &nbsp; &nbsp; D · DAILY HEIST #${dayNo()}</div><div class="alt"><a href="?lanes">lane arcade</a> · <a href="?classic">classic duel</a></div></div>`;
     this.panel.classList.add('show');
     const go = (e: KeyboardEvent) => {
-      if (e.code !== 'Enter' && e.code !== 'Space') return;
+      if (e.code !== 'Enter' && e.code !== 'Space' && e.code !== 'KeyD') return;
       removeEventListener('keydown', go);
       void this.sound.init().then(() => this.sound.fx.start(1));
       this.panel.classList.remove('show');
-      this.startRun();
+      this.startRun(e.code === 'KeyD');
     };
     addEventListener('keydown', go);
   }
 
-  private startRun() {
+  private startRun(daily = this.daily) {
+    this.daily = daily;
+    if (daily) {
+      // everyone gets the same city, banks and police plan today, against a police file that starts empty
+      this.mem = emptyMemory();
+      this.rng = mulberry32(dayNo() * 7919 + 13);
+      this.lastBank = -1;
+    } else {
+      this.mem = load(MEM_KEY, emptyMemory(), isMemory);
+      this.rng = Math.random;
+    }
     this.mem.runs++;
-    save(MEM_KEY, this.mem);
+    this.persist();
     this.r = this.freshRun();
     this.shownScore = 0;
     this.player.hp = 100;
@@ -257,8 +299,11 @@ export class Heat {
     this.sound.fx.setDanger(false);
     this.hudJob();
     this.view.letterbox = 1;
-    this.card(`<small>JOB ${pad2(this.r.job)}</small>FIRST HARBOR BANK<em>${this.r.job === 1 ? 'Follow the arrow to the gold light' : 'DEADHAND remembers your last getaway'}</em>`, 3200, () => (this.view.letterbox = 0));
-    this.radio(this.r.job === 1 ? 'New driver on the grid. No file. Watching.' : `Driver is back. ${this.mem.getaways} getaway${this.mem.getaways === 1 ? '' : 's'} on file. Updating model.`);
+    this.card(`<small>${this.daily ? `DAILY HEIST #${dayNo()} · ` : ''}JOB ${pad2(this.r.job)}</small>FIRST HARBOR BANK<em>${this.r.job === 1 ? 'Follow the arrow to the bank' : 'The police remember your last escape'}</em>`, 3200, () => (this.view.letterbox = 0));
+    this.radio(this.mem.getaways === 0 ? 'New driver. The police have no file on you yet.' : `You're back. The police have studied ${this.mem.getaways} of your escape${this.mem.getaways === 1 ? '' : 's'}.`);
+    this.ghost = 1;
+    this.ghostT = 0;
+    this.view.setGhost(false);
     this.objective('DRIVE TO THE BANK');
     this.seal = { hash: '', text: '' };
     (this.hud.querySelector('.h-seal') as HTMLElement).textContent = '';
@@ -302,16 +347,16 @@ export class Heat {
     const best = this.prior.indexOf(Math.max(...this.prior)) as Exit;
     this.radio(
       this.prior[best]! >= 0.4
-        ? `Vault alarm. Model says the ${EXIT_NAMES[best]}: ${Math.round(this.prior[best]! * 100)}%. Roadblocks deployed.`
+        ? `Alarm! The police bet you'll use the ${EXIT_NAMES[best]} (${Math.round(this.prior[best]! * 100)}%). Roadblock there.`
         : this.mem.getaways === 0
-          ? 'Vault alarm. No data on this driver. Roadblocks are a guess. Learning now.'
-          : 'Vault alarm. Driver is hard to read. Roadblocks deployed.',
+          ? "Alarm! The police don't know you yet. Their roadblocks are a guess."
+          : "Alarm! The police can't read you. Their roadblocks are a guess.",
     );
     this.objective('ESCAPE THE CITY');
     this.sound.fx.setWave(Math.min(6, job + 2));
     this.sound.fx.setCombo(3);
     this.seal.hash = await sha(this.seal.text);
-    if (this.phase === 'chase') (this.hud.querySelector('.h-seal') as HTMLElement).textContent = `ROADBLOCK PLAN SEALED · ${this.seal.hash.slice(0, 12)}`;
+    if (this.phase === 'chase') (this.hud.querySelector('.h-seal') as HTMLElement).textContent = `POLICE PLAN LOCKED BEFORE YOU MOVED · PROOF ${this.seal.hash.slice(0, 10)}`;
   }
 
   private spawnCop(top: number, dMin: number, dMax: number, at?: { x: number; z: number }, goal?: { x: number; z: number }) {
@@ -431,7 +476,12 @@ export class Heat {
     }
 
     const activeBarriers = this.barriers.filter((b) => !b.broken);
-    const hit = collideBoxes(p, [...this.solid, ...activeBarriers.map((b) => b.box)]);
+    if (this.ghostT > 0) {
+      this.ghostT -= dt;
+      if (this.ghostT <= 0) this.view.setGhost(false);
+    }
+    const ghosting = this.ghostT > 0;
+    const hit = collideBoxes(p, ghosting ? this.solid : [...this.solid, ...activeBarriers.map((b) => b.box)]);
     this.hitCool -= dt;
     if (hit) {
       const bar = activeBarriers.find((b) => b.box === hit.box);
@@ -463,7 +513,7 @@ export class Heat {
     // traffic: contact and close calls
     this.civs.forEach((c, idx) => {
       const d = Math.hypot(c.car.x - p.x, c.car.z - p.z);
-      if (d < 4) {
+      if (d < 4 && !ghosting) {
         if (!c.loose) {
           c.loose = 6;
           if (Math.random() < 0.5) this.sound.honk();
@@ -508,6 +558,17 @@ export class Heat {
       p.hp = 0;
       this.end('WRECKED');
     }
+  }
+
+  /** E, once per job: for a few seconds you pass through cars and roadblocks and cannot be boxed in. */
+  private goGhost() {
+    const p = this.player;
+    this.ghost--;
+    this.ghostT = GHOST_TIME;
+    this.view.setGhost(true);
+    this.view.ring(p.x, p.z, 0x8fd0ff, 12, 0.5);
+    this.slam('GHOST<small>DRIVE THROUGH ANYTHING</small>', 'b');
+    this.sound.fx.wave();
   }
 
   /** Full nitro bar + tap Shift: a blast that throws nearby cars aside and launches you. */
@@ -568,7 +629,7 @@ export class Heat {
 
   private spotBarrier(b: { exit: Exit; seen: boolean }) {
     b.seen = true;
-    this.slam(`ROADBLOCK<small>${EXIT_NAMES[b.exit]} IS CLOSED · RAM IT FAST OR TURN AWAY</small>`, 'r');
+    this.slam(`ROADBLOCK<small>${EXIT_NAMES[b.exit]} IS BLOCKED · HIT IT FAST OR TURN AWAY</small>`, 'r');
     this.sound.fx.read();
   }
 
@@ -604,7 +665,7 @@ export class Heat {
           if (rr > 8) c.hp -= (rr - 8) * 1.4;
         }
       }
-      const rel = collideCars(p, c);
+      const rel = this.ghostT > 0 ? 0 : collideCars(p, c);
       if (rel > 4) {
         p.hp -= Math.max(0, rel - 6) * 0.7;
         c.hp -= (rel - 4) * 1.6;
@@ -640,7 +701,7 @@ export class Heat {
     for (let i = 0; i < this.cops.length; i++) for (let j = i + 1; j < this.cops.length; j++) collideCars(this.cops[i]!.car, this.cops[j]!.car);
 
     const close = this.cops.some((c) => c.wrecked <= 0 && Math.hypot(c.car.x - p.x, c.car.z - p.z) < 6.5);
-    if (close && speed(p) < 5) this.bust += dt;
+    if (close && speed(p) < 5 && this.ghostT <= 0) this.bust += dt;
     else this.bust = Math.max(0, this.bust - dt * 1.5);
     if (this.bust >= BUST_TIME) this.end('BUSTED');
     this.copDist = nearest;
@@ -668,7 +729,7 @@ export class Heat {
       this.r.log[this.r.log.length - 1]!.sent.push(top);
       const from = { x: e.ox !== 0 ? e.gx : e.gx + (e.gx > SIZE / 2 ? -2 * S : 2 * S), z: e.oz !== 0 ? e.gz : e.gz + (e.gz > SIZE / 2 ? -2 * S : 2 * S) };
       this.spawnCop(46, 0, 0, from, { x: e.gx + e.ox * 8, z: e.gz + e.oz * 8 });
-      this.radio(`Heading resolved: the ${e.name}, ${Math.round(this.live[top]! * 100)}%. Unit ${this.nextCopId}, intercept at the gate.`);
+      this.radio(`They think you're going to the ${e.name}. A police car is racing there to cut you off.`);
       this.sound.fx.glitch();
     }
   }
@@ -700,32 +761,34 @@ export class Heat {
     const payout = Math.round(r.bag * mult + timeBonus);
     r.score += payout;
     learn(this.mem, this.order, exit);
-    save(MEM_KEY, this.mem);
+    this.persist();
     this.phase = 'escaped';
     this.slowT = 1.2;
     this.view.letterbox = 1;
     this.sound.fx.success(5);
     setTimeout(() => this.sound.fx.wave(), 250);
     this.objective('');
+    this.view.setGhost(false);
+    this.ghostT = 0;
     const bars = EXITS.map((e) => {
       const pct = Math.round(this.prior[e.id]! * 100);
-      const tags = [this.blocked.includes(e.id) ? '<em class="t-blk">ROADBLOCK</em>' : '', this.sent.includes(e.id) ? '<em class="t-unit">UNIT SENT</em>' : '', e.id === exit ? '<em class="t-you">YOU</em>' : ''].join('');
+      const tags = [this.blocked.includes(e.id) ? '<em class="t-blk">ROADBLOCK</em>' : '', this.sent.includes(e.id) ? '<em class="t-unit">CAR SENT</em>' : '', e.id === exit ? '<em class="t-you">YOU</em>' : ''].join('');
       return `<div class="bar ${e.id === exit ? 'you' : ''}"><span>${e.name}</span><i><u style="width:${Math.max(2, pct)}%"></u></i><b>${pct}%</b><div class="tags">${tags}</div></div>`;
     }).join('');
     const verdict = baited
-      ? `It sent a unit to the ${this.sent.map((e) => EXIT_NAMES[e]).join(' and ')}. You were never going there.`
+      ? `They sent a car to the ${this.sent.map((e) => EXIT_NAMES[e]).join(' and ')}. You went the other way.`
       : outsmart
-        ? 'It gave that exit under 20%. You beat the model.'
+        ? 'They gave that exit under 20%. Total surprise.'
         : this.prior[exit]! >= 0.4
-          ? 'It saw that coming. Next time it will trust that read even more.'
-          : 'One more getaway in its file. It is learning you.';
+          ? "They saw that coming. They'll guess it even harder next time."
+          : "One more escape in their file. They're learning you.";
     setTimeout(() => {
       this.panel.innerHTML = `<div class="hjob"><div class="ak">JOB ${pad2(r.job)} · ESCAPED BY THE ${EXIT_NAMES[exit]}</div>
         <div class="score">${money(payout)}</div>
-        <div class="row"><span>BAG <b>${money(r.bag)}</b></span><span>SPEED <b>${money(timeBonus)}</b></span>${outsmart ? '<span class="hot">OUTSMARTED <b>×1.5</b></span>' : ''}${baited ? '<span class="hot">BAITED <b>×1.5</b></span>' : ''}</div>
-        <div class="learned"><div class="lh">WHAT DEADHAND EXPECTED</div>${bars}
+        <div class="row"><span>BAG <b>${money(r.bag)}</b></span><span>SPEED <b>${money(timeBonus)}</b></span>${outsmart ? '<span class="hot">SURPRISE EXIT <b>×1.5</b></span>' : ''}${baited ? '<span class="hot">FAKED THEM OUT <b>×1.5</b></span>' : ''}</div>
+        <div class="learned"><div class="lh">WHERE THE POLICE THOUGHT YOU'D GO</div>${bars}
         <div class="lf">${verdict}</div>
-        ${this.seal.hash ? `<div class="sealv">Roadblock plan sealed before you moved · ${this.seal.hash.slice(0, 12)} · “${this.seal.text.split('|')[0]}”</div>` : ''}</div>
+        ${this.seal.hash ? `<div class="sealv">Police plan locked before you moved · proof ${this.seal.hash.slice(0, 12)} · “${this.seal.text.split('|')[0]}”</div>` : ''}</div>
         <div class="go">ENTER · NEXT JOB</div></div>`;
       this.panel.classList.add('show');
       this.sound.silence();
@@ -757,21 +820,36 @@ export class Heat {
     this.sound.fx.stop();
     this.slam(why, 'r');
     this.objective('');
-    const isBest = r.score > this.mem.best && r.score > 0;
-    if (isBest) this.mem.best = r.score;
-    save(MEM_KEY, this.mem);
-    this.scores = [...this.scores, r.score].sort((a, b) => b - a).slice(0, 5);
-    save(SCORES_KEY, this.scores);
+    this.view.setGhost(false);
+    this.ghostT = 0;
+    let isBest: boolean;
+    let bestNow: number;
+    if (this.daily) {
+      const db = load<{ day: number; best: number }>(DAILY_KEY, { day: 0, best: 0 }, (v) => typeof v === 'object' && v !== null);
+      const prev = db.day === dayNo() ? db.best : 0;
+      isBest = r.score > prev && r.score > 0;
+      bestNow = Math.max(prev, r.score);
+      save(DAILY_KEY, { day: dayNo(), best: bestNow });
+    } else {
+      isBest = r.score > this.mem.best && r.score > 0;
+      if (isBest) this.mem.best = r.score;
+      bestNow = this.mem.best;
+      this.persist();
+      this.scores = [...this.scores, r.score].sort((a, b) => b - a).slice(0, 5);
+      save(SCORES_KEY, this.scores);
+    }
     const lines = habitLines(this.mem);
     const escaped = r.log.filter((l) => l.exit >= 0).length;
     setTimeout(() => {
       this.hud.classList.remove('show');
       this.view.fade = 0.35;
-      const board = this.scores.map((x, i) => `<li class="${x === r.score ? 'me' : ''}"><span>${i + 1}</span>${money(x)}</li>`).join('');
-      this.panel.innerHTML = `<div class="aover"><div class="ak">${why === 'BUSTED' ? 'DEADHAND GOT YOU' : 'THE CAR IS FINISHED'}</div><h2 class="why">${why}</h2>
-        <div class="score" data-to="${r.score}">$0</div>${isBest ? '<div class="nb">NEW BEST</div>' : `<div class="ab">BEST <b>${money(this.mem.best)}</b></div>`}
-        <div class="row"><span>GETAWAYS <b>${escaped}</b></span><span>BAITED <b>${r.baited}</b></span><span>OUTSMARTED <b>${r.outsmarted}</b></span><span>COPS DOWN <b>${r.copsDown}</b></span></div>
-        <div class="learned"><div class="lh">DEADHAND'S FILE ON YOU</div>${lines.length ? lines.map((l) => `<div>${l}</div>`).join('') : '<div>Not enough getaways to read you yet. Every one you make goes in the file.</div>'}<div class="lf">It keeps this file. Next run, it starts where it left off.</div></div>
+      const board = this.daily
+        ? `<li class="me"><span>#${dayNo()}</span>DAILY BEST ${money(bestNow)}</li>`
+        : this.scores.map((x, i) => `<li class="${x === r.score ? 'me' : ''}"><span>${i + 1}</span>${money(x)}</li>`).join('');
+      this.panel.innerHTML = `<div class="aover"><div class="ak">${this.daily ? `DAILY HEIST #${dayNo()} · ` : ''}${why === 'BUSTED' ? 'THE POLICE GOT YOU' : 'YOUR CAR IS FINISHED'}</div><h2 class="why">${why}</h2>
+        <div class="score" data-to="${r.score}">$0</div>${isBest ? '<div class="nb">NEW BEST</div>' : `<div class="ab">BEST <b>${money(bestNow)}</b></div>`}
+        <div class="row"><span>ESCAPES <b>${escaped}</b></span><span>FAKED OUT <b>${r.baited}</b></span><span>SURPRISES <b>${r.outsmarted}</b></span><span>COPS DOWN <b>${r.copsDown}</b></span></div>
+        <div class="learned"><div class="lh">THE POLICE FILE ON YOU</div>${lines.length ? lines.map((l) => `<div>${l}</div>`).join('') : '<div>Not enough escapes to read you yet. Every one goes in the file.</div>'}<div class="lf">${this.daily ? 'The daily heist starts every player with an empty file.' : 'They keep this file. Next run, they start where they left off.'}</div></div>
         <div class="bottom"><ol class="board">${board}</ol><button class="copy">Copy result</button></div>
         <div class="go">ENTER · RUN AGAIN</div><div class="alt"><a href="?lanes">lane arcade</a> · <a href="?classic">classic duel</a></div></div>`;
       this.panel.classList.add('show');
@@ -786,7 +864,7 @@ export class Heat {
       requestAnimationFrame(tick);
       this.panel.querySelector<HTMLButtonElement>('.copy')!.onclick = async (e) => {
         const b = e.currentTarget as HTMLButtonElement;
-        const txt = `DEADHAND: HEAT — ${money(r.score)} · ${escaped} getaway${escaped === 1 ? '' : 's'} · baited the AI ${r.baited}× · ${why}. The city's AI predicts every getaway. Make it wrong.`;
+        const txt = `DEADHAND: HEAT${this.daily ? ` · Daily Heist #${dayNo()}` : ''} — ${money(r.score)} · ${escaped} escape${escaped === 1 ? '' : 's'} · faked out the police AI ${r.baited}× · ${why}. The city's AI predicts every getaway. Make it wrong.`;
         try {
           await navigator.clipboard.writeText(txt);
           b.textContent = 'Copied';
@@ -899,6 +977,9 @@ export class Heat {
     const full = this.nitro >= 0.98 && (this.phase === 'chase' || this.phase === 'drive');
     nos.parentElement!.parentElement!.classList.toggle('full', full);
     (nos.parentElement!.parentElement!.querySelector('label') as HTMLElement).textContent = full ? 'TAP SHIFT · SHOCKWAVE' : 'NITRO';
+    const gh = this.hud.querySelector('.h-gh i') as HTMLElement;
+    gh.style.width = `${this.ghostT > 0 ? (this.ghostT / GHOST_TIME) * 100 : this.ghost > 0 ? 100 : 0}%`;
+    gh.classList.toggle('on', this.ghostT > 0);
     const bust = this.hud.querySelector('.h-bust') as HTMLElement;
     bust.classList.toggle('show', this.bust > 0.05);
     (bust.querySelector('i') as HTMLElement).style.width = `${Math.min(100, (this.bust / BUST_TIME) * 100)}%`;
@@ -915,7 +996,7 @@ export class Heat {
         (row.querySelector('b') as HTMLElement).textContent = `${pct}%`;
         row.classList.toggle('top', e === top);
         const seenBlock = this.barriers.some((b) => b.exit === e && b.seen && !b.broken);
-        (row.querySelector('em') as HTMLElement).textContent = this.sent.includes(e) ? 'UNIT SENT' : seenBlock ? 'BLOCKED' : '';
+        (row.querySelector('em') as HTMLElement).textContent = this.sent.includes(e) ? 'CAR SENT' : seenBlock ? 'BLOCKED' : '';
       });
     }
 
