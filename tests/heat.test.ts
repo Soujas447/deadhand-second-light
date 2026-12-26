@@ -167,3 +167,20 @@ describe('heat police driving', () => {
     expect(speed(c)).toBeLessThan(15);
   });
 });
+
+import { driveCiv, spawnCiv } from '../src/heat/traffic';
+import { onRoad } from '../src/heat/city';
+
+describe('heat traffic', () => {
+  it('civilian cars stay on the roads and inside the city for a long drive', () => {
+    const r = seeded(21);
+    for (let k = 0; k < 10; k++) {
+      const c = spawnCiv(r, { x: 0, z: 0 }, 0, 0);
+      for (let t = 0; t < 60 * 60; t++) {
+        driveCiv(c, 1 / 60, r);
+        expect(onRoad(c.car.x, c.car.z)).toBe(true);
+        expect(collideBoxes({ ...c.car }, blocks())).toBeNull();
+      }
+    }
+  });
+});

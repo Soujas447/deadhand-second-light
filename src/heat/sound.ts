@@ -18,6 +18,10 @@ export class HeatSound {
   private sirenGain!: GainNode;
   private skidGain!: GainNode;
   private sirenPhase = 0;
+  private noiseBuf!: AudioBuffer;
+  private rotorGain!: GainNode;
+  private boostGain!: GainNode;
+  private rotorT = 0;
   muted = false;
 
   async init() {
@@ -73,6 +77,40 @@ export class HeatSound {
     this.skidGain.gain.value = 0;
     noise.connect(bp).connect(this.skidGain).connect(this.out);
     noise.start();
+    this.noiseBuf = buf;
+
+    // helicopter rotor: low noise, chopped by an LFO
+    const rn = ctx.createBufferSource();
+    rn.buffer = buf;
+    rn.loop = true;
+    const rlp = ctx.createBiquadFilter();
+    rlp.type = 'lowpass';
+    rlp.frequency.value = 220;
+    const chop = ctx.createGain();
+    chop.gain.value = 0.5;
+    const lfo = ctx.createOscillator();
+    lfo.frequency.value = 11;
+    const lfoAmt = ctx.createGain();
+    lfoAmt.gain.value = 0.5;
+    lfo.connect(lfoAmt).connect(chop.gain);
+    lfo.start();
+    this.rotorGain = ctx.createGain();
+    this.rotorGain.gain.value = 0;
+    rn.connect(rlp).connect(chop).connect(this.rotorGain).connect(this.out);
+    rn.start();
+
+    // nitro: rushing high noise
+    const bn = ctx.createBufferSource();
+    bn.buffer = buf;
+    bn.loop = true;
+    const bhp = ctx.createBiquadFilter();
+    bhp.type = 'bandpass';
+    bhp.frequency.value = 900;
+    bhp.Q.value = 0.7;
+    this.boostGain = ctx.createGain();
+    this.boostGain.gain.value = 0;
+    bn.connect(bhp).connect(this.boostGain).connect(this.out);
+    bn.start();
     if (ctx.state !== 'running') await ctx.resume().catch(() => {});
   }
 
@@ -107,7 +145,60 @@ export class HeatSound {
     this.sirenGain.gain.setTargetAtTime(active ? near * near * 0.09 : 0, t, 0.15);
   }
 
+  /** Rolling thunder after a delay; power 0..1.5. */
+  thunder(delay: number, power: number) {
+    if (!this.ctx) return;
+    const ctx = this.ctx;
+    const t = ctx.currentTime + delay;
+    const src = ctx.createBufferSource();
+    src.buffer = this.noiseBuf;
+    src.loop = true;
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(900, t);
+    lp.frequency.exponentialRampToValueAtTime(120, t + 3);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(0.5 * power, t + 0.05);
+    g.gain.setValueAtTime(0.25 * power, t + 0.3);
+    g.gain.linearRampToValueAtTime(0.4 * power, t + 0.6);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 3.5);
+    src.connect(lp).connect(g).connect(this.out);
+    src.start(t);
+    src.stop(t + 3.6);
+  }
+
+  /** Two short horn blasts from a civilian. */
+  honk() {
+    if (!this.ctx) return;
+    const ctx = this.ctx;
+    const t = ctx.currentTime;
+    for (const f of [392, 466]) {
+      const o = ctx.createOscillator();
+      o.type = 'square';
+      o.frequency.value = f;
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0, t);
+      g.gain.linearRampToValueAtTime(0.05, t + 0.01);
+      g.gain.setValueAtTime(0.05, t + 0.32);
+      g.gain.linearRampToValueAtTime(0, t + 0.36);
+      o.connect(g).connect(this.out);
+      o.start(t);
+      o.stop(t + 0.4);
+    }
+  }
+
+  /** Continuous layers: rotor loudness 0..1 and nitro on/off. */
+  layers(rotor: number, boost: boolean) {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    this.rotorT = rotor;
+    this.rotorGain.gain.setTargetAtTime(this.rotorT * 0.35, t, 0.3);
+    this.boostGain.gain.setTargetAtTime(boost ? 0.12 : 0, t, 0.06);
+  }
+
   silence() {
+    this.layers(0, false);
     if (!this.ctx) return;
     const t = this.ctx.currentTime;
     this.engGain.gain.setTargetAtTime(0, t, 0.2);

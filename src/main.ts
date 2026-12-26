@@ -59,11 +59,11 @@ if (!supportsWebGL2()) {
     last = now;
     if (now - started > 4000 && !document.hidden) samples.push(dt * 1000);
     if (now - windowStart > 2000) {
-      if (samples.length > 20) {
+      if (samples.length >= 6) {
         samples.sort((a, b) => a - b);
         const median = samples[samples.length >> 1]!;
-        if (median > 23 && scale > 0.55) {
-          scale *= 0.85;
+        if (median > 23 && scale > 0.4) {
+          scale = Math.max(0.4, scale * (median > 45 ? 0.7 : 0.85));
           world.setResolutionScale(scale);
           console.info(`[deadhand] governor: median ${median.toFixed(1)} ms -> resolution scale ${scale.toFixed(2)}`);
         }
