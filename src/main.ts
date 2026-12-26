@@ -1,5 +1,6 @@
 import { Arcade } from './arcade/arcade';
 import { Director } from './director/director';
+import { Heat } from './heat/heat';
 import { World, pickQuality } from './render/world';
 import { UI } from './ui/ui';
 
@@ -23,18 +24,28 @@ if (!supportsWebGL2()) {
   ui.error('DEADHAND: SECOND LIGHT needs WebGL2. Please use a current version of Chrome, Edge, Firefox or Safari with hardware acceleration enabled.');
 } else {
   const canvas = document.getElementById('view') as HTMLCanvasElement;
-  let world: World;
+  // HEAT (the getaway game) is the main game. The lane arcade (?lanes) and the
+  // original five-round duel (?classic) stay one click away.
+  const q = new URLSearchParams(location.search);
+  const classic = ['classic', 'again', 'practice', 'howto', 'skip', 'dev'].some((k) => q.has(k));
+  const lanes = q.has('lanes');
+  let world: { setResolutionScale(s: number): void; resize(): void };
+  let director: { frame(dt: number): void; run(): Promise<void> };
   try {
-    world = new World(canvas, pickQuality());
+    if (classic || lanes) {
+      const w = new World(canvas, pickQuality());
+      world = w;
+      director = classic ? new Director(w, ui) : new Arcade(w, uiRoot);
+    } else {
+      const heat = new Heat(canvas, uiRoot);
+      world = heat;
+      director = heat;
+    }
   } catch (e) {
     console.error(e);
     ui.error('The renderer could not start on this device. Try enabling hardware acceleration, or open with ?q=low');
     throw e;
   }
-  // The arcade is the main game; the original five-round duel stays one click away (?classic).
-  const q = new URLSearchParams(location.search);
-  const classic = ['classic', 'again', 'practice', 'howto', 'skip', 'dev'].some((k) => q.has(k));
-  const director: { frame(dt: number): void; run(): Promise<void> } = classic ? new Director(world, ui) : new Arcade(world, uiRoot);
 
   // Governor: every 2 s, take the median frame time (robust to one-off spikes such as
   // shader compilation); if it is consistently above budget, lower resolution.

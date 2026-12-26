@@ -1,0 +1,177 @@
+import { EXITS, EXIT_NAMES, type Exit } from './city';
+
+/**
+ * The police brain. Before each chase it predicts which of the four exits you
+ * will use and places roadblocks there. It learns only from your real
+ * getaways and keeps four simple ideas about you, weighting each by how well
+ * it has predicted you so far (scored before it saw the answer):
+ *
+ *   uniform   - you are unpredictable
+ *   favourite - you have a favourite exit
+ *   repeat    - you go the same way you went last time
+ *   nearest   - you take the closest (or 2nd, 3rd...) exit from the bank
+ *   sequence  - after exit X you tend to go to exit Y (catches rotations)
+ *
+ * During the chase a second, live read uses the direction you are driving.
+ */
+export type Dist4 = [number, number, number, number];
+
+export interface HeatMemory {
+  v: 1;
+  runs: number;
+  best: number;
+  getaways: number;
+  /** decayed counts per exit */
+  exits: Dist4;
+  /** decayed counts per distance rank (0 = nearest exit) */
+  ranks: Dist4;
+  repeats: number;
+  repeatChances: number;
+  last: Exit | -1;
+  /** forgetting log-score per idea: uniform, favourite, repeat, nearest, sequence */
+  score: number[];
+  /** decayed transition counts: next[last][exit] */
+  next: number[][];
+  /** raw counts for the debrief (not decayed) */
+  tally: Dist4;
+  nearestTaken: number;
+}
+
+export const IDEAS = ['UNPREDICTABLE', 'FAVOURITE EXIT', 'SAME AS LAST TIME', 'NEAREST EXIT', 'A PATTERN'] as const;
+const DECAY = 0.88;
+const FORGET = 0.8;
+
+export function emptyMemory(): HeatMemory {
+  return { v: 1, runs: 0, best: 0, getaways: 0, exits: [0, 0, 0, 0], ranks: [0, 0, 0, 0], repeats: 0, repeatChances: 0, last: -1, score: [0, 0, 0, 0, 0], next: [0, 1, 2, 3].map(() => [0, 0, 0, 0]), tally: [0, 0, 0, 0], nearestTaken: 0 };
+}
+
+export function isMemory(v: unknown): v is HeatMemory {
+  const m = v as HeatMemory;
+  return !!m && m.v === 1 && Array.isArray(m.exits) && m.exits.length === 4 && Array.isArray(m.score) && m.score.length === IDEAS.length && Array.isArray(m.next) && Array.isArray(m.tally);
+}
+
+function norm(p: number[]): Dist4 {
+  const s = p.reduce((a, b) => a + b, 0) || 1;
+  return p.map((x) => x / s) as Dist4;
+}
+
+/** order: exits nearest-first from the bank. */
+export function ideas(mem: HeatMemory, order: Exit[]): Dist4[] {
+  const n = mem.exits.reduce((a, b) => a + b, 0);
+  const uniform: Dist4 = [0.25, 0.25, 0.25, 0.25];
+  const fav = norm(mem.exits.map((c) => c + 0.5));
+  let rep: Dist4 = uniform;
+  if (mem.last >= 0) {
+    const r = (mem.repeats + 1) / (mem.repeatChances + 2);
+    rep = [0, 1, 2, 3].map((i) => (i === mem.last ? r : (1 - r) / 3)) as Dist4;
+  }
+  const rr = mem.ranks.map((c) => (c + 0.5) / (n + 2));
+  const near: Dist4 = [0, 0, 0, 0];
+  order.forEach((e, k) => (near[e] = rr[k]!));
+  let seq: Dist4 = uniform;
+  if (mem.last >= 0) seq = norm(mem.next[mem.last]!.map((c) => c + 0.4));
+  return [uniform, fav, rep, norm(near), seq];
+}
+
+export function weights(mem: HeatMemory): number[] {
+  const top = Math.max(...mem.score);
+  const w = mem.score.map((s) => Math.exp(s - top));
+  const sum = w.reduce((a, b) => a + b, 0);
+  return w.map((x) => x / sum);
+}
+
+/** Where it thinks you will go, before you move. */
+export function predict(mem: HeatMemory, order: Exit[]): Dist4 {
+  const hs = ideas(mem, order);
+  const w = weights(mem);
+  const out: Dist4 = [0, 0, 0, 0];
+  for (let h = 0; h < hs.length; h++) for (let i = 0; i < 4; i++) out[i] += w[h]! * hs[h]![i]!;
+  return norm(out);
+}
+
+/** Which idea it trusts most right now. */
+export function leadingIdea(mem: HeatMemory): number {
+  const w = weights(mem);
+  return w.indexOf(Math.max(...w));
+}
+
+/**
+ * Choose k exits to block, sampled from the prediction sharpened by 1/temp.
+ * Sampling (not argmax) keeps it from being trivially gamed.
+ */
+export function placeRoadblocks(p: Dist4, k: number, rng: () => number, temp = 0.55): Exit[] {
+  const pool = p.map((x, i) => ({ i: i as Exit, w: Math.pow(Math.max(x, 1e-6), 1 / temp) }));
+  const out: Exit[] = [];
+  for (let n = 0; n < Math.min(k, 3); n++) {
+    const sum = pool.reduce((a, b) => a + b.w, 0);
+    let r = rng() * sum;
+    let pick = pool.length - 1;
+    for (let j = 0; j < pool.length; j++) {
+      r -= pool[j]!.w;
+      if (r <= 0) {
+        pick = j;
+        break;
+      }
+    }
+    out.push(pool[pick]!.i);
+    pool.splice(pick, 1);
+  }
+  return out;
+}
+
+/** Learn from a real getaway. Ideas are scored on what they said BEFORE the update. */
+export function learn(mem: HeatMemory, order: Exit[], exit: Exit): void {
+  const hs = ideas(mem, order);
+  for (let h = 0; h < hs.length; h++) mem.score[h] = FORGET * mem.score[h]! + Math.log(Math.max(1e-4, hs[h]![exit]!));
+  for (let i = 0; i < 4; i++) {
+    mem.exits[i] *= DECAY;
+    mem.ranks[i] *= DECAY;
+  }
+  mem.exits[exit] += 1;
+  const rank = order.indexOf(exit);
+  mem.ranks[rank] += 1;
+  if (rank === 0) mem.nearestTaken++;
+  if (mem.last >= 0) {
+    const row = mem.next[mem.last]!;
+    for (let i = 0; i < 4; i++) row[i] *= DECAY;
+    row[exit] += 1;
+    mem.repeatChances++;
+    if (exit === mem.last) mem.repeats++;
+  }
+  mem.last = exit;
+  mem.tally[exit]++;
+  mem.getaways++;
+}
+
+/**
+ * Live read during the chase: the pre-chase prediction, pulled toward the
+ * exits you are driving at. Plain geometry, no cheating: it sees what a
+ * helicopter would see (your position and heading).
+ */
+export function liveRead(prior: Dist4, x: number, z: number, vx: number, vz: number): Dist4 {
+  const sp = Math.hypot(vx, vz);
+  const commit = Math.min(1, sp / 25);
+  return norm(
+    EXITS.map((e) => {
+      const dx = e.gx - x;
+      const dz = e.gz - z;
+      const d = Math.hypot(dx, dz) || 1;
+      const cos = sp > 1 ? (dx * vx + dz * vz) / (d * sp) : 0;
+      return Math.sqrt(prior[e.id]) * Math.exp(2.6 * cos * commit) * (1 / (1 + d / 260));
+    }),
+  );
+}
+
+/** Plain-words lines about your habits, only when the evidence is strong. */
+export function habitLines(mem: HeatMemory): string[] {
+  const n = mem.tally.reduce((a, b) => a + b, 0);
+  const out: string[] = [];
+  if (n < 3) return out;
+  const top = Math.max(...mem.tally);
+  const fav = mem.tally.indexOf(top);
+  if (top / n >= 0.5) out.push(`You escaped by the <b>${EXIT_NAMES[fav]}</b> ${top} of ${n} times.`);
+  if (mem.nearestTaken / n >= 0.6) out.push(`You take the <b>nearest exit</b> ${Math.round((100 * mem.nearestTaken) / n)}% of the time.`);
+  if (mem.repeatChances >= 3 && mem.repeats / mem.repeatChances >= 0.6) out.push(`You repeat your last getaway <b>${Math.round((100 * mem.repeats) / mem.repeatChances)}%</b> of the time.`);
+  if (!out.length && n >= 5) out.push(`No clear habit yet. It trusts <b>${IDEAS[leadingIdea(mem)]!.toLowerCase()}</b> most.`);
+  return out;
+}
