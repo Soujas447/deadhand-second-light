@@ -364,7 +364,7 @@ export class Heat {
     this.view.setBank(0, 0, false);
     this.view.setExitBeams(true);
     this.shake = 1;
-    this.view.strike(1.3);
+    this.view.strike(0.55); // a flash you notice, not a white-out
     this.slowT = 0.7;
     this.view.letterbox = 1;
     setTimeout(() => this.phase === 'chase' && (this.view.letterbox = 0), 1600);

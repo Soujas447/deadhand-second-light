@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
@@ -846,6 +847,11 @@ export class HeatScene {
   readonly scene = new THREE.Scene();
   readonly camera = new THREE.PerspectiveCamera(60, 1, 0.5, 1800);
   private composer: EffectComposer;
+  private reflector!: Reflector;
+  /** reflection resolution, as a fraction of the screen */
+  private reflScale = 0.4;
+  /** objects hidden from the mirror (fake streaks, decals on the road) */
+  readonly reflectHide: THREE.Object3D[] = [];
   private bloom: UnrealBloomPass;
   private grade: ShaderPass;
   private scale = 1;
@@ -1144,10 +1150,58 @@ export class HeatScene {
       metalness: 0.2,
       envMapIntensity: 0.8,
     });
-    const land = new THREE.Mesh(new THREE.PlaneGeometry(SIZE + 60, SIZE + 30), asphalt);
+    const landGeo = new THREE.PlaneGeometry(SIZE + 60, SIZE + 30);
+    const land = new THREE.Mesh(landGeo, asphalt);
     land.rotation.x = -Math.PI / 2;
     land.position.set(SIZE / 2, 0, SIZE / 2);
     this.scene.add(land);
+
+    // Real wet-road reflections: the scene is rendered again from a mirrored
+    // camera (at reduced resolution) and blended into the asphalt: sharp in
+    // puddles, blurred on dry patches, stronger at grazing angles.
+    const k = this.reflScale;
+    const refl = new Reflector(landGeo, { textureWidth: Math.max(2, Math.round(innerWidth * k)), textureHeight: Math.max(2, Math.round(innerHeight * k)), clipBias: 0.003, multisample: 0 });
+    refl.rotation.x = -Math.PI / 2;
+    refl.position.copy(land.position);
+    refl.renderOrder = -100; // render the mirror before the road samples it
+    const rm = refl.material as THREE.ShaderMaterial;
+    rm.colorWrite = false;
+    rm.depthWrite = false;
+    const run = refl.onBeforeRender.bind(refl);
+    refl.onBeforeRender = (...a: Parameters<THREE.Object3D['onBeforeRender']>) => {
+      // the road must not draw into the texture it reads from
+      land.visible = false;
+      this.reflectHide.forEach((o) => (o.visible = false));
+      run(...a);
+      land.visible = true;
+      this.reflectHide.forEach((o) => (o.visible = true));
+    };
+    this.scene.add(refl);
+    this.reflector = refl;
+    const reflUniforms = { reflMap: { value: refl.getRenderTarget().texture }, reflMatrix: rm.uniforms.textureMatrix!, reflStrength: { value: 1.0 } };
+    asphalt.onBeforeCompile = (sh) => {
+      Object.assign(sh.uniforms, reflUniforms);
+      sh.vertexShader = 'uniform mat4 reflMatrix;\nvarying vec4 vReflUv;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vReflUv = reflMatrix * vec4(position, 1.0);');
+      sh.fragmentShader = 'uniform sampler2D reflMap;\nuniform float reflStrength;\nvarying vec4 vReflUv;\n' + sh.fragmentShader.replace(
+        '#include <opaque_fragment>',
+        `{
+          vec2 ruv = vReflUv.xy / vReflUv.w + normal.xy * 0.035;
+          float wet = 1.0 - smoothstep(0.18, 0.75, roughnessFactor);
+          float spread = mix(0.012, 0.0025, wet);
+          vec3 rc = texture2D(reflMap, ruv).rgb * 0.36;
+          rc += texture2D(reflMap, ruv + vec2(spread, 0.0)).rgb * 0.16;
+          rc += texture2D(reflMap, ruv - vec2(spread, 0.0)).rgb * 0.16;
+          rc += texture2D(reflMap, ruv + vec2(0.0, spread * 2.5)).rgb * 0.16;
+          rc += texture2D(reflMap, ruv - vec2(0.0, spread * 2.5)).rgb * 0.16;
+          float ndv = clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0);
+          float fres = 0.04 + 0.96 * pow(1.0 - ndv, 5.0);
+          float amt = clamp(fres * mix(0.22, 1.0, wet) * reflStrength, 0.0, 0.9);
+          outgoingLight = outgoingLight * (1.0 - amt * 0.5) + rc * amt;
+        }
+        #include <opaque_fragment>`,
+      );
+    };
+    asphalt.customProgramCacheKey = () => 'asphalt-refl';
     const ew = new THREE.Mesh(new THREE.PlaneGeometry(SIZE + 400, SIZE - 80), new THREE.MeshStandardMaterial({ color: 0x0a0a0b, roughness: 0.7, metalness: 0.2 }));
     ew.rotation.x = -Math.PI / 2;
     ew.position.set(SIZE / 2, -0.05, SIZE / 2 + 20);
@@ -1699,7 +1753,7 @@ export class HeatScene {
     const spots = this.reflectSpots;
     const geo = new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0);
     const mat = new THREE.ShaderMaterial({
-      uniforms: { strength: { value: 0.55 } },
+      uniforms: { strength: { value: 0.3 } }, // real reflections now carry most of the look
       vertexShader: /* glsl */ `
         attribute vec3 icolor; attribute vec2 isize;
         varying vec2 vUv; varying vec3 vCol; varying float vFade;
@@ -2717,6 +2771,7 @@ export class HeatScene {
     this.composer.setPixelRatio(Math.min(devicePixelRatio, 1.5) * this.scale);
     this.composer.setSize(w, h);
     this.bloom.resolution.set(w / 2, h / 2);
+    this.reflector?.getRenderTarget().setSize(Math.max(2, Math.round(w * this.reflScale * this.scale)), Math.max(2, Math.round(h * this.reflScale * this.scale)));
     this.grade.uniforms.aspect!.value = w / h;
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
