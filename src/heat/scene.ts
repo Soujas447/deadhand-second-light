@@ -926,6 +926,7 @@ export class HeatScene {
     this.player = this.makeCar(0x8a0f1c, 'player');
     sc.add(this.player.group);
     void this.loadHero();
+    void this.loadTraffic();
     // neon underglow: a soft pool of light on the road under the car
     const under = new THREE.Mesh(
       new THREE.PlaneGeometry(3.4, 6.2).rotateX(-Math.PI / 2),
@@ -2190,6 +2191,7 @@ export class HeatScene {
       g.add(sign);
     }
     const out: CarMesh = { group: g, brake, wheels };
+    g.userData.spec = { kind, shape, color };
     if (kind === 'cop') {
       out.red = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xff1a2a).multiplyScalar(4) });
       out.blue = new THREE.MeshBasicMaterial({ color: new THREE.Color(0x2a5bff).multiplyScalar(4) });
@@ -2311,6 +2313,7 @@ export class HeatScene {
   copMesh(i: number): CarMesh {
     while (this.chase.length <= i) {
       const cm = this.makeCar(0x0a0a0c, 'cop');
+      this.dressCar(cm);
       this.scene.add(cm.group);
       this.chase.push(cm);
       this.copMeshes.push(cm);
@@ -2325,10 +2328,145 @@ export class HeatScene {
       const k = this.civs.length;
       const shape: CarShape = k % 6 === 2 ? 'taxi' : (['sedan', 'muscle', 'hatch', 'suv', 'sedan'] as const)[k % 5]!;
       const cm = this.makeCar(shape === 'taxi' ? 0xd8a420 : color, 'civ', shape);
+      this.dressCar(cm);
       this.scene.add(cm.group);
       this.civs.push(cm);
     }
     return this.civs[i]!;
+  }
+
+  // ------------------------------------------------------------------ real car models for police and traffic
+  /**
+   * Police and traffic cars by Daniel Zhabotinsky (Sketchfab, CC BY 4.0):
+   * Negotiator '80 Cop Cruiser, Negotiator '80, Fairheaven LT '80 and its Taxi.
+   * Each is merged into one mesh per material and shared by every car of that kind.
+   */
+  private templates = new Map<string, { geo: THREE.BufferGeometry; mat: THREE.Material; body: boolean }[]>();
+  private lightTop = new Map<string, THREE.Vector3>();
+  private paintCache = new Map<string, THREE.Material>();
+
+  private async loadTraffic() {
+    const loader = new GLTFLoader();
+    const files = ['cop', 'negotiator', 'fairheaven', 'taxi'];
+    await Promise.all(
+      files.map(async (f) => {
+        try {
+          const gltf = await loader.loadAsync(`${import.meta.env.BASE_URL}models/${f}.glb`);
+          this.templates.set(f, this.prepareModel(f, gltf.scene, f === 'cop' ? 5.1 : 4.95));
+        } catch {
+          /* keep the code-built car for this kind */
+        }
+      }),
+    );
+    for (const cm of [...this.civs, ...this.copMeshes]) this.dressCar(cm);
+  }
+
+  /** Face +z, real length, centred, wheels on the road, merged per material. */
+  private prepareModel(key: string, scene: THREE.Object3D, length: number) {
+    scene.updateMatrixWorld(true);
+    const parts: { g: THREE.BufferGeometry; mat: THREE.Material; name: string }[] = [];
+    scene.traverse((o) => {
+      if (!(o instanceof THREE.Mesh)) return;
+      const g = (o.geometry as THREE.BufferGeometry).clone().applyMatrix4(o.matrixWorld);
+      parts.push({ g, mat: o.material as THREE.Material, name: o.name });
+    });
+    const box = (list: typeof parts) => {
+      const b = new THREE.Box3();
+      for (const p of list) {
+        p.g.computeBoundingBox();
+        b.union(p.g.boundingBox!);
+      }
+      return b;
+    };
+    const all = box(parts);
+    const size = all.getSize(new THREE.Vector3());
+    const mid = all.getCenter(new THREE.Vector3());
+    const head = box(parts.filter((p) => /Headlights/i.test(p.name))).getCenter(new THREE.Vector3());
+    let turn = 0;
+    if (size.x > size.z) turn = head.x > mid.x ? -Math.PI / 2 : Math.PI / 2;
+    else turn = head.z > mid.z ? 0 : Math.PI;
+    const rot = new THREE.Matrix4().makeRotationY(turn);
+    for (const p of parts) p.g.applyMatrix4(rot);
+    const b2 = box(parts);
+    const s2 = b2.getSize(new THREE.Vector3());
+    const c2 = b2.getCenter(new THREE.Vector3());
+    const k = length / s2.z;
+    const fit = new THREE.Matrix4().makeScale(k, k, k).multiply(new THREE.Matrix4().makeTranslation(-c2.x, -b2.min.y, -c2.z));
+    for (const p of parts) p.g.applyMatrix4(fit);
+    const bar = parts.filter((p) => /Lightbar/i.test(p.name));
+    if (bar.length) {
+      const bb = box(bar);
+      this.lightTop.set(key, new THREE.Vector3((bb.min.x + bb.max.x) / 2, bb.max.y, (bb.min.z + bb.max.z) / 2));
+    }
+    // merge by material, keeping only position / normal / uv so everything merges
+    const byMat = new Map<THREE.Material, THREE.BufferGeometry[]>();
+    for (const p of parts) {
+      let g = p.g.index ? p.g.toNonIndexed() : p.g;
+      const clean = new THREE.BufferGeometry();
+      clean.setAttribute('position', g.getAttribute('position'));
+      if (!g.getAttribute('normal')) g.computeVertexNormals();
+      clean.setAttribute('normal', g.getAttribute('normal'));
+      const n = g.getAttribute('position').count;
+      clean.setAttribute('uv', g.getAttribute('uv') ?? new THREE.BufferAttribute(new Float32Array(n * 2), 2));
+      g = clean;
+      const list = byMat.get(p.mat) ?? [];
+      list.push(g);
+      byMat.set(p.mat, list);
+    }
+    const out: { geo: THREE.BufferGeometry; mat: THREE.Material; body: boolean }[] = [];
+    for (const [mat, list] of byMat) {
+      const geo = mergeGeometries(list, false);
+      if (!geo) continue;
+      if (mat instanceof THREE.MeshStandardMaterial) {
+        mat.envMapIntensity = 1.8;
+        // lamps glow in their own colours: white heads, red tails, amber blinkers
+        if (/Lights_and_Glass$/.test(mat.name) && mat.map) {
+          mat.emissiveMap = mat.map;
+          mat.emissive.setScalar(1);
+          mat.emissiveIntensity = 0.9;
+        }
+      }
+      out.push({ geo, mat, body: /Bodymat/.test(mat.name) });
+    }
+    return out;
+  }
+
+  /** Swap a code-built car for its real model (keeps the shadow, light pools and police lights). */
+  private dressCar(cm: CarMesh) {
+    const spec = cm.group.userData.spec as { kind: Kind; shape: CarShape; color: number } | undefined;
+    if (!spec || cm.group.userData.dressed || spec.kind === 'player') return;
+    const key = spec.kind === 'cop' ? 'cop' : spec.shape === 'taxi' ? 'taxi' : spec.shape === 'muscle' || spec.shape === 'suv' ? 'negotiator' : 'fairheaven';
+    const parts = this.templates.get(key);
+    if (!parts) return;
+    const model = new THREE.Group();
+    for (const p of parts) {
+      let mat = p.mat;
+      if (p.body && spec.kind === 'civ' && key !== 'taxi' && !(p.mat as THREE.MeshStandardMaterial).map) {
+        const ck = `${key}:${spec.color}`;
+        let m = this.paintCache.get(ck);
+        if (!m) {
+          m = (p.mat as THREE.MeshStandardMaterial).clone();
+          (m as THREE.MeshStandardMaterial).color.setHex(spec.color);
+          this.paintCache.set(ck, m);
+        }
+        mat = m;
+      }
+      model.add(new THREE.Mesh(p.geo, mat));
+    }
+    for (const ch of cm.group.children) if (ch.userData.body && !(ch instanceof THREE.Mesh && ch.material === this.carShadow)) ch.visible = false;
+    cm.group.add(model);
+    cm.wheels = [];
+    const top = this.lightTop.get(key);
+    if (top && cm.red && cm.blue) {
+      for (const ch of cm.group.children) {
+        if (ch instanceof THREE.Mesh && (ch.material === cm.red || ch.material === cm.blue)) {
+          ch.position.y = top.y - 0.02;
+          ch.position.z = top.z;
+          ch.scale.set(0.8, 0.9, 0.8);
+        }
+      }
+    }
+    cm.group.userData.dressed = true;
   }
   hideCivs(from: number) {
     for (let i = from; i < this.civs.length; i++) this.civs[i]!.group.visible = false;

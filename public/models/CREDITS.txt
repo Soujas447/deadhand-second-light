@@ -3,3 +3,27 @@ goblin.glb
   https://sketchfab.com/3d-models/fictional-supercar-v12-goblin-0a20e49ad5774d778567cb5c3f345786
   Licence: Creative Commons Attribution 4.0 (https://creativecommons.org/licenses/by/4.0/)
   Changes: materials rebuilt for three.js, paint recoloured crimson, scaled and re-centred in code.
+
+cop.glb
+  "Negotiator '80 Cop Cruiser - Low poly model" by Daniel Zhabotinsky
+  https://sketchfab.com/3d-models/negotiator-80-cop-cruiser-low-poly-model-945fd09f513f4d1ab19b6388a7ea7323
+  Licence: Creative Commons Attribution 4.0 (https://creativecommons.org/licenses/by/4.0/)
+  Changes: merged per material, scaled and re-centred in code; traffic versions repainted in several colours.
+
+negotiator.glb
+  "Negotiator '80 - Low poly model" by Daniel Zhabotinsky
+  https://sketchfab.com/3d-models/negotiator-80-low-poly-model-892b2684fb37442299bfad9222cf331c
+  Licence: Creative Commons Attribution 4.0 (https://creativecommons.org/licenses/by/4.0/)
+  Changes: merged per material, scaled and re-centred in code; traffic versions repainted in several colours.
+
+fairheaven.glb
+  "Fairheaven LT '80 - Low poly model" by Daniel Zhabotinsky
+  https://sketchfab.com/3d-models/fairheaven-lt-80-low-poly-model-e2678da920cc4be68dbc193727919ffb
+  Licence: Creative Commons Attribution 4.0 (https://creativecommons.org/licenses/by/4.0/)
+  Changes: merged per material, scaled and re-centred in code; traffic versions repainted in several colours.
+
+taxi.glb
+  "Fairheaven LT '80 Taxi - Low poly model" by Daniel Zhabotinsky
+  https://sketchfab.com/3d-models/fairheaven-lt-80-taxi-low-poly-model-7da68ec2677f4abd8e31e9998b497a67
+  Licence: Creative Commons Attribution 4.0 (https://creativecommons.org/licenses/by/4.0/)
+  Changes: merged per material, scaled and re-centred in code; traffic versions repainted in several colours.
