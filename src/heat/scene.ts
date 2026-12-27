@@ -318,11 +318,28 @@ function shopfronts(r: () => number): { map: THREE.CanvasTexture; emissive: THRE
       for (const g of [m, e]) {
         g.fillStyle = c;
         g.fillRect(gx, gy, gw, gh);
-        shade(g, gx, gy, gw, gh, 0.05, 0.5);
-        // shelves and counters
+        shade(g, gx, gy, gw, gh, 0.15, 0.7);
+        // depth: the back of the shop is darker than the glass
+        const dg = g.createRadialGradient(gx + gw / 2, gy + gh * 0.2, 4, gx + gw / 2, gy + gh * 0.4, gw * 0.7);
+        dg.addColorStop(0, 'rgba(0,0,0,0)');
+        dg.addColorStop(1, 'rgba(0,0,0,0.55)');
+        g.fillStyle = dg;
+        g.fillRect(gx, gy, gw, gh);
+        // ceiling light tubes
+        g.fillStyle = 'rgba(255,250,235,0.9)';
+        for (let lx = gx + 14; lx < gx + gw - 20; lx += 42) g.fillRect(lx, gy + 5, 22, 2);
+        // shelves with stock on them
+        const st = rand(Math.floor(gx * 13 + gw));
         for (let s = 0; s < 3; s++) {
-          g.fillStyle = 'rgba(0,0,0,0.45)';
-          g.fillRect(gx + 6, gy + gh * (0.35 + s * 0.2), gw - 12, 3);
+          const sy = gy + gh * (0.35 + s * 0.2);
+          for (let ix = gx + 6; ix < gx + gw - 8; ix += 3 + st() * 5) {
+            const ih = 3 + st() * 8;
+            const hue = Math.floor(st() * 360);
+            g.fillStyle = `hsla(${hue},${25 + st() * 35}%,${18 + st() * 30}%,0.85)`;
+            g.fillRect(ix, sy - ih, 2 + st() * 4, ih);
+          }
+          g.fillStyle = 'rgba(0,0,0,0.55)';
+          g.fillRect(gx + 6, sy, gw - 12, 3);
         }
         g.fillStyle = 'rgba(0,0,0,0.6)';
         g.fillRect(gx + gw * 0.1, gy + gh * 0.7, gw * 0.5, gh * 0.3);
@@ -448,6 +465,29 @@ function textTexture(text: string, fg: string, bg: string, w = 512, h = 128): TH
   g.textAlign = 'center';
   g.textBaseline = 'middle';
   g.fillText(text, w / 2, h / 2 + 4);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+/** Road paint that has been driven over for years: speckled, scuffed, with gaps. */
+function wornPaint(): THREE.CanvasTexture {
+  const r = rand(4242);
+  const [c, g] = canvas2d(128, 256);
+  g.fillStyle = '#ffffff';
+  g.fillRect(0, 0, 128, 256);
+  for (let i = 0; i < 2600; i++) {
+    const v = Math.floor(r() * 120);
+    g.fillStyle = `rgba(${v},${v},${v},${0.15 + r() * 0.5})`;
+    g.fillRect(r() * 128, r() * 256, 1 + r() * 3, 1 + r() * 3);
+  }
+  for (let i = 0; i < 14; i++) {
+    // tyre scuffs and missing chunks
+    g.fillStyle = `rgba(0,0,0,${0.35 + r() * 0.5})`;
+    g.beginPath();
+    g.ellipse(r() * 128, r() * 256, 6 + r() * 26, 3 + r() * 14, r() * 3, 0, Math.PI * 2);
+    g.fill();
+  }
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   return t;
@@ -734,8 +774,8 @@ const GRADE = {
     flash: { value: 0 },
     sat: { value: 0.85 },
     letterbox: { value: 0 },
-    aberr: { value: 0.006 },
-    grain: { value: 0.07 },
+    aberr: { value: 0.0012 },
+    grain: { value: 0.035 },
     fade: { value: 0 },
     red: { value: 0 },
     aspect: { value: 1.7 },
@@ -769,19 +809,20 @@ const GRADE = {
         vec3 br = max(a - 0.82, 0.0) + max(b - 0.82, 0.0);
         streak += br * (1.0 - float(i) / 8.0) * 2.0;
       }
-      c += dot(streak, vec3(0.33)) * vec3(0.35, 0.62, 1.0) * 0.22;
+      c += dot(streak, vec3(0.33)) * vec3(0.35, 0.62, 1.0) * 0.08;
       // bleach bypass: overlay the image with its own luminance
       float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
       vec3 lum = vec3(l);
       vec3 ov = mix(2.0 * c * lum, 1.0 - 2.0 * (1.0 - c) * (1.0 - lum), step(0.5, lum));
-      c = mix(c, ov, 0.55);
+      c = mix(c, ov, 0.2);
       // split toning: teal shadows, warm highlights
       l = dot(c, vec3(0.2126, 0.7152, 0.0722));
       c += vec3(-0.025, 0.012, 0.05) * (1.0 - smoothstep(0.0, 0.5, l));
       c += vec3(0.035, 0.018, -0.015) * smoothstep(0.5, 1.0, l);
       // contrast curve with crushed blacks
       c = clamp(c, 0.0, 1.0);
-      c = smoothstep(0.008, 0.98, c);
+      c = smoothstep(0.012, 1.0, c) * 0.55 + c * 0.45;
+      c = pow(c, vec3(1.1));
       // desaturate (lower when busted)
       l = dot(c, vec3(0.2126, 0.7152, 0.0722));
       float beacon = smoothstep(0.08, 0.3, c.r - max(c.g, c.b));
@@ -868,7 +909,7 @@ export class HeatScene {
     this.sky = this.buildSky();
     this.buildEnv();
 
-    sc.add(new THREE.HemisphereLight(0x5a6e88, 0x14100c, 1.25));
+    sc.add(new THREE.HemisphereLight(0x5a6e88, 0x14100c, 0.95));
     this.moon = new THREE.DirectionalLight(0xb8ccff, 0.15);
     this.moon.position.set(-200, 300, -100);
     sc.add(this.moon);
@@ -885,12 +926,12 @@ export class HeatScene {
     sc.add(this.player.group);
     // neon underglow: a soft pool of light on the road under the car
     const under = new THREE.Mesh(
-      new THREE.PlaneGeometry(4.2, 7.2).rotateX(-Math.PI / 2),
-      new THREE.MeshBasicMaterial({ map: this.glow, color: new THREE.Color(0x2a9dff).multiplyScalar(1.6), transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false }),
+      new THREE.PlaneGeometry(3.4, 6.2).rotateX(-Math.PI / 2),
+      new THREE.MeshBasicMaterial({ map: this.glow, color: new THREE.Color(0x2a9dff).multiplyScalar(0.55), transparent: true, opacity: 0.6, blending: THREE.AdditiveBlending, depthWrite: false }),
     );
     under.position.y = 0.07;
     this.player.group.add(under);
-    const tube = new THREE.MeshBasicMaterial({ color: new THREE.Color(0x4ab4ff).multiplyScalar(3) });
+    const tube = new THREE.MeshBasicMaterial({ color: new THREE.Color(0x4ab4ff).multiplyScalar(1.3) });
     for (const sx of [-0.9, 0.9]) {
       const t = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 3.4), tube);
       t.position.set(sx, 0.22, 0);
@@ -905,9 +946,9 @@ export class HeatScene {
     tail.position.set(0, 0.7, -3);
     this.player.group.add(tail);
 
-    const ag = new THREE.ConeGeometry(0.4, 1.2, 3);
+    const ag = new THREE.ConeGeometry(0.26, 0.8, 3);
     ag.rotateX(Math.PI / 2);
-    this.arrow = new THREE.Mesh(ag, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85 }));
+    this.arrow = new THREE.Mesh(ag, new THREE.MeshBasicMaterial({ color: 0xffe2b0, transparent: true, opacity: 0.55 }));
     sc.add(this.arrow);
 
     for (let i = 0; i < 2; i++) {
@@ -1003,7 +1044,7 @@ export class HeatScene {
 
     this.composer = new EffectComposer(this.renderer);
     this.composer.addPass(new RenderPass(sc, this.camera));
-    this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.7, 0.55, 0.86);
+    this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.42, 0.22, 0.9);
     this.composer.addPass(this.bloom);
     this.composer.addPass(new OutputPass());
     this.grade = new ShaderPass(GRADE);
@@ -1116,7 +1157,8 @@ export class HeatScene {
     }
     const dash = new THREE.PlaneGeometry(0.25, 3);
     dash.rotateX(-Math.PI / 2);
-    const dashMat = new THREE.MeshStandardMaterial({ color: 0x8a7a40, roughness: 0.5 });
+    const wornD = wornPaint();
+    const dashMat = new THREE.MeshStandardMaterial({ color: 0x7a6a38, map: wornD, alphaMap: wornD, transparent: true, depthWrite: false, roughness: 0.65 });
     const count = (G + 1) * G * 6 * 2;
     const inst = new THREE.InstancedMesh(dash, dashMat, count);
     const m = new THREE.Matrix4();
@@ -1186,11 +1228,11 @@ export class HeatScene {
       return mat;
     });
     const shop = shopfronts(r);
-    const shopMat = new THREE.MeshStandardMaterial({ color: 0x3a3a3a, map: shop.map, emissiveMap: shop.emissive, emissive: 0xffffff, emissiveIntensity: 0.4, roughness: 0.35, metalness: 0.1 });
+    const shopMat = new THREE.MeshStandardMaterial({ color: 0x3a3a3a, map: shop.map, emissiveMap: shop.emissive, emissive: 0xffffff, emissiveIntensity: 0.3, roughness: 0.35, metalness: 0.1 });
     const trim = new THREE.MeshStandardMaterial({ color: 0x202126, roughness: 0.75, metalness: 0.3 });
     const clutter = new THREE.MeshStandardMaterial({ color: 0x34363c, roughness: 0.6, metalness: 0.5 });
     const kerb = new THREE.MeshStandardMaterial({ color: 0x1c1d21, roughness: 0.6, metalness: 0.2 });
-    const neonMats = NEON.map((c) => new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(3.2) }));
+    const neonMats = NEON.map((c) => new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(1.8) }));
     const crownMats = [new THREE.MeshBasicMaterial({ color: new THREE.Color(0xd8e6ff).multiplyScalar(1.6) }), new THREE.MeshBasicMaterial({ color: new THREE.Color(0xffc47a).multiplyScalar(1.6) })];
     const red = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xff2020).multiplyScalar(3) });
     const dr = rand(99);
@@ -1608,7 +1650,8 @@ export class HeatScene {
    */
   private buildIntersections() {
     const stripe = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
-    const zebraMat = new THREE.MeshStandardMaterial({ color: 0xb4b2aa, roughness: 0.55, metalness: 0.05 });
+    const worn = wornPaint();
+    const zebraMat = new THREE.MeshStandardMaterial({ color: 0x8e8c86, map: worn, alphaMap: worn, transparent: true, depthWrite: false, roughness: 0.7, metalness: 0 });
     const max = (G + 1) * (G + 1) * 4 * 14;
     const zebra = new THREE.InstancedMesh(stripe, zebraMat, max);
     const m = new THREE.Matrix4();
@@ -1634,8 +1677,8 @@ export class HeatScene {
     this.scene.add(zebra);
 
     const iron = new THREE.MeshStandardMaterial({ color: 0x1c1d21, metalness: 0.7, roughness: 0.45 });
-    const redLit = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xff2a1a).multiplyScalar(3) });
-    const greenLit = new THREE.MeshBasicMaterial({ color: new THREE.Color(0x2affa0).multiplyScalar(2.4) });
+    const redLit = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xff2a1a).multiplyScalar(1.5) });
+    const greenLit = new THREE.MeshBasicMaterial({ color: new THREE.Color(0x2affa0).multiplyScalar(1.2) });
     const geos: THREE.BufferGeometry[] = [];
     const reds: THREE.BufferGeometry[] = [];
     const greens: THREE.BufferGeometry[] = [];
@@ -1653,7 +1696,7 @@ export class HeatScene {
           [px, pz + 5.2, !xRed],
         ] as const) {
           geos.push(boxAt(hx, 5.75, hz, 0.42, 1.15, 0.42));
-          const lamp = boxAt(hx, red ? 6.1 : 5.4, hz, 0.46, 0.24, 0.46);
+          const lamp = boxAt(hx, red ? 6.1 : 5.4, hz, 0.3, 0.22, 0.3);
           (red ? reds : greens).push(lamp);
           this.reflectSpots.push({ x: hx, z: hz, color: new THREE.Color(red ? 0xff2a1a : 0x2affa0).multiplyScalar(0.5), w: 1.4, l: 24 });
         }
@@ -1675,13 +1718,13 @@ export class HeatScene {
     pole.translate(0, 4.5, 0);
     const poles = new THREE.InstancedMesh(pole, new THREE.MeshStandardMaterial({ color: 0x1f2024, metalness: 0.8, roughness: 0.4 }), nodes.length);
     const head = new THREE.BoxGeometry(1.4, 0.22, 0.5);
-    const heads = new THREE.InstancedMesh(head, new THREE.MeshBasicMaterial({ color: new THREE.Color(0xffa050).multiplyScalar(3.2) }), nodes.length);
+    const heads = new THREE.InstancedMesh(head, new THREE.MeshBasicMaterial({ color: new THREE.Color(0xffb070).multiplyScalar(1.9) }), nodes.length);
     const pool = new THREE.PlaneGeometry(20, 20);
     pool.rotateX(-Math.PI / 2);
-    const pools = new THREE.InstancedMesh(pool, new THREE.MeshBasicMaterial({ map: this.glow, color: 0xff8a3a, transparent: true, opacity: 0.24, blending: THREE.AdditiveBlending, depthWrite: false }), nodes.length);
+    const pools = new THREE.InstancedMesh(pool, new THREE.MeshBasicMaterial({ map: this.glow, color: 0xff8a3a, transparent: true, opacity: 0.16, blending: THREE.AdditiveBlending, depthWrite: false }), nodes.length);
     const cone = new THREE.CylinderGeometry(0.3, 4.5, 9, 16, 1, true);
     cone.translate(0, -4.5, 0);
-    const cones = new THREE.InstancedMesh(cone, new THREE.MeshBasicMaterial({ color: 0xff9a50, transparent: true, opacity: 0.022, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }), nodes.length);
+    const cones = new THREE.InstancedMesh(cone, new THREE.MeshBasicMaterial({ color: 0xff9a50, transparent: true, opacity: 0.03, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.FrontSide }), nodes.length);
     const m = new THREE.Matrix4();
     nodes.forEach(([x, z], i) => {
       this.reflectSpots.push({ x: x - 0.6, z: z - 0.6, color: new THREE.Color(0xff9a48), w: 2.2, l: 26 });
@@ -2007,10 +2050,10 @@ export class HeatScene {
     g.add(new THREE.Mesh(geo.tail, brake));
     // light on the wet road: red behind, a soft white pool ahead
     if (!this.carGlowRed) {
-      this.carGlowRed = new THREE.MeshBasicMaterial({ map: this.glow, color: new THREE.Color(0xff1a24).multiplyScalar(0.9), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
-      this.carGlowWhite = new THREE.MeshBasicMaterial({ map: this.glow, color: new THREE.Color(0xfff0d8).multiplyScalar(0.35), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
+      this.carGlowRed = new THREE.MeshBasicMaterial({ map: this.glow, color: new THREE.Color(0xff1a24).multiplyScalar(0.3), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
+      this.carGlowWhite = new THREE.MeshBasicMaterial({ map: this.glow, color: new THREE.Color(0xfff0d8).multiplyScalar(0.14), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
     }
-    const redPool = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 3.6).rotateX(-Math.PI / 2), this.carGlowRed);
+    const redPool = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 2.8).rotateX(-Math.PI / 2), this.carGlowRed);
     redPool.position.set(0, 0.06, spec.tail[1] - 1.4);
     redPool.renderOrder = -1;
     g.add(redPool);
