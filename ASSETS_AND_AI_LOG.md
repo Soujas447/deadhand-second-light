@@ -13,7 +13,13 @@ The competition asks that every tool, model and API is listed with what it did, 
 | Ambience and SFX | Synthesised live with Web Audio | Original | Dec 2026 |
 | Reverb impulse | Generated noise decay in code | Original | Dec 2026 |
 | Adversary voice | ElevenLabs TTS via `scripts/render-voice.ts` | **Rendered 23 Dec 2026**: 292 lines (274 first, 18 added the same day), premade voice *River* (`SAz9YHcvj6GT2YYXdXww`), model `eleven_v4_turbo`, 6,530 credits in total on the owner's **Free** plan. The subscription page listed a commercial licence for speech on Free at render time; attribution is shown on the title screen ("VOICE · ELEVENLABS"). Re-verify ElevenLabs terms before any commercial use. | — |
+| HEAT police-AI radio voice | ElevenLabs TTS via `scripts/render-voice.ts --heat` | **Rendered 28 Dec 2026**: 34 lines (1,483 characters), same voice *River* and model `eleven_v4_turbo`, Free plan. Played through a Web Audio radio filter. | 28 Dec 2026 |
+| HEAT city, buildings, window interiors, road paint, lights, grade | Built in code (`src/heat/scene.ts`) | Original | Dec 2026 |
+| HEAT engine, siren and squelch sounds | Synthesised live with Web Audio (`src/heat/sound.ts`) | Original | Dec 2026 |
+| Asphalt, concrete, red brick textures; *Potsdamer Platz* HDRI | Poly Haven (polyhaven.com), see `public/textures/CREDITS.txt` | **CC0** (public domain) | Dec 2026 |
+| Hero car (*V12 Goblin* by ollitei) | Sketchfab, see `public/models/CREDITS.txt` | **CC BY 4.0**, credited on the title screen; repainted, materials rebuilt | 28 Dec 2026 |
+| Police and traffic cars (by Daniel Zhabotinsky) | Sketchfab, see `public/models/CREDITS.txt` | **CC BY 4.0**, credited on the title screen; merged, repainted | 28 Dec 2026 |
 | Typography | System font stacks only (no web fonts shipped) | n/a | — |
 | three.js | npm `three@0.188.0` | MIT | — |
 
-No assets from GTA or any other game, and no stock assets.
+No assets from GTA or any other game, and no real car brands. The only third-party assets are the CC0 textures and CC BY 4.0 car models above.

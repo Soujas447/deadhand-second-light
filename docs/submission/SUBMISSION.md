@@ -7,9 +7,9 @@ Everything the submission form asks for, ready to paste. The requirements come f
 |---|---|---|---|
 | 1 | Project title (≤ 80 chars) | ✅ ready | below |
 | 2 | Summary (≤ 280 chars) | ✅ ready | below |
-| 3 | Cover image | ✅ ready | [`cover.png`](cover.png) (1920×1080, a real in-game frame) |
+| 3 | Cover image | ⚠️ shows the classic duel, re-capture from HEAT | [`cover.png`](cover.png) (1920×1080, a real in-game frame) |
 | 4 | Technologies used | ✅ ready | below |
-| 5 | PDF presentation (one file, ≤ 50 MB) | ✅ ready | [`DEADHAND-deck.pdf`](DEADHAND-deck.pdf) |
+| 5 | PDF presentation (one file, ≤ 50 MB) | ⚠️ describes the classic duel, update for HEAT | [`DEADHAND-deck.pdf`](DEADHAND-deck.pdf) |
 | 6 | YouTube link, video ≤ 5 min | ❌ **you record it** | script and shot list: [`VIDEO_SCRIPT.md`](VIDEO_SCRIPT.md) |
 | 7 | Demo: playable build, free for judges | ✅ live | https://soujas447.github.io/deadhand-second-light/ |
 | 8 | Public GitHub repo, README on how to run it and how AI was used | ✅ live | https://github.com/Soujas447/deadhand-second-light |
@@ -21,16 +21,16 @@ Everything the submission form asks for, ready to paste. The requirements come f
 DEADHAND: SECOND LIGHT
 ```
 
-## 2. Summary (255 characters)
+## 2. Summary
 
 ```
-Five rounds. One machine that learns how you think. Fire, bluff or back off: it seals a guess of your move before you choose, calls out your lies, leaks tells of its own and remembers you next time. Fully voiced with ElevenLabs. Plays free in the browser.
+Rob five banks in one night. A police AI learns your getaways, seals its roadblock plan with SHA-256 and taunts you over a radio voiced with ElevenLabs. Call your shot, fake it out, get greedy. Be predictable and it will be waiting. Free in the browser.
 ```
 
 ## 4. Technologies used
 
 ```
-TypeScript (strict), three.js / WebGL2 with custom GLSL shaders, Web Audio API (all music and sound synthesised at runtime), Web Crypto (SHA-256 commit-reveal), Vite, Vitest, ElevenLabs text-to-speech (eleven_v4_turbo, voice "River", 292 pre-rendered lines), Claude Code (Claude Opus 5.5), GitHub Actions + GitHub Pages
+TypeScript (strict), three.js / WebGL2 with custom GLSL shaders (interior-mapped windows, photographic grade, bloom), glTF car models, Web Audio API (engine, sirens and radio filter synthesised at runtime), Web Crypto (SHA-256 sealed police plans), Vite, Vitest, ElevenLabs text-to-speech (eleven_v4_turbo, voice "River", 34 police-radio lines + 292 classic-duel lines, all pre-rendered), Claude Code (Claude Opus 5.5), Poly Haven CC0 textures, Sketchfab CC BY 4.0 car models, GitHub Actions + GitHub Pages
 ```
 
 ## ElevenLabs question (optional)
@@ -38,7 +38,7 @@ TypeScript (strict), three.js / WebGL2 with custom GLSL shaders, Web Audio API (
 The form's exact question was not visible when this was written. Adjust the answer to fit it.
 
 ```
-ElevenLabs is the machine's voice: the only character in the game. The adversary can only say sentences from a closed, enumerable catalog that is built from what you actually did ("You said that in the third round. You lied."). That catalog is pre-rendered once: 292 lines with the premade voice River on eleven_v4_turbo, about 6,500 credits in total. So judges hear a fully voiced opponent with no API key, no per-second cost and no network dependency on ElevenLabs. A script (scripts/render-voice.ts) renders only the lines that are missing, and the key never reaches the browser. The voice carries the game: it greets returning players with their history, gloats when it guesses your move ("Three times now. I can see you.") and admits when you fool it. With the audio removed, the game falls back to subtitles.
+ElevenLabs is the voice of DEADHAND, the police AI you are running from. It can only say lines from a fixed list, so the whole list is pre-rendered once with the premade voice River on eleven_v4_turbo: 34 police-radio lines for HEAT and 292 lines for the classic duel, about 8,000 credits in total. Judges hear it with no API key and no calls to ElevenLabs. The lines play through a radio filter in Web Audio. The voice is how the AI shows what it is thinking: it names its projection at the alarm ("My projection: the Docks. Roadblock placed."), calls out your habits ("You always run for the Docks."), and breaks when you fool it ("Not the Docks... Recalculating. All units, turn around!"). A script (scripts/render-voice.ts --heat) renders only missing lines; the key never reaches the browser.
 ```
 
 ## Before you press submit
@@ -46,4 +46,5 @@ ElevenLabs is the machine's voice: the only character in the game. The adversary
 - [ ] Record and upload the video (unlisted or public), then paste the YouTube link. Mention ElevenLabs in it: this counts for the ElevenLabs prize.
 - [ ] Play the live link once more in a fresh browser (incognito) on the day you submit.
 - [ ] Delete the ElevenLabs API key "deadhand-voice" in your ElevenLabs account. The voice is already rendered, so the key is no longer needed.
+- [ ] Push the latest local commits so the live site has the current HEAT build, then re-capture `cover.png` and the PDF deck from it (they still show the classic duel).
 - [ ] Optional but strong for "Gameplay": have 3–5 people play it, and write down what they said and whether they pressed "Try again".

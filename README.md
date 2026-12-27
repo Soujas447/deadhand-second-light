@@ -1,5 +1,87 @@
 # DEADHAND: SECOND LIGHT
 
+*A night of bank jobs against a police AI that learns your getaways, and tells you so over the radio.*
+
+The main mode is **DEADHAND: HEAT**. You rob five banks in one night. After each job the police AI predicts which of the four exits out of the city you will use and puts roadblocks there. It learns only from your real getaways, so the way to win is to stop being predictable.
+
+**How a bank job works:**
+
+1. **Rob.** Drive to the bank. The alarm goes off. Over the radio the police AI says where it thinks you will go: *"Alarm. My projection: the Docks. Roadblock placed."* Its plan is sealed with SHA-256 before you move and checked when you escape.
+2. **Call your shot.** For the first 6.5 seconds of the chase, press **1–4** to bet on the exit you will use. Escape there and the cash pays **×2**.
+3. **Get greedy?** The **hot bag** fills while the chase lasts, faster with every heat star (one more star every 20 s, up to 5; each star adds a police car). Escape to bank it. Get busted or wrecked and you lose the bag.
+4. **Trick the police.** Head for one exit until they commit (**THEY BIT**: slow motion and a nitro refill), then switch. Fooling the sealed prediction (**OUTSMARTED**) and baiting the live units (**BAITED**) each pay ×1.5.
+5. **Escape all five** for a **CLEAN NIGHT** and a $25,000 bonus.
+
+**The voice.** The police AI talks on a filtered radio: 34 lines pre-rendered with ElevenLabs. It names your habits (*"You always run for the Docks."*), reacts when you fool it (*"Not the Docks... Recalculating. All units, turn around!"*) and calls the bust.
+
+**Daily heist.** Press **D** on the title screen: the same city for everyone that day, against a police AI with a fresh file, so scores can be compared. It never touches your own police file.
+
+Built for the **Starfield Labs Ultimate AI Game Hackathon** (deadline 31 Jan 2027, 22:59 UTC). See [COMPETITION_INTELLIGENCE.md](COMPETITION_INTELLIGENCE.md).
+
+## Play
+
+- **Play it now:** https://soujas447.github.io/deadhand-second-light/ (free, no login, no key; best with headphones on a desktop browser)
+- **Run locally:** Node 20+.
+  ```bash
+  npm install
+  npm run dev        # http://localhost:5173
+  npm run build      # static site in dist/ (HTTPS recommended for SHA-256 seals)
+  ```
+- **Controls (HEAT):** **W A S D** or the arrow keys to drive, **1–4** to call your shot, **Shift** for the shockwave when nitro is full, **E** for GHOST, **R** to reset the car, **M** to mute. **Enter** starts a night, **D** starts the daily heist.
+- **Other modes:** `?classic` plays the original five-round duel against the machine (described further down), `?lanes` plays the lane arcade.
+- Requires WebGL2: any current Chrome, Edge, Firefox or Safari. The first load downloads about 45 MB (car models, textures and voice).
+
+## How AI is used
+
+| Where | Tool / model | What it did |
+|---|---|---|
+| Pipeline: engineering | **Claude Code** (Claude Opus 5.5) | Designed and wrote the game logic, police AI, renderer, shaders, audio, UI, tests, simulation harness and docs, and iterated on visuals by inspecting rendered screenshots. |
+| Pipeline: voice | **ElevenLabs** text-to-speech (`scripts/render-voice.ts`) | Pre-rendered every line the game can say: **34 police-radio lines for HEAT** (28 Dec 2026, `--heat`) and **292 lines for the classic duel** (23 Dec 2026). Voice *River*, model `eleven_v4_turbo`, about 8,000 credits in total. Judges hear it with no key and no calls to ElevenLabs. |
+| In the game: the police AI (HEAT) | Original probabilistic model, no runtime LLM (`src/heat/brain.ts`) | Before each chase it weighs five ideas about you (unpredictable, favourite exit, same as last time, nearest exit, a pattern), each scored by how well it predicted you before it saw the answer. It blocks the most likely exits, seals that plan with SHA-256, then reads the direction you drive and sends units live. Its memory is kept between visits (localStorage). |
+| In the game: the adversary (classic) | Original probabilistic AI, no runtime LLM (`src/ai/`) | A 6-model Bayesian belief system, an expected-utility strategy and dialogue built from what you actually did. Details below. |
+
+### Does the police AI really learn? Measured, not claimed
+
+`npx tsx scripts/heat-eval.ts` plays **SIMULATED** players (scripts, not people) against the learning police and against police that block at random. "Blocked" means the exit the player chose had the roadblock. From [docs/HEAT_EVAL.md](docs/HEAT_EVAL.md):
+
+| Simulated player | Random police | Learning police |
+|---|---|---|
+| Favourite exit (Docks 80%) | 25% | **61%** |
+| Always the nearest exit | 24% | **76%** |
+| Same as last time (75%) | 25% | **60%** |
+| Rotates Bridge → Tunnel → Docks → Highway | 25% | **48%** |
+| Nearest or 2nd nearest | 25% | 37% |
+| Avoids last exit, else random | 26% | 27% |
+| Random (control) | 26% | 26% |
+
+Against habits it blocks you far more often than chance; against a random player, where there is nothing to learn, it does no better than random. No human playtests have been run yet.
+
+## Voice (ElevenLabs)
+
+Every line the game can say comes from a fixed list (`src/heat/radio.ts` for HEAT, `src/ai/phrases.ts` for the classic duel), so the whole list is rendered once:
+
+```bash
+npx tsx scripts/voice-check.ts                     # read-only: credits left, voices
+npx tsx scripts/render-voice.ts --heat             # dry run for the HEAT radio lines
+npx tsx scripts/render-voice.ts --heat --yes       # render missing lines to public/voice/heat/
+npm run voice:render -- --yes                      # classic duel lines to public/voice/
+```
+
+In HEAT the lines play through a radio filter (band-pass, light distortion, squelch clicks). If the audio is missing, the lines still show as text. The key lives in `.env.local` (gitignored) and never reaches the browser.
+
+## Graphics and third-party assets
+
+The city, buildings, interiors seen through windows, road paint, lights and the post-processing grade are built in code. These assets come from others and are credited in the game and in the files below:
+
+- **Textures and light probe:** Poly Haven (asphalt, concrete, red brick, the *Potsdamer Platz* HDRI), **CC0**. See [public/textures/CREDITS.txt](public/textures/CREDITS.txt).
+- **Car models:** the hero car (*V12 Goblin* by ollitei) and the police and traffic cars (by Daniel Zhabotinsky), from Sketchfab, **CC BY 4.0**, repainted and reworked. See [public/models/CREDITS.txt](public/models/CREDITS.txt).
+
+No assets from any existing game. No real car brands.
+
+---
+
+## The classic duel (`?classic`)
+
 *A three-minute cinematic psychological thriller. One colossal monolith. One adversary that learns how you think.*
 
 Two sides. Five rounds. Each round you both choose in secret:
@@ -55,31 +137,8 @@ I lied 3× · it lied 4× · caught its tell 2×
 
 \*Only while the bluffer still has credibility (lost when exposed) **and** a warhead left. Tension: +20 per escalation, +8 per signal, −8 per stand-down; at 100 the Deadhand fires. Full rules: [docs/GAME_RULES.md](docs/GAME_RULES.md).
 
-Built for the **Starfield Labs Ultimate AI Game Hackathon** (deadline 31 Jan 2027, 22:59 UTC). See [COMPETITION_INTELLIGENCE.md](COMPETITION_INTELLIGENCE.md).
 
-## Play
-
-- **Play it now:** https://soujas447.github.io/deadhand-second-light/ (free, no login, no key; best with headphones on a desktop browser)
-- **Run locally:** Node 20+.
-  ```bash
-  npm install
-  npm run dev        # http://localhost:5173
-  npm run build      # static site in dist/ — host anywhere (HTTPS recommended for SHA-256 seals)
-  ```
-- **Controls:** to speak, press **1 / 2 / 3** (or click). To commit, press **1 / 2 / 3** (or click) to select, then **hold** for a moment. Hold **Space** to skip the intro. **M** mutes. **`** opens the developer overlay.
-- **URL flags:** `?dev` opens the overlay, `?skip` skips the intro, `?q=low|medium|high` forces quality.
-- Requires WebGL2: any current Chrome, Edge, Firefox or Safari. Tested on an Intel UHD integrated GPU.
-
-## How AI is used
-
-| Where | Tool / model | What it did |
-|---|---|---|
-| Pipeline: engineering | **Claude Code** (Claude Opus 5.5) | Designed and wrote the engine, adversary, renderer, GLSL shaders, audio synthesis, UI, tests, simulation harness and docs, and iterated on visuals by inspecting rendered screenshots. |
-| Pipeline: voice | **ElevenLabs** text-to-speech (`scripts/render-voice.ts`) | Pre-renders the adversary's entire vocabulary: **292 lines, rendered 23 Dec 2026** with the voice *River* on `eleven_v4_turbo` (6,530 credits in total). One voice, three persona deliveries. Judges hear it with no key and no network calls to ElevenLabs. |
-| In the game: the adversary | Original probabilistic AI (no runtime LLM) | Behavioural memory, a 6-model Bayesian belief system with explicit uncertainty (including whether *you* keep your word), an expected-utility strategy over (move × spoken claim), state-driven character evolution, and dialogue grounded in recorded evidence. |
-| In the game: art, sound, music | Procedural, generated in code | Every texture, the terrain, the monolith, the sky, the score and every sound effect are synthesised at runtime. There are no third-party assets. |
-
-### Is the adversary actually adaptive? Measured, not claimed
+### Is the classic adversary actually adaptive? Measured, not claimed
 
 `npm run eval` plays 500 seeded matches per scripted player type against the adaptive adversary and against a **baseline with the same rules and utility but no memory**. From [docs/EVALUATION.md](docs/EVALUATION.md):
 
@@ -107,36 +166,24 @@ The developer overlay (**`**) shows live beliefs with uncertainty, model weights
 - **Run B (change):** stand down twice, then switch to signalling. Its prediction collapses back toward uncertainty, it detects the shift ("Until the third round, you stood down. Then you signalled."), and it calls your bluff in the final round.
 - **Memory:** play again. It remembers you across encounters (localStorage) and opens with what you did last time. "Make it forget you" on the end screen clears it.
 
-## Voice (ElevenLabs)
-
-The adversary can only say sentences from `src/ai/phrases.ts`, so the full catalog can be rendered once:
-
-```bash
-npm run voice:list                       # every line it can say
-npx tsx scripts/voice-check.ts           # read-only: credits left, model cost, voices
-npm run voice:render                     # dry run (reads .env.local, see .env.example)
-npm run voice:render -- --yes            # render missing lines to public/voice/ (idempotent)
-```
-
-The game loads `public/voice/manifest.json` if present. With no manifest it plays subtitles paced like speech, with a faint carrier tone. It never waits more than 2.5 s on the network. Delivery settings depend on the persona only, never on whether the line is a lie. The game's deliberate tells (below) are a separate, designed mechanic. The key lives in `.env.local` (gitignored) and never reaches the client.
-
 ## Documentation
 
-- [docs/GAME_RULES.md](docs/GAME_RULES.md): formal rules, outcome matrix, edge cases
+- [docs/HEAT_EVAL.md](docs/HEAT_EVAL.md): police AI evaluation (simulated players)
+- [docs/GAME_RULES.md](docs/GAME_RULES.md): formal rules of the classic duel
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): subsystems, contracts, rendering pipeline, design decisions
-- [docs/EVALUATION.md](docs/EVALUATION.md): generated adaptation report
-- [docs/ROADMAP.md](docs/ROADMAP.md): status and remaining work
+- [docs/EVALUATION.md](docs/EVALUATION.md): classic adversary adaptation report
 - [ASSETS_AND_AI_LOG.md](ASSETS_AND_AI_LOG.md): every asset and AI tool, with licence notes
-- [docs/submission/](docs/submission/SUBMISSION.md): the hackathon submission kit: form text, cover image, PDF deck and video script. The cover and deck use real in-game frames, captured with `scripts/shots.mjs` (headless Chromium, no extra packages).
+- [docs/submission/](docs/submission/SUBMISSION.md): the hackathon submission kit (form text, cover, deck, video script)
 
 ## What was reused
 
-Libraries only: three.js (MIT), Vite, TypeScript, Vitest and tsx. The game itself was written for this hackathon.
+Libraries: three.js (MIT), Vite, TypeScript, Vitest and tsx. Assets: the CC0 textures and CC BY 4.0 car models listed above. The game itself was written for this hackathon.
 
 ## Tests
 
 ```bash
-npm test          # 72 tests: rules, fairness, beliefs, grounding, determinism, adaptation, replay, ladder, daily, cities, orders
+npm test          # 93 tests: HEAT police brain and scoring, classic rules, fairness, beliefs, determinism, adaptation, ladder, daily, orders
 npm run typecheck
-npm run eval      # regenerates docs/EVALUATION.md
+npx tsx scripts/heat-eval.ts   # regenerates docs/HEAT_EVAL.md
+npm run eval                   # regenerates docs/EVALUATION.md
 ```

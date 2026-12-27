@@ -1,4 +1,4 @@
-# Video: script and shot list (target 3:15, limit 5:00)
+# Video: script and shot list (target 3:20, limit 5:00)
 
 The judges score four things: **Gameplay, Use of AI, Technical execution, Architecture and code**. The ElevenLabs prize wants ElevenLabs mentioned in the video. The video hits each one, in that order, using only real footage from the game.
 
@@ -10,23 +10,25 @@ The judges score four things: **Gameplay, Use of AI, Technical execution, Archit
 4. Record the voice-over separately with your own voice, or put the lines below on screen as captions. Both work. Do **not** make it look as if the game's voice says the voice-over lines.
 5. Upload to YouTube as *Unlisted* or *Public*. Paste the link in the form.
 
-Useful keys while recording: **`** opens the AI overlay, **M** mutes, hold **Space** to skip the intro, **F** opens the files, **D** starts today's machine. `?dev` in the URL opens the overlay from the start.
+Useful keys while recording (HEAT): **Enter** starts a night, **D** the daily heist, **1–4** calls your shot, **E** GHOST, **Shift** shockwave, **M** mutes. Play a few nights before recording, always using the same exit, so the police AI has a habit to call out on camera.
 
 ## Shot list
 
 | Time | On screen (real footage) | Voice-over / caption |
 |---|---|---|
-| 0:00–0:12 | Black. The establishing shot fades in: the monolith in the desert. The machine speaks its first lines. | *(no voice-over; let the game's voice play)* |
-| 0:12–0:35 | The How-to-play card, then the three move buttons with their plain words. | "Deadhand is a three-minute standoff against a machine that learns how you think. Five rounds. Each round you both choose in secret: fire for real, bluff, or back off. Both fire, and everyone loses." |
-| 0:35–1:10 | One full round: you speak first ("I will stand down"), it answers, the *IT HAS GUESSED YOUR MOVE · sealed* line, you hold to lock, silence, the reveal, then **IT READ YOU** or **YOU FOOLED IT**, and a city going dark on the horizon. | "Before you choose, it seals a guess of your move, with a SHA-256 hash you can check. At the reveal it opens the guess. Being hard to read is the skill." |
-| 1:10–1:50 | Press **`**: the overlay with live beliefs, confidence, stance and reasons. Then show the table from `docs/EVALUATION.md`, or the deck's evaluation slide. | "This is the AI's real state: a Bayesian model of you, with its uncertainty. We measured it. Against all 14 scripted players, the learning machine beats the same machine with no memory. Against a random player, where there is nothing to learn, the edge almost disappears, as it should." |
-| 1:50–2:15 | A round where it calls out your history ("You said that in the third round. You lied."), with the subtitle visible. | "Every line it speaks comes from what you actually did. It can only say sentences from a fixed catalog, so we rendered the whole catalog once with ElevenLabs: 292 lines, no key in the browser, nothing to pay while judges play." |
-| 2:15–2:45 | An order ticking off on the left, then the end screen: the files typing out, *So close* with the move that would have won, the DEFCON ladder, and **Try again**. Then the title screen with today's machine and the orders. | "Why one more run? Three orders to chase, a secret file for each one, a ladder from DEFCON 5 to breaking the Deadhand, one shared daily machine, and it tells you the exact move that would have won." |
-| 2:45–3:05 | A fast montage: code in the editor (`src/engine`, `src/ai`), the tests passing (`npm test`, 72 tests), the procedural world. | "The engine is deterministic and authoritative. The AI makes its decisions locally, with no live model. Every texture, sound and note of music is generated in code. 72 tests, plus a simulation harness that plays 500 matches per player type." |
-| 3:05–3:15 | The ending light. A card with the title and the link. | "Deadhand: Second Light. Free in your browser. Built with Claude Code and ElevenLabs." |
+| 0:00–0:12 | The city at night, the crimson car rolling up to a bank. The alarm. The radio: *"Alarm. My projection: the Docks. Roadblock placed."* | *(no voice-over; let the game's radio play)* |
+| 0:12–0:35 | The title screen rules (rob, escape, trick the police, call your shot, get greedy), then the first chase starting. | "Deadhand: Heat. Rob five banks in one night. After every job a police AI predicts which of four exits you will use and blocks it. It learns only from how you really drive." |
+| 0:35–1:05 | The CALL YOUR SHOT box: press a number. The chase, the heat stars climbing, the hot bag growing. An escape with **CALLED IT ×2**. | "Bet on your exit in the first seconds and the cash doubles. The longer you stay, the bigger the bag and the more police. Escape to keep it. Get caught and it is gone." |
+| 1:05–1:35 | A fake-out: drive at one exit, **THEY BIT** in slow motion, the radio *"Not the Docks... Recalculating."*, then escape another way. **OUTSMARTED**. | "Its plan is sealed with SHA-256 before you move, and checked when you escape. Make it commit, then switch." |
+| 1:35–2:10 | A new night: the radio says *"You always run for the Docks."* and the roadblock is waiting there. Then the table from `docs/HEAT_EVAL.md`. | "Be predictable and it catches on. Measured against simulated players: it blocks a player with a favourite exit 61% of the time, against 25% for random roadblocks. Against a random player it does no better than chance, because there is nothing to learn." |
+| 2:10–2:35 | A few radio lines in a row, with the radio text box visible. | "Every line the police AI can say comes from a fixed list, so we rendered all of it once with ElevenLabs and run it through a radio filter. No key in the browser, nothing to pay while judges play." |
+| 2:35–2:55 | Close shots: the hero car, a police cruiser with its lightbar, lit rooms behind office windows, the street at night. | "The city is built in code, with interior-mapped windows and a photographic grade. Textures from Poly Haven, car models from Sketchfab creators under CC BY, credited in the game." |
+| 2:55–3:10 | Code in the editor (`src/heat/brain.ts`), `npm test` passing (93 tests). | "Built with Claude Code. The police brain is a small probabilistic model, not a live language model. 93 tests, plus a simulation harness." |
+| 3:10–3:20 | A CLEAN NIGHT screen if you get one, else the escape panel. A card with the title and link. | "Deadhand: Heat. Free in your browser. Built with Claude Code and ElevenLabs." |
 
 ## Honesty rules for the video
 
 - Show only real gameplay; do not stage outcomes in an editor.
-- Say "measured against scripted bots" for the evaluation numbers, not "against players". No human playtest numbers exist yet.
+- Say "measured against simulated players" for the evaluation numbers, not "against players". No human playtest numbers exist yet.
+- Show the car-model credits (title screen) at least once.
 - Do not say a live AI model is talking. The voice is pre-rendered ElevenLabs audio, and the decisions come from a local probabilistic model.
