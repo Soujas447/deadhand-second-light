@@ -425,6 +425,8 @@ body.arcade-on { cursor: crosshair; }
 .heat-hud .h-job { font-family: var(--cine); font-size: 12px; letter-spacing: 0.5em; color: var(--gold); }
 .heat-hud .h-score { font-weight: 200; font-size: 44px; letter-spacing: 0.04em; font-variant-numeric: tabular-nums; color: #f4efe4; text-shadow: 0 2px 18px rgba(0,0,0,0.7); line-height: 1.1; }
 .heat-hud .h-bag { font-size: 12px; letter-spacing: 0.32em; color: var(--steel); }
+.heat-hud .h-bag.hot { font-size: 12px; color: #ffd28a; margin-top: 4px; }
+.heat-hud .h-bag.hot b { display: block; font-size: 30px; font-weight: 700; letter-spacing: 0.04em; color: #ffc870; text-shadow: 0 0 18px rgba(255,170,60,0.55); font-variant-numeric: tabular-nums; }
 .heat-hud .h-tr { position: absolute; top: 28px; right: 34px; text-align: right; }
 .heat-hud .h-heat { display: flex; gap: 5px; justify-content: flex-end; }
 .heat-hud .h-heat i { width: 3px; height: 26px; background: rgba(233,227,214,0.18); }
@@ -501,6 +503,10 @@ body.arcade-on { cursor: crosshair; }
 .heat-panel .alt a { color: var(--steel); }
 .heat-panel .why { font-family: var(--cine); font-weight: 800; font-size: clamp(60px, 10vw, 130px); letter-spacing: 0.25em; margin: 0.05em 0 0 0.25em; color: var(--crimson); text-shadow: 0 0 60px rgba(212,32,46,0.5); }
 .heat-panel .score { font-family: var(--cond); font-weight: 200; font-size: clamp(56px, 8vw, 104px); color: #f4efe4; text-shadow: 0 0 50px rgba(0,0,0,0.8); letter-spacing: 0.03em; }
+.heat-panel .why.win { color: var(--gold); text-shadow: 0 0 60px rgba(217,183,121,0.55); font-size: clamp(44px, 7vw, 96px); }
+.heat-panel .lost { margin-top: 0.8em; font-family: var(--cine); font-size: 15px; letter-spacing: 0.35em; color: #ff6a6a; }
+.heat-panel .lost.win { color: var(--gold); }
+.heat-panel .lost b { font-weight: 800; }
 .heat-panel .nb { font-family: var(--cine); font-size: 15px; letter-spacing: 0.6em; color: var(--gold); text-shadow: 0 0 20px rgba(217,183,121,0.6); }
 .heat-panel .row { font-family: var(--cond); font-weight: 300; letter-spacing: 0.3em; font-size: 11.5px; color: var(--steel); gap: 32px; }
 .heat-panel .row b { font-weight: 500; font-size: 15px; color: #f4efe4; letter-spacing: 0.08em; }
@@ -532,3 +538,13 @@ body.arcade-on { cursor: crosshair; }
 
 .heat-hud .h-gh i { background: #8fd0ff; }
 .heat-hud .h-gh i.on { background: #e6f6ff; box-shadow: 0 0 16px #8fd0ff; }
+
+/* CALL YOUR SHOT */
+.heat-hud .h-call { position: absolute; left: 50%; top: 22%; transform: translateX(-50%); font-family: var(--cine); font-size: 12px; letter-spacing: 0.3em; color: #ffd28a; opacity: 0; transition: opacity 0.25s; pointer-events: none; text-align: center; text-shadow: 0 1px 10px rgba(0,0,0,0.9); }
+.heat-hud .h-call.show { opacity: 1; }
+.heat-hud .h-call b { color: #fff3dc; }
+.heat-hud .h-call.open { background: rgba(8,8,10,0.72); border: 1px solid rgba(255,200,112,0.55); padding: 14px 22px; box-shadow: 0 0 28px rgba(255,170,60,0.35); }
+.heat-hud .h-call .ch { font-weight: 700; font-size: 15px; letter-spacing: 0.4em; margin-bottom: 10px; color: #ffc870; }
+.heat-hud .h-call span { display: inline-block; margin: 0 9px; color: #f4efe4; letter-spacing: 0.2em; }
+.heat-hud .h-call kbd { display: inline-block; min-width: 18px; margin-right: 6px; padding: 1px 5px; border: 1px solid #ffc870; color: #ffc870; font-family: inherit; }
+.heat-panel .bar .t-call { color: #ff9a3c; }
