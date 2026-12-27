@@ -486,7 +486,7 @@ body.arcade-on { cursor: crosshair; }
 .heat-panel .ak { font-family: var(--cine); font-size: 12px; letter-spacing: 0.6em; color: var(--gold); }
 .heat-panel h1 { font-family: var(--cine); font-weight: 400; font-size: clamp(80px, 13vw, 170px); letter-spacing: 0.32em; margin: 0.05em 0 0.1em 0.32em; color: #f4efe4; text-shadow: 0 0 80px rgba(0,0,0,0.9), 0 0 2px rgba(255,255,255,0.3); background: linear-gradient(180deg, #ffffff 0%, #d9d2c2 55%, #8d8678 100%); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; }
 .heat-panel .tag { font-family: var(--serif) !important; font-style: italic; font-size: 21px !important; color: var(--bone) !important; margin: 0 0 1.6em !important; letter-spacing: 0.02em; }
-.heat-panel .rules { gap: 0; margin: 0 0 1.6em; }
+.heat-panel .rules { gap: 0; margin: 0 0 1.6em; width: min(1080px, 92vw); position: relative; left: 50%; transform: translateX(-50%); }
 .heat-panel .rules div { background: transparent; border: none; border-left: 1px solid rgba(233,227,214,0.18); padding: 4px 22px; max-width: 260px; }
 .heat-panel .rules div:first-child { border-left: none; }
 .heat-panel .rules b { font-family: var(--cine); font-weight: 600; font-size: 12px; letter-spacing: 0.45em; color: var(--gold) !important; }
@@ -540,7 +540,7 @@ body.arcade-on { cursor: crosshair; }
 .heat-hud .h-gh i.on { background: #e6f6ff; box-shadow: 0 0 16px #8fd0ff; }
 
 /* CALL YOUR SHOT */
-.heat-hud .h-call { position: absolute; left: 50%; top: 22%; transform: translateX(-50%); font-family: var(--cine); font-size: 12px; letter-spacing: 0.3em; color: #ffd28a; opacity: 0; transition: opacity 0.25s; pointer-events: none; text-align: center; text-shadow: 0 1px 10px rgba(0,0,0,0.9); }
+.heat-hud .h-call { position: absolute; left: 50%; top: 12%; transform: translateX(-50%); font-family: var(--cine); font-size: 12px; letter-spacing: 0.3em; color: #ffd28a; opacity: 0; transition: opacity 0.25s; pointer-events: none; text-align: center; text-shadow: 0 1px 10px rgba(0,0,0,0.9); }
 .heat-hud .h-call.show { opacity: 1; }
 .heat-hud .h-call b { color: #fff3dc; }
 .heat-hud .h-call.open { background: rgba(8,8,10,0.72); border: 1px solid rgba(255,200,112,0.55); padding: 14px 22px; box-shadow: 0 0 28px rgba(255,170,60,0.35); }

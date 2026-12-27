@@ -31,7 +31,9 @@ const port = 9300 + Math.floor(Math.random() * 500);
 const profile = mkdtempSync(join(tmpdir(), 'dh-shots-'));
 const chrome = spawn(findChrome(), [
   '--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${profile}`,
-  '--window-size=1920,1080', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist',
+  '--window-size=1920,1080', '--ignore-gpu-blocklist',
+  // GPU=1 renders on the real graphics card (sharper HEAT frames); default is software rendering.
+  ...(process.env.GPU ? ['--enable-gpu', '--use-angle=d3d11'] : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader']),
   '--autoplay-policy=no-user-gesture-required', '--mute-audio', '--no-first-run', '--hide-scrollbars', 'about:blank',
 ], { stdio: 'ignore' });
 
@@ -81,7 +83,7 @@ async function waitFor(expr, ms = 120000) {
   const state = await evaluate(`JSON.stringify({ body: document.body.className, round: document.querySelector('.hud .round')?.textContent, hudHidden: document.querySelector('.hud')?.classList.contains('hidden'), ending: !!document.querySelector('.ending'), subs: document.querySelector('.subs')?.textContent, choices: document.querySelector('.choices')?.className })`);
   throw new Error('timed out waiting for: ' + expr + '\nstate: ' + state);
 }
-const KEYS = { Enter: [13, 'Enter', '\r'], Escape: [27, 'Escape', ''], '`': [192, 'Backquote', '`'], f: [70, 'KeyF', 'f'], '1': [49, 'Digit1', '1'], '2': [50, 'Digit2', '2'], '3': [51, 'Digit3', '3'], ' ': [32, 'Space', ' '] };
+const KEYS = { Enter: [13, 'Enter', '\r'], Escape: [27, 'Escape', ''], '`': [192, 'Backquote', '`'], f: [70, 'KeyF', 'f'], '1': [49, 'Digit1', '1'], '2': [50, 'Digit2', '2'], '3': [51, 'Digit3', '3'], '4': [52, 'Digit4', '4'], ' ': [32, 'Space', ' '] };
 async function key(k, holdMs = 40) {
   const [code, codeName, text] = KEYS[k];
   await send('Input.dispatchKeyEvent', { type: 'keyDown', key: k, code: codeName, windowsVirtualKeyCode: code, text });
@@ -125,6 +127,37 @@ async function main() {
       writeFileSync(out, Buffer.from(data, 'base64'));
       console.log('saved', out);
     }
+    return;
+  }
+
+  if (mode === 'heat') {
+    // HEAT: real frames from one bank job, driven by the game's own autopilot
+    // (dev build only: needs window.__dh from `npm run dev`).
+    mkdirSync(out, { recursive: true });
+    const p = (n) => join(out, n);
+    const H = 'window.__dh.director';
+    await send('Page.navigate', { url });
+    await waitFor(`!!window.__dh && ${H}.phase === 'title'`, 180000);
+    await sleep(6000); // models and textures
+    await shot(p('h01-title.png'));
+    await key('Enter');
+    await waitFor(`${H}.phase === 'drive'`, 60000);
+    await evaluate(`${H}.auto = true, true`);
+    const fps = await evaluate('new Promise((r) => { let n = 0; const t0 = performance.now(); const f = () => (++n, performance.now() - t0 < 2000 ? requestAnimationFrame(f) : r(n / 2)); requestAnimationFrame(f); })');
+    console.log('fps', fps);
+    await sleep(1500);
+    await shot(p('h02-drive.png'));
+    await waitFor(`${H}.phase === 'chase'`, 180000);
+    await waitFor(`!!document.querySelector('.h-call.show')`, 20000);
+    await sleep(600);
+    await shot(p('h03-call.png'));
+    const exit = await evaluate(`${H}.autoExit`);
+    await key(String(exit + 1));
+    await sleep(5000);
+    await shot(p('h04-chase.png'));
+    await waitFor(`${H}.phase === 'escaped' || ${H}.phase === 'over'`, 240000);
+    await sleep(2500);
+    await shot(p('h05-result.png'));
     return;
   }
 

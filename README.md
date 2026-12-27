@@ -27,7 +27,7 @@ Built for the **Starfield Labs Ultimate AI Game Hackathon** (deadline 31 Jan 202
   npm run dev        # http://localhost:5173
   npm run build      # static site in dist/ (HTTPS recommended for SHA-256 seals)
   ```
-- **Controls (HEAT):** **W A S D** or the arrow keys to drive, **1–4** to call your shot, **Shift** for the shockwave when nitro is full, **E** for GHOST, **R** to reset the car, **M** to mute. **Enter** starts a night, **D** starts the daily heist.
+- **Controls (HEAT):** **W A S D** or the arrow keys to drive, **Space** to drift, **1–4** to call your shot, **Shift** for the shockwave when nitro is full, **E** for GHOST, **R** to reset the car, **M** to mute. **Enter** starts a night, **D** starts the daily heist.
 - **Other modes:** `?classic` plays the original five-round duel against the machine (described further down), `?lanes` plays the lane arcade.
 - Requires WebGL2: any current Chrome, Edge, Firefox or Safari. The first load downloads about 45 MB (car models, textures and voice).
 

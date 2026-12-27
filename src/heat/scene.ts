@@ -941,7 +941,7 @@ export class HeatScene {
       this.player.group.add(t);
     }
 
-    this.headlight = new THREE.SpotLight(0xfff0d8, 420, 120, 0.42, 0.75, 1.4);
+    this.headlight = new THREE.SpotLight(0xfff0d8, 130, 120, 0.42, 0.75, 1.0);
     this.headlight.position.set(0, 0.9, 2.0);
     this.headlight.target.position.set(0, 0, 24);
     this.player.group.add(this.headlight, this.headlight.target);
