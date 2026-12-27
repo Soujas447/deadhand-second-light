@@ -130,6 +130,17 @@ async function main() {
     return;
   }
 
+  if (mode === 'js') {
+    // js <url> <out.png>: load the page, run the script in SHOT_JS (a file; its value is printed), then screenshot.
+    const { readFileSync } = await import('node:fs');
+    await send('Page.navigate', { url });
+    await waitFor('document.readyState === "complete"');
+    const res = await evaluate(`(async () => { ${readFileSync(process.env.SHOT_JS, 'utf8')} })()`);
+    console.log(typeof res === 'string' ? res : JSON.stringify(res));
+    await shot(out);
+    return;
+  }
+
   if (mode === 'heat') {
     // HEAT: real frames from one bank job, driven by the game's own autopilot
     // (dev build only: needs window.__dh from `npm run dev`).

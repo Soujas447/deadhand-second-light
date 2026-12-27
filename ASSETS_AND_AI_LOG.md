@@ -19,6 +19,7 @@ The competition asks that every tool, model and API is listed with what it did, 
 | Asphalt, concrete, red brick textures; *Potsdamer Platz* HDRI | Poly Haven (polyhaven.com), see `public/textures/CREDITS.txt` | **CC0** (public domain) | Dec 2026 |
 | Hero car (*V12 Goblin* by ollitei) | Sketchfab, see `public/models/CREDITS.txt` | **CC BY 4.0**, credited on the title screen; repainted, materials rebuilt | 28 Dec 2026 |
 | Police and traffic cars (by Daniel Zhabotinsky) | Sketchfab, see `public/models/CREDITS.txt` | **CC BY 4.0**, credited on the title screen; merged, repainted | 28 Dec 2026 |
+| City buildings (3 brick buildings, instanced across the city) | "Downtown City MegaKit" by Quaternius, see `public/models/CREDITS.txt` | **CC0** | 28 Dec 2026 |
 | Typography | System font stacks only (no web fonts shipped) | n/a | — |
 | three.js | npm `three@0.188.0` | MIT | — |
 

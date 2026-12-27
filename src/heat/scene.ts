@@ -933,6 +933,7 @@ export class HeatScene {
     sc.add(this.player.group);
     void this.loadHero();
     void this.loadTraffic();
+    void this.loadRealBuildings();
     // neon underglow: a soft pool of light on the road under the car
     const under = new THREE.Mesh(
       new THREE.PlaneGeometry(3.4, 6.2).rotateX(-Math.PI / 2),
@@ -1412,6 +1413,9 @@ export class HeatScene {
         const pick = r() < centrality * 1.2 ? Math.floor(r() * 4) : 2 + Math.floor(r() * 4);
         const fm = facades[Math.min(facades.length - 1, pick)]!;
         const lotStyle = styleList[Math.min(facades.length - 1, pick)]!;
+        // Low-rise brick/concrete lots get real modelled buildings (Quaternius, CC0),
+        // a row along each street edge. Downtown towers stay code-built for the skyline.
+        if (lotStyle !== 'glass' && h <= 64 && this.planRealLot(lx, lz, lw, ld, az0, az0 + ad, dr)) continue;
         const u0 = Math.floor(r() * 8) * 4;
         // street level: shops with a canopy slab
         put(shopMat, wallsGeo(lx, lz, lw, ld, BASE, BASE + PODIUM, Math.floor(r() * 8) * 4, TILE, 8));
@@ -2399,6 +2403,194 @@ export class HeatScene {
   private lightTop = new Map<string, THREE.Vector3>();
   private paintCache = new Map<string, THREE.Material>();
 
+  /** slots for real buildings: type 0 large, 1 medium, 2 small; x,z of the front-centre; rot; sx scale */
+  private realSlots: { type: number; x: number; z: number; rot: number; sx: number; sz: number; s: number }[] = [];
+  /** footprint of each model: width along the street, depth into the lot */
+  private static readonly REAL_W = [20.6, 15.1, 12.5];
+  private static readonly REAL_D = [16.6, 13.1, 14.5];
+
+  /** Plan rows of real buildings along the lot's street edges. Returns false if nothing fits. */
+  private planRealLot(lx: number, lz: number, lw: number, ld: number, blockZ0: number, blockZ1: number, r: () => number): boolean {
+    const sides: (-1 | 1)[] = [];
+    if (Math.abs(lz - blockZ0) < 2.5) sides.push(-1);
+    if (Math.abs(lz + ld - blockZ1) < 2.5) sides.push(1);
+    if (!sides.length || lw < 11) return false;
+    const depth = sides.length === 2 ? ld / 2 - 0.4 : ld - 0.4;
+    const planned: typeof this.realSlots = [];
+    for (const side of sides) {
+      const row: number[] = [];
+      let left = lw;
+      while (left >= 11) {
+        const fit = [0, 1, 2].filter((t) => HeatScene.REAL_W[t]! <= left * 1.18);
+        if (!fit.length) break;
+        const t = fit[Math.floor(r() * fit.length)]!;
+        row.push(t);
+        left -= HeatScene.REAL_W[t]!;
+      }
+      if (!row.length) continue;
+      const sum = row.reduce((a, t) => a + HeatScene.REAL_W[t]!, 0);
+      const sx = Math.min(1.25, Math.max(0.82, lw / sum));
+      let x = lx + (lw - sum * sx) / 2;
+      for (const t of row) {
+        const w = HeatScene.REAL_W[t]! * sx;
+        const s = 0.95 + r() * 0.25; // a little height variety
+        const sz = Math.min(1.1, depth / HeatScene.REAL_D[t]!);
+        // the model's front is at local z = 0 and it extends toward -z
+        planned.push({ type: t, x: x + w / 2, z: side === -1 ? lz : lz + ld, rot: side === -1 ? Math.PI : 0, sx, sz, s });
+        x += w;
+      }
+    }
+    if (!planned.length) return false;
+    this.realSlots.push(...planned);
+    return true;
+  }
+
+  /** Load the real buildings and instance them into every planned slot. */
+  private async loadRealBuildings() {
+    if (!this.realSlots.length) return;
+    let gltf;
+    try {
+      gltf = await new GLTFLoader().loadAsync(`${import.meta.env.BASE_URL}models/city-buildings.glb`);
+    } catch (e) {
+      console.warn('city buildings failed to load', e);
+      return;
+    }
+    const mats = new Map<THREE.Material, THREE.Material>();
+    const fixMat = (m: THREE.Material): THREE.Material => {
+      let out = mats.get(m);
+      if (out) return out;
+      const sm = m as THREE.MeshStandardMaterial;
+      sm.vertexColors = false; // the kit stores a wear mask there, not colour
+      sm.side = THREE.FrontSide;
+      const n = sm.name ?? '';
+      if (/FakeInterior/i.test(n) && sm.map) {
+        // lit rooms behind the glass glow at night (one in four stays dark)
+        sm.emissiveMap = sm.map;
+        sm.emissive = new THREE.Color(1, 0.86, 0.68);
+        sm.emissiveIntensity = /_4/.test(n) ? 0.08 : 0.9;
+      }
+      if (/Glass/i.test(n)) {
+        sm.roughness = 0.05;
+        sm.metalness = 0.9;
+        sm.envMapIntensity = 1.4;
+      }
+      if (/Brick|Trim|Concrete/i.test(n)) sm.envMapIntensity = 0.5;
+      out = sm;
+      mats.set(m, out);
+      return out;
+    };
+    const q = new THREE.Quaternion();
+    const up = new THREE.Vector3(0, 1, 0);
+    const R = this.renderer;
+    const prevClear = R.getClearColor(new THREE.Color());
+    const prevAlpha = R.getClearAlpha();
+    gltf.scenes.slice(0, 3).forEach((root, type) => {
+      root.updateMatrixWorld(true);
+      const parts: { geo: THREE.BufferGeometry; mat: THREE.Material }[] = [];
+      root.traverse((o) => {
+        const mesh = o as THREE.Mesh;
+        if (!mesh.isMesh) return;
+        const geo = mesh.geometry.clone().applyMatrix4(mesh.matrixWorld);
+        geo.deleteAttribute('color');
+        const ms = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+        if (ms.length === 1) parts.push({ geo, mat: fixMat(ms[0]!) });
+        else for (const g of geo.groups) {
+          const sub = geo.clone();
+          sub.setIndex(Array.from((geo.index!.array as ArrayLike<number>)).slice(g.start, g.start + g.count));
+          sub.clearGroups();
+          parts.push({ geo: sub, mat: fixMat(ms[g.materialIndex ?? 0]!) });
+        }
+      });
+      // centre on x, base on y = 0, front face at z = 0 (the kit's origin varies)
+      const box = new THREE.Box3();
+      parts.forEach((p) => { p.geo.computeBoundingBox(); box.union(p.geo.boundingBox!); });
+      parts.forEach((p) => p.geo.translate(-(box.min.x + box.max.x) / 2, -box.min.y, -box.max.z));
+      const W = box.max.x - box.min.x;
+      const H = box.max.y - box.min.y;
+      const D = box.max.z - box.min.z;
+
+      // FAR: bake a picture of the front at load time and paste it on a plain box
+      const bakeScene = new THREE.Scene();
+      bakeScene.add(new THREE.HemisphereLight(0x8a96b4, 0x2a2420, 1.1));
+      const key = new THREE.DirectionalLight(0xffc890, 1.2);
+      key.position.set(0, 2, 6);
+      bakeScene.add(key);
+      for (const p of parts) bakeScene.add(new THREE.Mesh(p.geo, p.mat));
+      const tw = 512;
+      const th = Math.round((512 * H) / W / 4) * 4;
+      const rt = new THREE.WebGLRenderTarget(tw, th, { type: THREE.HalfFloatType, samples: 4 });
+      rt.texture.generateMipmaps = true;
+      rt.texture.minFilter = THREE.LinearMipmapLinearFilter;
+      const cam = new THREE.OrthographicCamera(-W / 2, W / 2, H, 0, 0.1, D + 20);
+      cam.position.set(0, 0, 10);
+      cam.lookAt(0, 0, 0);
+      const prevT = R.getRenderTarget();
+      R.setRenderTarget(rt);
+      R.setClearColor(0x000000, 1);
+      R.clear();
+      R.render(bakeScene, cam);
+      R.setRenderTarget(prevT);
+      R.setClearColor(prevClear, prevAlpha);
+      const faceMat = new THREE.MeshBasicMaterial({ map: rt.texture, color: new THREE.Color(1, 1, 1) });
+      const roofMat = new THREE.MeshStandardMaterial({ color: 0x1a1a1c, roughness: 0.9 });
+      const farGeo = new THREE.BoxGeometry(W, H, D).translate(0, H / 2, -D / 2);
+      // box face order: +x, -x, +y, -y, +z, -z
+      const far = new THREE.InstancedMesh(farGeo, [faceMat, faceMat, roofMat, roofMat, faceMat, faceMat], this.realSlots.length);
+      far.count = 0;
+      this.scene.add(far);
+
+      // NEAR: the full model, one instanced mesh per material
+      const near = parts.map((p) => {
+        const im = new THREE.InstancedMesh(p.geo, p.mat, this.realSlots.length);
+        im.count = 0;
+        this.scene.add(im);
+        return im;
+      });
+      const slots = this.realSlots.filter((sl) => sl.type === type);
+      const mats = slots.map((sl) => {
+        q.setFromAxisAngle(up, sl.rot);
+        return new THREE.Matrix4().compose(new THREE.Vector3(sl.x, 0.3, sl.z), q, new THREE.Vector3(sl.sx, sl.s * sl.sx, sl.sz));
+      });
+      this.realLod.push({ slots, mats, near, far });
+    });
+    this.realLodT = 0;
+  }
+
+  /** per type: its slots, their matrices, the near (full) meshes and the far (baked box) mesh */
+  private realLod: { slots: { x: number; z: number }[]; mats: THREE.Matrix4[]; near: THREE.InstancedMesh[]; far: THREE.InstancedMesh }[] = [];
+  private realLodT = 0;
+  /** full detail within this many metres of the camera */
+  private realNear = 70;
+
+  /** Swap buildings between full detail (near) and the baked box (far). */
+  private updateRealLod(dt: number) {
+    if (!this.realLod.length) return;
+    this.realLodT -= dt;
+    if (this.realLodT > 0) return;
+    this.realLodT = 0.25;
+    const cp = this.camera.position;
+    const n2 = this.realNear * this.realNear;
+    for (const L of this.realLod) {
+      let ni = 0;
+      let fi = 0;
+      L.slots.forEach((sl, i) => {
+        const d2 = (sl.x - cp.x) ** 2 + (sl.z - cp.z) ** 2;
+        if (d2 < n2) {
+          for (const im of L.near) im.setMatrixAt(ni, L.mats[i]!);
+          ni++;
+        } else L.far.setMatrixAt(fi++, L.mats[i]!);
+      });
+      for (const im of L.near) {
+        im.count = ni;
+        im.instanceMatrix.needsUpdate = true;
+        if (ni) im.computeBoundingSphere();
+      }
+      L.far.count = fi;
+      L.far.instanceMatrix.needsUpdate = true;
+      L.far.computeBoundingSphere();
+    }
+  }
+
   private async loadTraffic() {
     const loader = new GLTFLoader();
     const files = ['cop', 'negotiator', 'fairheaven', 'taxi'];
@@ -2664,6 +2856,7 @@ export class HeatScene {
   }
 
   update(dt: number) {
+    this.updateRealLod(dt);
     this.time += dt;
     const flip = Math.floor(this.time * 8) % 2 === 0;
     for (const cm of this.copMeshes) {

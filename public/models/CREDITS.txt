@@ -27,3 +27,9 @@ taxi.glb
   https://sketchfab.com/3d-models/fairheaven-lt-80-taxi-low-poly-model-7da68ec2677f4abd8e31e9998b497a67
   Licence: Creative Commons Attribution 4.0 (https://creativecommons.org/licenses/by/4.0/)
   Changes: merged per material, scaled and re-centred in code; traffic versions repainted in several colours.
+
+city-buildings.glb
+  Three pre-built buildings (Building_Large_2, Building_Medium_2_001, Building_Small_1)
+  from "Downtown City MegaKit" (Standard, free) by Quaternius - https://quaternius.com
+  Licence: CC0 1.0 (public domain). Changes: merged into one file, simplified,
+  textures resized to 1024 px and converted to WebP with glTF-Transform.
