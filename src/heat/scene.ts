@@ -942,8 +942,8 @@ export class HeatScene {
     this.headlight.position.set(0, 0.9, 2.0);
     this.headlight.target.position.set(0, 0, 24);
     this.player.group.add(this.headlight, this.headlight.target);
-    const tail = new THREE.PointLight(0xff1020, 5, 7, 2);
-    tail.position.set(0, 0.7, -3);
+    const tail = new THREE.PointLight(0xff1020, 3, 7, 2);
+    tail.position.set(0, 0.45, -3.7);
     this.player.group.add(tail);
 
     const ag = new THREE.ConeGeometry(0.26, 0.8, 3);
@@ -1196,15 +1196,74 @@ export class HeatScene {
         envMapIntensity: s === 'glass' ? 1.6 : 0.5,
       });
       const w = WALL_PHOTO[s];
-      if (w) {
-        const repeat = TILE / w.metres;
-        const wallMap = photo(`${w.file}_diff_1k.jpg`, true, 1);
-        mat.normalMap = photo(`${w.file}_nor_gl_1k.jpg`, false, repeat);
-        mat.onBeforeCompile = (sh) => {
-          sh.uniforms.wallMap = { value: wallMap };
-          sh.uniforms.wallRepeat = { value: repeat };
-          sh.uniforms.wallTint = { value: w.tint };
-          sh.fragmentShader = sh.fragmentShader
+      const repeat = w ? TILE / w.metres : 1;
+      const wallMap = w ? photo(`${w.file}_diff_1k.jpg`, true, 1) : null;
+      if (w) mat.normalMap = photo(`${w.file}_nor_gl_1k.jpg`, false, repeat);
+      mat.onBeforeCompile = (sh) => {
+        // INTERIOR MAPPING: every window looks into a real 3D room (back wall, floor, ceiling,
+        // side walls) that shifts with perspective as you drive past. Rooms are 4 m x 4 m like
+        // the painted window grid, and 3-6 m deep. Silhouettes and blinds stay at the glass.
+        sh.uniforms.roomW = { value: 4 };
+        sh.vertexShader = sh.vertexShader
+          .replace('#include <common>', '#include <common>\nvarying vec3 vWPos; varying vec3 vWNor;')
+          .replace('#include <project_vertex>', '#include <project_vertex>\nvWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvWNor = normalize(mat3(modelMatrix) * objectNormal);');
+        sh.fragmentShader = sh.fragmentShader
+          .replace('#include <common>', '#include <common>\nvarying vec3 vWPos; varying vec3 vWNor; uniform float roomW;')
+          .replace(
+            '#include <emissivemap_fragment>',
+            `#include <emissivemap_fragment>
+            {
+              float rgh = texture2D( roughnessMap, vRoughnessMapUv ).g;
+              float win = 1.0 - smoothstep( 0.12, 0.3, rgh );
+              if ( win > 0.01 ) {
+                vec3 Nw = normalize( vec3( vWNor.x, 0.0, vWNor.z ) );
+                vec3 Uw = vec3( 0.0, 1.0, 0.0 );
+                vec3 Tw = normalize( cross( Uw, Nw ) );
+                vec3 V = normalize( vWPos - cameraPosition );
+                vec3 d = vec3( dot( V, Tw ), dot( V, Uw ), max( -dot( V, Nw ), 0.02 ) );
+                vec2 mm = vMapUv * ${TILE.toFixed(1)};
+                vec2 cell = floor( vec2( mm.x / roomW, mm.y / 4.0 ) );
+                float hsh = fract( sin( dot( cell, vec2( 12.9898, 78.233 ) ) ) * 43758.5453 );
+                vec3 p = vec3( fract( mm.x / roomW ), fract( mm.y / 4.0 ), 0.0 );
+                vec3 dd = vec3( d.x / roomW, d.y / 4.0, d.z / ( 3.0 + hsh * 3.0 ) );
+                float sx = abs( dd.x ) < 1e-4 ? 1e-4 : dd.x;
+                float sy = abs( dd.y ) < 1e-4 ? 1e-4 : dd.y;
+                float tx = ( step( 0.0, sx ) - p.x ) / sx;
+                float ty = ( step( 0.0, sy ) - p.y ) / sy;
+                float tz = 1.0 / dd.z;
+                float t = min( min( tx, ty ), tz );
+                vec3 hp = p + dd * t;
+                float sh2;
+                if ( t == tz ) {
+                  // back wall: brighter near the ceiling light, a dark skirting at the floor
+                  sh2 = 0.75 + 0.25 * hp.y - 0.35 * step( hp.y, 0.08 );
+                } else if ( t == ty ) {
+                  if ( sy > 0.0 ) {
+                    // ceiling with a light panel in the middle of the room
+                    vec2 c = vec2( hp.x - 0.5, hp.z - 0.45 );
+                    sh2 = 0.7 + 1.6 * smoothstep( 0.22, 0.05, length( c * vec2( 1.0, 1.6 ) ) );
+                  } else {
+                    // floor, darker toward the back
+                    sh2 = 0.32 - 0.12 * hp.z;
+                  }
+                } else {
+                  // side walls
+                  sh2 = 0.5 + 0.2 * hp.y - 0.2 * hp.z;
+                }
+                sh2 *= 1.0 - 0.35 * hp.z;
+                vec3 tint = mix( vec3( 1.0 ), vec3( 1.0 + hsh * 0.15, 1.0, 1.0 - hsh * 0.12 ), 0.8 );
+                vec3 room = totalEmissiveRadiance * sh2 * tint * 1.25;
+                // unlit rooms still show a faint shape from the street glow
+                room += vec3( 0.006, 0.007, 0.009 ) * sh2;
+                totalEmissiveRadiance = mix( totalEmissiveRadiance, room, win );
+              }
+            }`,
+          );
+        if (!w) return;
+        sh.uniforms.wallMap = { value: wallMap };
+        sh.uniforms.wallRepeat = { value: repeat };
+        sh.uniforms.wallTint = { value: w.tint };
+        sh.fragmentShader = sh.fragmentShader
             .replace('#include <common>', '#include <common>\nuniform sampler2D wallMap; uniform float wallRepeat; uniform float wallTint; float winMask = 1.0; vec3 wallColG = vec3(0.0);')
             .replace(
               '#include <map_fragment>',
@@ -1222,9 +1281,8 @@ export class HeatScene {
               '#include <emissivemap_fragment>',
               '#include <emissivemap_fragment>\ntotalEmissiveRadiance += (1.0 - winMask) * wallColG * (0.05 + 0.32 * exp(-vMapUv.y * 32.0 / 9.0)) * vec3(1.0, 0.72, 0.48);',
             );
-        };
-        mat.customProgramCacheKey = () => `wall-${s}`;
-      }
+      };
+      mat.customProgramCacheKey = () => `wall-${s}`;
       return mat;
     });
     const shop = shopfronts(r);
@@ -1964,9 +2022,9 @@ export class HeatScene {
     return { g, rotor };
   }
 
-  private carPaint = new THREE.MeshPhysicalMaterial({ color: 0xffffff, vertexColors: true, metalness: 0.55, roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.04, envMapIntensity: 1.3 });
-  private carGlass = new THREE.MeshPhysicalMaterial({ color: 0x07090c, metalness: 0.1, roughness: 0.04, clearcoat: 1, envMapIntensity: 2 });
-  private carWheel = new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, metalness: 0.6, roughness: 0.45 });
+  private carPaint = new THREE.MeshPhysicalMaterial({ color: 0xffffff, vertexColors: true, metalness: 0.45, roughness: 0.24, clearcoat: 1, clearcoatRoughness: 0.03, envMapIntensity: 3.4 });
+  private carGlass = new THREE.MeshPhysicalMaterial({ color: 0x07090c, metalness: 0.2, roughness: 0.02, clearcoat: 1, envMapIntensity: 4.5 });
+  private carWheel = new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, metalness: 0.75, roughness: 0.32, envMapIntensity: 2.2 });
   private carTrim = new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, metalness: 0.4, roughness: 0.5 });
   private carShadow: THREE.MeshBasicMaterial | null = null;
   private carGlowRed: THREE.MeshBasicMaterial | null = null;
@@ -2013,17 +2071,25 @@ export class HeatScene {
       const rimCol = new THREE.Color(kind === "cop" ? 0x2a2b2e : sport ? 0x70747c : 0x9a9ea6);
       const tyre = tinted(new THREE.CylinderGeometry(wr, wr, 0.27, 24).rotateZ(Math.PI / 2), tyreCol);
       const wheelParts = [tyre, tinted(new THREE.CylinderGeometry(0.06, 0.06, 0.29, 8).rotateZ(Math.PI / 2), rimCol)];
-      for (let i = 0; i < 5; i++) {
-        const sp = colBox(0.02, wr * 1.22, 0.07, 0.14, 0, 0, rimCol);
-        sp.rotateX((i / 5) * Math.PI * 2);
-        wheelParts.push(sp);
-        const sp2 = colBox(0.02, wr * 1.22, 0.07, -0.14, 0, 0, rimCol);
-        sp2.rotateX((i / 5) * Math.PI * 2);
-        wheelParts.push(sp2);
+      const discCol = new THREE.Color(0x4a4c50);
+      for (const sx of [-1, 1]) {
+        // rounded sidewall so the tyre is not a flat drum
+        wheelParts.push(tinted(new THREE.TorusGeometry(wr - 0.05, 0.05, 6, 28).rotateY(Math.PI / 2).translate(sx * 0.12, 0, 0), tyreCol));
+        // brake disc behind the spokes, and a dark dish so the rim has depth
+        wheelParts.push(tinted(new THREE.CylinderGeometry(wr * 0.62, wr * 0.62, 0.02, 24).rotateZ(Math.PI / 2).translate(sx * 0.07, 0, 0), discCol));
+        wheelParts.push(tinted(new THREE.CylinderGeometry(wr * 0.74, wr * 0.74, 0.01, 24).rotateZ(Math.PI / 2).translate(sx * 0.115, 0, 0), dark));
+        // centre cap
+        wheelParts.push(tinted(new THREE.CylinderGeometry(0.075, 0.075, 0.02, 12).rotateZ(Math.PI / 2).translate(sx * 0.15, 0, 0), sport ? new THREE.Color(0x15161a) : rimCol));
+        for (let i = 0; i < 10; i++) {
+          // five twin spokes
+          const sp = colBox(0.022, wr * 0.62, 0.045, sx * 0.14, wr * 0.36, 0, rimCol);
+          sp.rotateX((Math.floor(i / 2) / 5) * Math.PI * 2 + (i % 2 ? 0.13 : -0.13));
+          wheelParts.push(sp);
+        }
       }
       if (sport) for (const sx of [-0.09, 0.09]) wheelParts.push(colBox(0.05, 0.2, 0.18, sx, wr * 0.32, 0, new THREE.Color(0xc01822))); // red brake calipers
-      wheelParts.push(tinted(new THREE.TorusGeometry(wr * 0.65, 0.022, 6, 24).rotateY(Math.PI / 2).translate(0.14, 0, 0), rimCol));
-      wheelParts.push(tinted(new THREE.TorusGeometry(wr * 0.65, 0.022, 6, 24).rotateY(Math.PI / 2).translate(-0.14, 0, 0), rimCol));
+      wheelParts.push(tinted(new THREE.TorusGeometry(wr * 0.74, 0.026, 6, 28).rotateY(Math.PI / 2).translate(0.14, 0, 0), rimCol));
+      wheelParts.push(tinted(new THREE.TorusGeometry(wr * 0.74, 0.026, 6, 28).rotateY(Math.PI / 2).translate(-0.14, 0, 0), rimCol));
       const wheel = mergeGeometries(wheelParts.map((p) => (p.index ? p.toNonIndexed() : p)), false)!;
       const mirrorY = spec.cabin[1]![2] + 0.12;
       const plate = new THREE.Color(0.75, 0.74, 0.68);
@@ -2032,12 +2098,19 @@ export class HeatScene {
         colBox(1.4, 0.1, 0.05, 0, 0.42, spec.tail[1] + 0.06, dark), // rear diffuser
         colBox(0.2, 0.1, 0.12, 0.92, mirrorY, 0.75, dark),
         colBox(0.2, 0.1, 0.12, -0.92, mirrorY, 0.75, dark),
+        ...[-1, 1].map((sx) => colBox(0.52, 0.16, 0.08, sx * 0.62, spec.head[0] - 0.01, spec.head[1] - 0.02, new THREE.Color(0x14161a))), // headlight housings
+        ...[-1, 1].map((sx) => colBox(0.5, 0.14, 0.08, sx * 0.66, spec.tail[0] - 0.01, spec.tail[1] + 0.0, new THREE.Color(0x1a0608))), // smoked tail-lamp units
         colBox(0.52, 0.12, 0.03, 0, spec.head[0] - 0.2, spec.head[1] + 0.1, plate), // number plates
         colBox(0.52, 0.12, 0.03, 0, spec.tail[0] - 0.22, spec.tail[1] - 0.04, plate),
       ];
       if (sport) {
         const carbon = new THREE.Color(0x101113);
-        trimParts.push(colBox(1.9, 0.035, 0.3, 0, 0.25, 2.3, carbon)); // front splitter
+        trimParts.push(colBox(1.82, 0.035, 0.2, 0, 0.3, 2.22, carbon)); // front splitter, tucked under the nose
+        for (const s of [-1, 1]) {
+          trimParts.push(colBox(0.06, 0.2, 0.62, s * 1.04, 0.52, -0.78, new THREE.Color(0x040405))); // side air intake
+          trimParts.push(colBox(0.03, 0.03, 0.62, s * 1.07, 0.63, -0.78, carbon)); // intake lip
+          trimParts.push(tinted(new THREE.CylinderGeometry(0.06, 0.06, 0.16, 12).rotateX(Math.PI / 2).translate(s * 0.32, 0.4, -2.5), new THREE.Color(0x8a8d94))); // exhaust tips
+        }
         for (const s of [-1, 1]) trimParts.push(colBox(0.09, 0.1, 2.1, s * 1.04, 0.3, 0.02, carbon)); // side skirts
         for (const x of [-0.45, -0.15, 0.15, 0.45]) trimParts.push(colBox(0.03, 0.16, 0.5, x, 0.32, -2.3, carbon)); // diffuser fins
         trimParts.push(colBox(2.0, 0.05, 0.38, 0, 1.12, -2.1, carbon)); // GT wing
@@ -2056,6 +2129,7 @@ export class HeatScene {
         [
           ...[-1, 1].flatMap((s) => [colBox(0.44, 0.05, 0.05, s * 0.6, spec.head[0], spec.head[1], white), colBox(0.06, 0.12, 0.05, s * 0.8, spec.head[0] - 0.04, spec.head[1] - 0.04, white)]),
           ...(sport ? [colBox(1.1, 0.02, 0.04, 0, spec.head[0] + 0.05, spec.head[1] - 0.06, white)] : []), // LED strip across the nose
+          ...[-1, 1].flatMap((s) => [colBox(0.07, 0.07, 0.04, s * 0.5, spec.head[0] - 0.05, spec.head[1] + 0.03, white), colBox(0.07, 0.07, 0.04, s * 0.68, spec.head[0] - 0.05, spec.head[1] + 0.03, white)]), // projector lamps
         ],
         false,
       )!;
@@ -2068,6 +2142,10 @@ export class HeatScene {
     shadow.position.y = 0.05;
     shadow.renderOrder = -1;
     g.add(shadow);
+    const contact = new THREE.Mesh(new THREE.PlaneGeometry(2.3, 4.9).rotateX(-Math.PI / 2), this.carShadow);
+    contact.position.y = 0.055;
+    contact.renderOrder = -1;
+    g.add(contact);
     g.add(new THREE.Mesh(geo.paint, this.carPaint));
     g.add(new THREE.Mesh(geo.glass, this.carGlass));
     g.add(new THREE.Mesh(geo.trim, this.carTrim));
