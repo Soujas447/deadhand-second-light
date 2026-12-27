@@ -570,31 +570,33 @@ function tinted(g: THREE.BufferGeometry, color: THREE.Color): THREE.BufferGeomet
 
 type Kind = 'player' | 'cop' | 'civ';
 type CarSpec = { body: Station[]; cabin: Station[]; roof: [number, number]; wheelZ: [number, number]; head: [number, number]; tail: [number, number]; wheelR?: number };
+/** the hero car: our own wide, low supercar (inspired by racing-game stances, not any real model) */
 const SPORT: CarSpec = {
   body: [
-    [2.42, 0.66, 0.36, 0.5, 2.6],
-    [2.28, 0.88, 0.29, 0.6, 3.2],
-    [1.9, 0.98, 0.26, 0.7, 3.8],
-    [1.25, 1.0, 0.26, 0.76, 4],
-    [0.5, 0.96, 0.26, 0.76, 4],
-    [-0.4, 0.95, 0.26, 0.78, 4],
-    [-1.2, 1.03, 0.26, 0.84, 4],
-    [-1.9, 1.02, 0.28, 0.86, 4],
-    [-2.3, 0.95, 0.32, 0.84, 3.4],
-    [-2.44, 0.8, 0.4, 0.78, 2.8],
+    [2.46, 0.7, 0.34, 0.46, 2.4],
+    [2.32, 0.94, 0.27, 0.56, 3],
+    [1.95, 1.05, 0.24, 0.66, 3.6],
+    [1.3, 1.07, 0.24, 0.7, 4],
+    [0.55, 1.0, 0.24, 0.7, 4],
+    [-0.35, 0.99, 0.24, 0.72, 4],
+    [-1.15, 1.1, 0.24, 0.8, 4],
+    [-1.85, 1.1, 0.26, 0.82, 4],
+    [-2.3, 1.02, 0.3, 0.8, 3.4],
+    [-2.48, 0.86, 0.38, 0.74, 2.8],
   ],
   cabin: [
-    [1.1, 0.78, 0.66, 0.72, 3],
-    [0.55, 0.75, 0.66, 1.0, 3],
-    [0.0, 0.71, 0.68, 1.14, 3],
-    [-0.7, 0.69, 0.7, 1.16, 3],
-    [-1.4, 0.74, 0.74, 1.0, 3],
-    [-1.98, 0.82, 0.8, 0.86, 3],
+    [1.15, 0.8, 0.62, 0.66, 3],
+    [0.6, 0.76, 0.62, 0.92, 3],
+    [0.0, 0.7, 0.64, 1.06, 3],
+    [-0.75, 0.68, 0.66, 1.07, 3],
+    [-1.5, 0.74, 0.7, 0.92, 3],
+    [-2.05, 0.84, 0.76, 0.8, 3],
   ],
-  roof: [0.25, -1.1],
-  wheelZ: [1.45, -1.45],
-  head: [0.5, 2.3],
-  tail: [0.7, -2.42],
+  roof: [0.25, -1.15],
+  wheelZ: [1.5, -1.48],
+  head: [0.46, 2.34],
+  tail: [0.66, -2.46],
+  wheelR: 0.38,
 };
 const SEDAN: CarSpec = {
   body: [
@@ -1250,6 +1252,7 @@ export class HeatScene {
         h = Math.max(12, Math.round(h / 4) * 4);
         const pick = r() < centrality * 1.2 ? Math.floor(r() * 4) : 2 + Math.floor(r() * 4);
         const fm = facades[Math.min(facades.length - 1, pick)]!;
+        const lotStyle = styleList[Math.min(facades.length - 1, pick)]!;
         const u0 = Math.floor(r() * 8) * 4;
         // street level: shops with a canopy slab
         put(shopMat, wallsGeo(lx, lz, lw, ld, BASE, BASE + PODIUM, Math.floor(r() * 8) * 4, TILE, 8));
@@ -1283,16 +1286,74 @@ export class HeatScene {
         let top = 0;
         let tw = lw;
         let td = ld;
+        // some glass high-rises are round towers
+        const round = lotStyle === 'glass' && h > 80 && lw >= 16 && ld >= 16 && dr() < 0.4;
+        if (round) tiers.length = 1;
         for (const [ins, y0, y1] of tiers) {
           tw = lw - ins * 2;
           td = ld - ins * 2;
+          if (round) {
+            const rad = Math.min(lw, ld) / 2 - 0.5;
+            const cyl = new THREE.CylinderGeometry(rad, rad, y1 - y0, 28, 1, true);
+            const uv = cyl.attributes.uv as THREE.BufferAttribute;
+            const us = (Math.round((Math.PI * 2 * rad) / 2) * 2) / TILE;
+            for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * us, uv.getY(i) * ((y1 - y0) / TILE));
+            put(fm, cyl.translate(lx + lw / 2, (y0 + y1) / 2, lz + ld / 2).toNonIndexed());
+            put(trim, new THREE.CylinderGeometry(rad + 0.3, rad + 0.3, 0.5, 28).translate(lx + lw / 2, y1 + 0.25, lz + ld / 2).toNonIndexed());
+            tw = td = rad * 1.4;
+            top = y1 + 0.5;
+            continue;
+          }
           put(fm, wallsGeo(lx + ins, lz + ins, tw, td, y0, y1, u0, TILE, TILE));
           // cornice / roof slab
           put(trim, boxAt(lx + lw / 2, y1 + 0.25, lz + ld / 2, tw + 0.5, 0.5, td + 0.5));
+          if (lotStyle === 'glass') {
+            // vertical fins up a glass tower, every 4 m
+            for (const [fx0, fz0, fx1, fz1, nx, nz] of [
+              [lx + ins, lz + ins, lx + ins + tw, lz + ins, 0, -1],
+              [lx + ins, lz + ins + td, lx + ins + tw, lz + ins + td, 0, 1],
+              [lx + ins, lz + ins, lx + ins, lz + ins + td, -1, 0],
+              [lx + ins + tw, lz + ins, lx + ins + tw, lz + ins + td, 1, 0],
+            ] as const) {
+              const len = Math.hypot(fx1 - fx0, fz1 - fz0);
+              for (let t = 0; t <= len + 0.01; t += 4) {
+                const fx = fx0 + ((fx1 - fx0) / len) * t + nx * 0.25;
+                const fz = fz0 + ((fz1 - fz0) / len) * t + nz * 0.25;
+                put(rail, boxAt(fx, (y0 + y1) / 2, fz, nx === 0 ? 0.16 : 0.5, y1 - y0, nx === 0 ? 0.5 : 0.16));
+              }
+            }
+          }
           top = y1 + 0.5;
         }
         const tcx = lx + lw / 2;
         const tcz = lz + ld / 2;
+        if (!round && (lotStyle === 'glass' || lotStyle === 'office') && h > 90 && dr() < 0.65) {
+          // stepped crown with lit corners and a spire, like the landmark towers of a big skyline
+          let ins = (lw - tw) / 2;
+          for (const [step, dh] of [
+            [2.5, 6],
+            [2.5, 5],
+          ] as const) {
+            ins += step;
+            const w2 = lw - ins * 2;
+            const d2 = ld - ins * 2;
+            if (w2 < 5 || d2 < 5) break;
+            put(fm, wallsGeo(lx + ins, lz + ins, w2, d2, top, top + dh, u0, TILE, TILE));
+            put(trim, boxAt(tcx, top + dh + 0.25, tcz, w2 + 0.5, 0.5, d2 + 0.5));
+            for (const [sx, sz] of [
+              [-1, -1],
+              [1, -1],
+              [-1, 1],
+              [1, 1],
+            ] as const)
+              put(crownMats[0]!, boxAt(tcx + (sx * w2) / 2, top + dh / 2, tcz + (sz * d2) / 2, 0.14, dh, 0.14));
+            top += dh + 0.5;
+            tw = w2;
+            td = d2;
+          }
+          put(clutter, new THREE.CylinderGeometry(0.08, 0.7, 16, 8).translate(tcx, top + 8, tcz).toNonIndexed());
+          put(red, new THREE.SphereGeometry(0.35, 8, 6).translate(tcx, top + 16.2, tcz).toNonIndexed());
+        }
         if (h > 70) {
           // light band around the crown, like lit tops of real towers
           put(crownMats[r() < 0.6 ? 0 : 1]!, boxAt(tcx, top - 1.6, tcz, tw + 0.08, 0.22, td + 0.08));
@@ -1856,17 +1917,18 @@ export class HeatScene {
       const base = new THREE.Color(color);
       const white = new THREE.Color(0xdcdde2);
       const paintCol = (x: number, y: number, z: number) => (kind === 'cop' && Math.abs(z) < 1.05 && y < 0.8 && Math.abs(x) > 0.45 ? white : base);
-      const parts = [loft(spec.body, paintCol), loft(roofOf(spec.cabin, spec.roof[0], spec.roof[1]), () => base)];
+      const roofCol = sport ? new THREE.Color(0x0a0a0c) : base; // two-tone: black roof on the hero car
+      const parts = [loft(spec.body, paintCol, sport ? 44 : 28), loft(roofOf(spec.cabin, spec.roof[0], spec.roof[1]), () => roofCol, sport ? 44 : 28)];
       if (sport) {
         // low ducktail spoiler
-        parts.push(colBox(1.7, 0.05, 0.32, 0, 0.9, -2.18, base));
-        for (const s of [-1, 1]) parts.push(colBox(0.05, 0.08, 0.16, s * 0.62, 0.86, -2.15, base));
+        // small lip on the boot; the big wing is carbon trim below
+        parts.push(colBox(1.8, 0.04, 0.2, 0, 0.83, -2.3, base));
       }
       const paint = mergeGeometries(parts, false)!;
       const glass = loft(spec.cabin, () => base);
       const dark = new THREE.Color(0x060607);
       const tyreCol = new THREE.Color(0x0b0b0c);
-      const rimCol = new THREE.Color(kind === 'cop' ? 0x2a2b2e : 0x9a9ea6);
+      const rimCol = new THREE.Color(kind === "cop" ? 0x2a2b2e : sport ? 0x70747c : 0x9a9ea6);
       const tyre = tinted(new THREE.CylinderGeometry(wr, wr, 0.27, 24).rotateZ(Math.PI / 2), tyreCol);
       const wheelParts = [tyre, tinted(new THREE.CylinderGeometry(0.06, 0.06, 0.29, 8).rotateZ(Math.PI / 2), rimCol)];
       for (let i = 0; i < 5; i++) {
@@ -1877,6 +1939,7 @@ export class HeatScene {
         sp2.rotateX((i / 5) * Math.PI * 2);
         wheelParts.push(sp2);
       }
+      if (sport) for (const sx of [-0.09, 0.09]) wheelParts.push(colBox(0.05, 0.2, 0.18, sx, wr * 0.32, 0, new THREE.Color(0xc01822))); // red brake calipers
       wheelParts.push(tinted(new THREE.TorusGeometry(wr * 0.65, 0.022, 6, 24).rotateY(Math.PI / 2).translate(0.14, 0, 0), rimCol));
       wheelParts.push(tinted(new THREE.TorusGeometry(wr * 0.65, 0.022, 6, 24).rotateY(Math.PI / 2).translate(-0.14, 0, 0), rimCol));
       const wheel = mergeGeometries(wheelParts.map((p) => (p.index ? p.toNonIndexed() : p)), false)!;
@@ -1890,6 +1953,17 @@ export class HeatScene {
         colBox(0.52, 0.12, 0.03, 0, spec.head[0] - 0.2, spec.head[1] + 0.1, plate), // number plates
         colBox(0.52, 0.12, 0.03, 0, spec.tail[0] - 0.22, spec.tail[1] - 0.04, plate),
       ];
+      if (sport) {
+        const carbon = new THREE.Color(0x101113);
+        trimParts.push(colBox(1.9, 0.035, 0.3, 0, 0.25, 2.3, carbon)); // front splitter
+        for (const s of [-1, 1]) trimParts.push(colBox(0.09, 0.1, 2.1, s * 1.04, 0.3, 0.02, carbon)); // side skirts
+        for (const x of [-0.45, -0.15, 0.15, 0.45]) trimParts.push(colBox(0.03, 0.16, 0.5, x, 0.32, -2.3, carbon)); // diffuser fins
+        trimParts.push(colBox(2.0, 0.05, 0.38, 0, 1.12, -2.1, carbon)); // GT wing
+        for (const s of [-1, 1]) {
+          trimParts.push(colBox(0.04, 0.22, 0.44, s * 1.0, 1.08, -2.1, carbon)); // end plates
+          trimParts.push(colBox(0.05, 0.3, 0.1, s * 0.55, 0.96, -2.12, carbon)); // wing posts
+        }
+      }
       if (shape === 'taxi') trimParts.push(colBox(0.9, 0.06, 0.4, 0, spec.cabin[2]![3] + 0.03, -0.3, dark));
       if (kind === 'cop') {
         trimParts.push(colBox(1.25, 0.08, 0.36, 0, 1.36, -0.3, dark));
@@ -1897,10 +1971,13 @@ export class HeatScene {
       }
       const trimG = mergeGeometries(trimParts, false)!;
       const head = mergeGeometries(
-        [-1, 1].flatMap((s) => [colBox(0.44, 0.05, 0.05, s * 0.6, spec.head[0], spec.head[1], white), colBox(0.06, 0.12, 0.05, s * 0.8, spec.head[0] - 0.04, spec.head[1] - 0.04, white)]),
+        [
+          ...[-1, 1].flatMap((s) => [colBox(0.44, 0.05, 0.05, s * 0.6, spec.head[0], spec.head[1], white), colBox(0.06, 0.12, 0.05, s * 0.8, spec.head[0] - 0.04, spec.head[1] - 0.04, white)]),
+          ...(sport ? [colBox(1.1, 0.02, 0.04, 0, spec.head[0] + 0.05, spec.head[1] - 0.06, white)] : []), // LED strip across the nose
+        ],
         false,
       )!;
-      const tail = mergeGeometries([colBox(1.5, 0.06, 0.05, 0, spec.tail[0], spec.tail[1], white), colBox(0.08, 0.14, 0.05, 0.74, spec.tail[0] - 0.03, spec.tail[1] + 0.02, white), colBox(0.08, 0.14, 0.05, -0.74, spec.tail[0] - 0.03, spec.tail[1] + 0.02, white)], false)!;
+      const tail = mergeGeometries([colBox(1.5, 0.06, 0.05, 0, spec.tail[0], spec.tail[1], white), ...(sport ? [colBox(1.6, 0.02, 0.05, 0, spec.tail[0] - 0.12, spec.tail[1] + 0.02, white)] : []), colBox(0.08, 0.14, 0.05, 0.74, spec.tail[0] - 0.03, spec.tail[1] + 0.02, white), colBox(0.08, 0.14, 0.05, -0.74, spec.tail[0] - 0.03, spec.tail[1] + 0.02, white)], false)!;
       geo = { paint, glass, wheel, trim: trimG, head, tail };
       geoCache.set(key, geo);
     }
@@ -1914,10 +1991,10 @@ export class HeatScene {
     g.add(new THREE.Mesh(geo.trim, this.carTrim));
     const wheels: THREE.Mesh[] = [];
     for (const [x, z] of [
-      [-0.86, spec.wheelZ[0]],
-      [0.86, spec.wheelZ[0]],
-      [-0.86, spec.wheelZ[1]],
-      [0.86, spec.wheelZ[1]],
+      [-(sport ? 0.92 : 0.86), spec.wheelZ[0]],
+      [sport ? 0.92 : 0.86, spec.wheelZ[0]],
+      [-(sport ? 0.94 : 0.86), spec.wheelZ[1]],
+      [sport ? 0.94 : 0.86, spec.wheelZ[1]],
     ] as const) {
       const w = new THREE.Mesh(geo.wheel, this.carWheel);
       w.position.set(x, wr, z);
