@@ -5,6 +5,7 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { HDRLoader } from 'three/examples/jsm/loaders/HDRLoader.js';
 import { BLOCK_DIST, ESCAPE_DIST, EXITS, G, HALF, S, SIZE, blocks } from './city';
 
 /**
@@ -27,6 +28,24 @@ function rand(seed: number) {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
 }
+
+/** Photo-scanned CC0 materials from Poly Haven (polyhaven.com), served from public/textures. */
+const TEX = `${import.meta.env.BASE_URL}textures/`;
+const texLoader = new THREE.TextureLoader();
+function photo(name: string, srgb: boolean, repeat: number): THREE.Texture {
+  const t = texLoader.load(TEX + name);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.repeat.set(repeat, repeat);
+  if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 8;
+  return t;
+}
+/** which facade styles get a real wall photo behind their windows, and how many metres one photo covers */
+const WALL_PHOTO: Partial<Record<string, { file: string; metres: number; tint: number }>> = {
+  concrete: { file: 'concrete_wall_008', metres: 3, tint: 1.0 },
+  office: { file: 'concrete_wall_008', metres: 4, tint: 0.7 },
+  brick: { file: 'red_brick_03', metres: 2.6, tint: 1.1 },
+};
 
 /** metres covered by one facade texture tile, and texture pixels per metre */
 const TILE = 32;
@@ -83,8 +102,12 @@ function facade(r: () => number, style: FacadeStyle): { map: THREE.CanvasTexture
     brick: { wall: '#43291f', glass: ['#1b1c1f', '#0c0d0f'], bay: 4, wx: 0.31, wb: 0.26, wt: 0.84, rough: [235, 30], occ: 0.34, run: 1, fam: ['warm', 'warm', 'neutral'] },
   }[style];
   // walls
-  m.fillStyle = sp.wall;
-  m.fillRect(0, 0, N, N);
+  // walls with a photo stay transparent here: the shader puts the real wall behind the windows
+  const photoWall = !!WALL_PHOTO[style];
+  if (!photoWall) {
+    m.fillStyle = sp.wall;
+    m.fillRect(0, 0, N, N);
+  }
   e.fillStyle = '#000';
   e.fillRect(0, 0, N, N);
   rg.fillStyle = `rgb(${sp.rough[0]},${sp.rough[0]},${sp.rough[0]})`;
@@ -93,9 +116,13 @@ function facade(r: () => number, style: FacadeStyle): { map: THREE.CanvasTexture
     // rain streaks and stains
     const v = r() < 0.5 ? 0 : 255;
     m.fillStyle = `rgba(${v},${v},${v},${0.02 + r() * 0.04})`;
-    m.fillRect(r() * N, r() * N, 1 + r() * 3, 10 + r() * 90);
+    const sx = r() * N;
+    const sy = r() * N;
+    const sw = 1 + r() * 3;
+    const sh = 10 + r() * 90;
+    if (!photoWall) m.fillRect(sx, sy, sw, sh);
   }
-  if (style === 'brick') {
+  if (style === 'brick' && !photoWall) {
     for (let y = 0; y < N; y += 8) {
       m.fillStyle = 'rgba(0,0,0,0.22)';
       m.fillRect(0, y, N, 1.5);
@@ -220,7 +247,7 @@ function facade(r: () => number, style: FacadeStyle): { map: THREE.CanvasTexture
 }
 
 const SHOP_NAMES = ['NOODLES', '24H', 'PHARMACY', 'BAR', 'HOTEL', 'LAUNDRY', 'PAWN', 'DINER', 'CAFE', 'LIQUOR', 'ARCADE', 'TATTOO', 'PIZZA', 'MOTEL', 'CHECKS CASHED'];
-const SHOP_LIGHT = ['#ffd9a0', '#e8f2ff', '#bff5d8', '#ffc070', '#f0f0e8'];
+const SHOP_LIGHT = ['#e0a868', '#c4d4e4', '#9ed2b6', '#e49a4c', '#d6c4a2'];
 const SHOP_GLOW = [0xffd9a0, 0xe8f2ff, 0xbff5d8, 0xffc070];
 const SHOP_NEON = ['#ff3048', '#ff8a2a', '#38a0ff', '#e8e0d0', '#ff4fb0', '#46f0a0'];
 
@@ -592,7 +619,7 @@ const GRADE = {
     tDiffuse: { value: null as THREE.Texture | null },
     time: { value: 0 },
     flash: { value: 0 },
-    sat: { value: 0.6 },
+    sat: { value: 0.85 },
     letterbox: { value: 0 },
     aberr: { value: 0.006 },
     grain: { value: 0.07 },
@@ -710,7 +737,7 @@ export class HeatScene {
   onThunder: ((delay: number, power: number) => void) | null = null;
   // grade controls (eased toward)
   letterbox = 0;
-  sat = 0.6;
+  sat = 0.85;
   red = 0;
   fade = 0;
   blur = 0;
@@ -728,7 +755,7 @@ export class HeatScene {
     this.sky = this.buildSky();
     this.buildEnv();
 
-    sc.add(new THREE.HemisphereLight(0x5a6e88, 0x14100c, 0.9));
+    sc.add(new THREE.HemisphereLight(0x5a6e88, 0x14100c, 1.25));
     this.moon = new THREE.DirectionalLight(0xb8ccff, 0.15);
     this.moon.position.set(-200, 300, -100);
     sc.add(this.moon);
@@ -740,8 +767,21 @@ export class HeatScene {
     this.buildExits();
     this.buildReflections();
 
-    this.player = this.makeCar(0x1c1f24, 'player');
+    this.player = this.makeCar(0x8a0f1c, 'player');
     sc.add(this.player.group);
+    // neon underglow: a soft pool of light on the road under the car
+    const under = new THREE.Mesh(
+      new THREE.PlaneGeometry(4.2, 7.2).rotateX(-Math.PI / 2),
+      new THREE.MeshBasicMaterial({ map: this.glow, color: new THREE.Color(0x2a9dff).multiplyScalar(1.6), transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false }),
+    );
+    under.position.y = 0.07;
+    this.player.group.add(under);
+    const tube = new THREE.MeshBasicMaterial({ color: new THREE.Color(0x4ab4ff).multiplyScalar(3) });
+    for (const sx of [-0.9, 0.9]) {
+      const t = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 3.4), tube);
+      t.position.set(sx, 0.22, 0);
+      this.player.group.add(t);
+    }
 
     this.headlight = new THREE.SpotLight(0xfff0d8, 420, 120, 0.42, 0.75, 1.4);
     this.headlight.position.set(0, 0.9, 2.0);
@@ -911,6 +951,22 @@ export class HeatScene {
     this.scene.environment = pm.fromScene(env, 0.02).texture;
     this.scene.environmentIntensity = 0.6;
     pm.dispose();
+    // then swap in a real night-city light probe (CC0 photo) for reflections in paint and glass
+    new HDRLoader().load(
+      TEX + 'potsdamer_platz_1k.hdr',
+      (hdr) => {
+        hdr.mapping = THREE.EquirectangularReflectionMapping;
+        const gen = new THREE.PMREMGenerator(this.renderer);
+        const old = this.scene.environment;
+        this.scene.environment = gen.fromEquirectangular(hdr).texture;
+        this.scene.environmentIntensity = 0.28;
+        hdr.dispose();
+        gen.dispose();
+        old?.dispose();
+      },
+      undefined,
+      () => {},
+    );
   }
 
   private buildGround() {
@@ -919,7 +975,17 @@ export class HeatScene {
     sea.rotation.x = -Math.PI / 2;
     sea.position.y = -2.5;
     this.scene.add(sea);
-    const asphalt = new THREE.MeshStandardMaterial({ color: 0x15161a, roughness: 0.85, roughnessMap: puddleTexture(r), metalness: 0.25, envMapIntensity: 0.45 });
+    // real scanned asphalt, with blotchy wet patches that mirror the lights
+    const asphalt = new THREE.MeshStandardMaterial({
+      color: 0x8a8c92,
+      map: photo('asphalt_02_diff_1k.jpg', true, 80),
+      normalMap: photo('asphalt_02_nor_gl_1k.jpg', false, 80),
+      normalScale: new THREE.Vector2(0.7, 0.7),
+      roughness: 0.8,
+      roughnessMap: puddleTexture(r),
+      metalness: 0.2,
+      envMapIntensity: 0.8,
+    });
     const land = new THREE.Mesh(new THREE.PlaneGeometry(SIZE + 60, SIZE + 30), asphalt);
     land.rotation.x = -Math.PI / 2;
     land.position.set(SIZE / 2, 0, SIZE / 2);
@@ -962,7 +1028,7 @@ export class HeatScene {
     const styleList: FacadeStyle[] = ['glass', 'glass', 'office', 'office', 'concrete', 'brick'];
     const facades = styleList.map((s) => {
       const f = facade(r, s);
-      return new THREE.MeshStandardMaterial({
+      const mat = new THREE.MeshStandardMaterial({
         map: f.map,
         emissiveMap: f.emissive,
         emissive: 0xffffff,
@@ -973,13 +1039,44 @@ export class HeatScene {
         metalness: s === 'glass' ? 0.45 : 0.05,
         envMapIntensity: s === 'glass' ? 1.6 : 0.5,
       });
+      const w = WALL_PHOTO[s];
+      if (w) {
+        const repeat = TILE / w.metres;
+        const wallMap = photo(`${w.file}_diff_1k.jpg`, true, 1);
+        mat.normalMap = photo(`${w.file}_nor_gl_1k.jpg`, false, repeat);
+        mat.onBeforeCompile = (sh) => {
+          sh.uniforms.wallMap = { value: wallMap };
+          sh.uniforms.wallRepeat = { value: repeat };
+          sh.uniforms.wallTint = { value: w.tint };
+          sh.fragmentShader = sh.fragmentShader
+            .replace('#include <common>', '#include <common>\nuniform sampler2D wallMap; uniform float wallRepeat; uniform float wallTint; float winMask = 1.0; vec3 wallColG = vec3(0.0);')
+            .replace(
+              '#include <map_fragment>',
+              `#ifdef USE_MAP
+                vec4 sampledDiffuseColor = texture2D( map, vMapUv );
+                winMask = sampledDiffuseColor.a;
+                vec3 wallCol = texture2D( wallMap, vMapUv * wallRepeat ).rgb * wallTint;
+                wallColG = wallCol;
+                diffuseColor.rgb *= mix( wallCol, sampledDiffuseColor.rgb, sampledDiffuseColor.a );
+              #endif`,
+            )
+            .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize( mix( normal, nonPerturbedNormal, winMask ) );')
+            // warm street light bouncing up the wall, fading with height (uv.y is in 32 m tiles above the shops)
+            .replace(
+              '#include <emissivemap_fragment>',
+              '#include <emissivemap_fragment>\ntotalEmissiveRadiance += (1.0 - winMask) * wallColG * (0.05 + 0.32 * exp(-vMapUv.y * 32.0 / 9.0)) * vec3(1.0, 0.72, 0.48);',
+            );
+        };
+        mat.customProgramCacheKey = () => `wall-${s}`;
+      }
+      return mat;
     });
     const shop = shopfronts(r);
     const shopMat = new THREE.MeshStandardMaterial({ color: 0x3a3a3a, map: shop.map, emissiveMap: shop.emissive, emissive: 0xffffff, emissiveIntensity: 0.4, roughness: 0.35, metalness: 0.1 });
     const trim = new THREE.MeshStandardMaterial({ color: 0x202126, roughness: 0.75, metalness: 0.3 });
     const clutter = new THREE.MeshStandardMaterial({ color: 0x34363c, roughness: 0.6, metalness: 0.5 });
     const kerb = new THREE.MeshStandardMaterial({ color: 0x1c1d21, roughness: 0.6, metalness: 0.2 });
-    const neonMats = NEON.map((c) => new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(2.2) }));
+    const neonMats = NEON.map((c) => new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(3.2) }));
     const crownMats = [new THREE.MeshBasicMaterial({ color: new THREE.Color(0xd8e6ff).multiplyScalar(1.6) }), new THREE.MeshBasicMaterial({ color: new THREE.Color(0xffc47a).multiplyScalar(1.6) })];
     const red = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xff2020).multiplyScalar(3) });
     // everything is merged per material: a few dozen draw calls for the whole city
@@ -1042,6 +1139,18 @@ export class HeatScene {
           }
         }
         put(trim, boxAt(lx + lw / 2, BASE + PODIUM + 0.2, lz + ld / 2, lw + 1.2, 0.4, ld + 1.2));
+        if (r() < 0.55) {
+          // glowing neon tube along the canopy edge, all the way round
+          const nm = neonMats[Math.floor(r() * neonMats.length)]!;
+          const y = BASE + PODIUM - 0.02;
+          const cxl = lx + lw / 2;
+          const czl = lz + ld / 2;
+          put(nm, boxAt(cxl, y, lz - 0.62, lw + 1.24, 0.09, 0.09));
+          put(nm, boxAt(cxl, y, lz + ld + 0.62, lw + 1.24, 0.09, 0.09));
+          put(nm, boxAt(lx - 0.62, y, czl, 0.09, 0.09, ld + 1.24));
+          put(nm, boxAt(lx + lw + 0.62, y, czl, 0.09, 0.09, ld + 1.24));
+          for (let t = 4; t < lw - 2; t += 9) this.reflectSpots.push({ x: lx + t, z: lz - 0.6, color: nm.color.clone().multiplyScalar(0.3), w: 3, l: 16 });
+        }
         const tiers: [number, number, number][] = [[0, BASE + PODIUM + 0.4, BASE + PODIUM + h]];
         if (h > 48 && lw >= 16 && ld >= 16 && r() < 0.65) {
           const cut = BASE + PODIUM + Math.round((h * (0.5 + r() * 0.2)) / 4) * 4;
@@ -1467,7 +1576,7 @@ export class HeatScene {
       g.add(w);
       wheels.push(w);
     }
-    const headMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xfff4e0).multiplyScalar(4) });
+    const headMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xfff4e0).multiplyScalar(2.2) });
     g.add(new THREE.Mesh(geo.head, headMat));
     const brake = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xff1020).multiplyScalar(1.4) });
     g.add(new THREE.Mesh(geo.tail, brake));

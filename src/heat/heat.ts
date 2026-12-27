@@ -216,7 +216,7 @@ export class Heat {
   private title() {
     this.phase = 'title';
     this.view.letterbox = 1;
-    this.view.sat = 0.55;
+    this.view.sat = 0.75;
     this.hud.classList.remove('show');
     const studied = this.mem.getaways
       ? `<div class="ab">BEST <b>${money(this.mem.best)}</b><span class="sep">·</span>THE POLICE HAVE STUDIED <b>${this.mem.getaways}</b> OF YOUR ESCAPES</div>`
@@ -255,7 +255,7 @@ export class Heat {
     this.r = this.freshRun();
     this.shownScore = 0;
     this.player.hp = 100;
-    this.view.sat = 0.6;
+    this.view.sat = 0.85;
     this.view.red = 0;
     this.view.fade = 0;
     this.hud.classList.add('show');

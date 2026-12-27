@@ -1,0 +1,7 @@
+Photo-scanned materials and the light probe in this folder come from Poly Haven
+(https://polyhaven.com) and are released under CC0 (public domain).
+
+potsdamer_platz_1k.hdr      - HDRI "Potsdamer Platz"
+asphalt_02_*                - texture "Asphalt 02"
+concrete_wall_008_*         - texture "Concrete Wall 008"
+red_brick_03_*              - texture "Red Brick 03"
