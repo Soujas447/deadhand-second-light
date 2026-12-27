@@ -5,6 +5,8 @@ import { EXITS, EXIT_NAMES, G, S, SIZE, bankSpots, barrierBox, blocks, escapedVi
 import { copDrive, makeCop, type Cop } from './cop';
 import { HeatScene } from './scene';
 import { HeatSound } from './sound';
+import { RADIO, allRadioLines } from './radio';
+import { lineId } from '../audio/voice';
 import { driveCiv, spawnCiv, type Civ } from './traffic';
 
 /**
@@ -167,7 +169,7 @@ export class Heat {
     this.hud.innerHTML = `
       <div class="h-tl"><div class="h-job">JOB 01</div><div class="h-score">$0</div><div class="h-bag"></div></div>
       <div class="h-tr"><div class="h-heat">${'<i></i>'.repeat(5)}</div><div class="h-heatl">HEAT</div></div>
-      <div class="h-radio"><b>POLICE RADIO</b><span></span></div>
+      <div class="h-radio"><b>DEADHAND · POLICE AI</b><span></span></div>
       <div class="h-read"><div class="rh">POLICE GUESS · YOUR EXIT</div>${EXITS.map((e) => `<div class="rr" data-e="${e.id}"><span>${e.name}</span><i><u></u></i><b>25%</b><em></em></div>`).join('')}<div class="rf">Trick them: drive toward one exit, then escape by another.</div></div>
       <div class="h-slam"></div>
       <div class="h-card"></div>
@@ -251,7 +253,13 @@ export class Heat {
     const go = (e: KeyboardEvent) => {
       if (e.code !== 'Enter' && e.code !== 'Space' && e.code !== 'KeyD') return;
       removeEventListener('keydown', go);
-      void this.sound.init().then(() => this.sound.fx.start(1));
+      void this.sound.init().then(() => {
+        this.sound.fx.start(1);
+        void this.sound.loadVoice(allRadioLines(), lineId).then(() => {
+          // a line shown while the voice was still loading is spoken now
+          if (performance.now() - this.lastLine < 3000) this.sound.speak(this.lastText);
+        });
+      });
       this.panel.classList.remove('show');
       this.startRun(e.code === 'KeyD');
     };
@@ -322,13 +330,25 @@ export class Heat {
     this.hudJob();
     this.view.letterbox = 1;
     this.card(`<small>${this.daily ? `DAILY HEIST #${dayNo()} · ` : ''}BANK ${this.r.job} OF ${JOBS}</small>FIRST HARBOR BANK<em>${this.r.job === 1 ? 'Follow the arrow to the bank' : this.r.job === JOBS ? 'Last bank of the night' : 'The police remember your last escape'}</em>`, 3200, () => (this.view.letterbox = 0));
-    this.radio(this.mem.getaways === 0 ? 'New driver. The police have no file on you yet.' : `You're back. The police have studied ${this.mem.getaways} of your escape${this.mem.getaways === 1 ? '' : 's'}.`);
+    this.radio(this.mem.getaways === 0 ? RADIO.newDriver : (this.habitTaunt() ?? RADIO.returning));
     this.ghost = 1;
     this.ghostT = 0;
     this.view.setGhost(false);
     this.objective('DRIVE TO THE BANK');
     this.seal = { hash: '', text: '' };
     (this.hud.querySelector('.h-seal') as HTMLElement).textContent = '';
+  }
+
+  /** The AI calls out your strongest habit, using the same evidence bar as the end-screen file. */
+  private habitTaunt(): string | null {
+    const m = this.mem;
+    const n = m.tally.reduce((a, b) => a + b, 0);
+    if (n < 3) return null;
+    const top = Math.max(...m.tally);
+    if (top / n >= 0.5) return RADIO.habitExit[m.tally.indexOf(top)]!;
+    if (m.nearestTaken / n >= 0.6) return RADIO.habitNearest;
+    if (m.repeatChances >= 3 && m.repeats / m.repeatChances >= 0.6) return RADIO.habitRepeat;
+    return null;
   }
 
   private async startChase() {
@@ -378,13 +398,7 @@ export class Heat {
     for (let i = 0; i < n; i++) this.spawnCop(top, 110, 230);
 
     const best = this.prior.indexOf(Math.max(...this.prior)) as Exit;
-    this.radio(
-      this.prior[best]! >= 0.4
-        ? `Alarm! The police bet you'll use the ${EXIT_NAMES[best]} (${Math.round(this.prior[best]! * 100)}%). Roadblock there.`
-        : this.mem.getaways === 0
-          ? "Alarm! The police don't know you yet. Their roadblocks are a guess."
-          : "Alarm! The police can't read you. Their roadblocks are a guess.",
-    );
+    this.radio(this.prior[best]! >= 0.4 ? RADIO.alarm[best]! : this.mem.getaways === 0 ? RADIO.alarmNoFile : RADIO.alarmUnsure);
     this.objective('ESCAPE THE CITY');
     this.sound.fx.setWave(Math.min(6, job + 2));
     this.sound.fx.setCombo(3);
@@ -623,7 +637,7 @@ export class Heat {
     this.hudJob();
     this.spawnCop(39 + this.stars * 1.6, 90, 200);
     this.slam(`HEAT ${'★'.repeat(this.stars)}<small>MORE POLICE · THE BAG GROWS FASTER</small>`, 'r');
-    this.radio(this.stars >= 5 ? 'Every unit in the city is on you. Get out now.' : 'More police are joining the chase. Leave now, or stay for more cash?');
+    this.radio(this.stars >= 5 ? RADIO.heat[2] : RADIO.heat[this.stars % 2]!);
     this.sound.fx.setWave(Math.min(6, this.stars + 1));
     this.sound.fx.glitch();
   }
@@ -636,6 +650,7 @@ export class Heat {
     this.view.setGhost(true);
     this.view.ring(p.x, p.z, 0x8fd0ff, 12, 0.5);
     this.slam('GHOST<small>DRIVE THROUGH ANYTHING</small>', 'b');
+    this.radio(RADIO.ghost, true);
     this.sound.fx.wave();
   }
 
@@ -750,6 +765,7 @@ export class Heat {
         this.r.bag += 1000;
         this.nitro = Math.min(1, this.nitro + 0.3);
         this.slam(`COP DOWN<small>+${money(1000)}</small>`, 'b');
+        this.radio(RADIO.copDown, true);
         this.view.burst(c.x, 1.5, c.z, 50, new THREE.Color(1.5, 1.2, 3), 1.2);
         this.sound.fx.boom();
         this.slowT = 0.35;
@@ -794,7 +810,7 @@ export class Heat {
       this.shake = 0.6;
       this.nitro = Math.min(1, this.nitro + 0.35);
       this.slam(`THEY BIT<small>THEIR CAR IS RACING TO THE ${EXIT_NAMES[this.sent[0]!]} · GO!</small>`, 'g');
-      this.radio(`Wait... they're not going to the ${EXIT_NAMES[this.sent[0]!]}! All units, turn around!`);
+      this.radio(RADIO.bit[this.sent[0]!]!);
       this.sound.fx.success(5);
     }
     const max = this.stars >= 3 ? 2 : 1;
@@ -807,7 +823,7 @@ export class Heat {
       this.r.log[this.r.log.length - 1]!.sent.push(top);
       const from = { x: e.ox !== 0 ? e.gx : e.gx + (e.gx > SIZE / 2 ? -2 * S : 2 * S), z: e.oz !== 0 ? e.gz : e.gz + (e.gz > SIZE / 2 ? -2 * S : 2 * S) };
       this.spawnCop(46, 0, 0, from, { x: e.gx + e.ox * 8, z: e.gz + e.oz * 8 });
-      this.radio(`They think you're going to the ${e.name}. A police car is racing there to cut you off.`);
+      this.radio(RADIO.sent[top]!);
       this.sound.fx.glitch();
     }
   }
@@ -860,6 +876,7 @@ export class Heat {
       const tags = [this.blocked.includes(e.id) ? '<em class="t-blk">ROADBLOCK</em>' : '', this.sent.includes(e.id) ? '<em class="t-unit">CAR SENT</em>' : '', e.id === call ? '<em class="t-call">YOUR CALL</em>' : '', e.id === exit ? '<em class="t-you">YOU</em>' : ''].join('');
       return `<div class="bar ${e.id === exit ? 'you' : ''}"><span>${e.name}</span><i><u style="width:${Math.max(2, pct)}%"></u></i><b>${pct}%</b><div class="tags">${tags}</div></div>`;
     }).join('');
+    this.radio(baited ? RADIO.escBaited : outsmart ? RADIO.escSurprise : this.prior[exit]! >= 0.4 ? RADIO.escPredicted : RADIO.escGeneric);
     const verdict = calledIt && this.prior[exit]! < 0.3
       ? `You called the ${EXIT_NAMES[exit]}, and they never saw it coming.`
       : baited
@@ -916,6 +933,7 @@ export class Heat {
     this.sound.silence();
     this.sound.fx.stop();
     if (!clean) this.slam(lost > 0 ? `${why}<small>${money(lost)} LOST</small>` : why, 'r');
+    this.radio(clean ? RADIO.clean : why === 'BUSTED' ? RADIO.busted : RADIO.wrecked);
     this.objective('');
     this.view.setGhost(false);
     this.ghostT = 0;
@@ -1127,7 +1145,14 @@ export class Heat {
   }
 
   private radioT = 0;
-  private radio(text: string) {
+  private lastLine = 0;
+  private lastText = '';
+  private radio(text: string, minor = false) {
+    const now = performance.now();
+    if (minor && now - this.lastLine < 4000) return;
+    this.lastLine = now;
+    this.lastText = text;
+    this.sound.speak(text);
     const el = this.hud.querySelector('.h-radio') as HTMLElement;
     const span = el.querySelector('span') as HTMLElement;
     span.textContent = '';

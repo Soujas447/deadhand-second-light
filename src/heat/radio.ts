@@ -1,0 +1,45 @@
+import { EXIT_NAMES, type Exit } from './city';
+
+/**
+ * DEADHAND speaks. The police AI is a character you can hear thinking: calm and
+ * sure of itself while it is right, rattled when you fool it. Every line is a
+ * fixed string so the whole set can be pre-rendered with ElevenLabs
+ * (npm run voice:render -- --heat --yes) into public/voice/heat/.
+ * If a recording is missing, the line still shows as text.
+ */
+const nice = (e: Exit) => EXIT_NAMES[e][0] + EXIT_NAMES[e].slice(1).toLowerCase();
+const per = (f: (x: string) => string) => [0, 1, 2, 3].map((e) => f(nice(e as Exit))) as [string, string, string, string];
+
+export const RADIO = {
+  newDriver: 'New driver. No file on you. I will learn how you run.',
+  returning: 'You are back. I remember how you run.',
+  /** alarm, with a confident guess */
+  alarm: per((x) => `Alarm. My projection: the ${x}. Roadblock placed.`),
+  alarmNoFile: 'Alarm. I do not know you yet. My roadblocks are a guess.',
+  alarmUnsure: 'Alarm. You are hard to read. My roadblocks are a guess.',
+  /** live read: a car sent to cut you off */
+  sent: per((x) => `You are heading for the ${x}. Sending a car to cut you off.`),
+  /** you faked them out */
+  bit: per((x) => `Not the ${x}... Recalculating. All units, turn around!`),
+  heat: ['More units joining the chase.', 'You stayed too long. More units.', 'Every unit in the city. Now.'],
+  ghost: 'Signal lost. Where did it go?',
+  copDown: 'Unit down.',
+  escPredicted: 'Predicted. Next time I will be waiting there.',
+  escSurprise: 'That exit was under twenty percent. Noted.',
+  escBaited: 'You lied to me. I will not fall for it twice.',
+  escGeneric: 'Another escape in your file. I am learning you.',
+  busted: 'Driver stopped. Bag recovered.',
+  wrecked: 'Vehicle destroyed. Case closed.',
+  clean: 'Five banks. I never caught you. Your file stays open.',
+  /** habit taunts at the start of a job, only when the evidence is strong */
+  habitExit: per((x) => `You always run for the ${x}.`),
+  habitNearest: 'You always take the nearest exit.',
+  habitRepeat: 'You repeat your last escape. I know.',
+} as const;
+
+/** Every line, for the renderer and for preloading. */
+export function allRadioLines(): string[] {
+  const out: string[] = [];
+  for (const v of Object.values(RADIO)) out.push(...(Array.isArray(v) ? v : [v as string]));
+  return [...new Set(out)];
+}

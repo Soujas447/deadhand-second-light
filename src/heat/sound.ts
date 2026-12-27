@@ -205,4 +205,93 @@ export class HeatSound {
     this.sirenGain.gain.setTargetAtTime(0, t, 0.2);
     this.skidGain.gain.setTargetAtTime(0, t, 0.05);
   }
+
+  // ------------------------------------------------------------------ DEADHAND's voice
+  private voiceManifest: Record<string, string> | null = null;
+  private voiceBufs = new Map<string, AudioBuffer>();
+  private voiceSrc: AudioBufferSourceNode | null = null;
+  private voiceIn: AudioNode | null = null;
+
+  /** Load the list of pre-rendered lines (ElevenLabs) and decode them ahead of time. */
+  async loadVoice(lines: string[], id: (t: string) => string) {
+    if (this.voiceManifest || !this.ctx) return;
+    const base = `${import.meta.env.BASE_URL}voice/heat/`;
+    try {
+      const m = (await (await fetch(base + 'manifest.json')).json()) as { lines: Record<string, string> };
+      this.voiceManifest = m.lines;
+    } catch {
+      return;
+    }
+    const ctx = this.ctx;
+    await Promise.all(
+      lines.map(async (t) => {
+        const f = this.voiceManifest![id(t)];
+        if (!f) return;
+        try {
+          this.voiceBufs.set(t, await ctx.decodeAudioData(await (await fetch(base + f)).arrayBuffer()));
+        } catch {
+          /* missing line: text only */
+        }
+      }),
+    );
+  }
+
+  /** The radio chain: narrow band, a little grit, so it sounds like it comes over a police radio. */
+  private radioChain(): AudioNode {
+    const ctx = this.ctx!;
+    if (this.voiceIn) return this.voiceIn;
+    const hp = ctx.createBiquadFilter();
+    hp.type = 'highpass';
+    hp.frequency.value = 320;
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = 3600;
+    const grit = ctx.createWaveShaper();
+    const curve = new Float32Array(256);
+    for (let i = 0; i < 256; i++) {
+      const x = (i / 255) * 2 - 1;
+      curve[i] = Math.tanh(x * 2.2) / Math.tanh(2.2);
+    }
+    grit.curve = curve;
+    const g = ctx.createGain();
+    g.gain.value = 1.25;
+    hp.connect(lp).connect(grit).connect(g).connect(this.out);
+    this.voiceIn = hp;
+    return hp;
+  }
+
+  private squelch(at: number, len = 0.07) {
+    const ctx = this.ctx!;
+    const n = ctx.createBufferSource();
+    n.buffer = this.noiseBuf;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, at);
+    g.gain.linearRampToValueAtTime(0.16, at + 0.01);
+    g.gain.linearRampToValueAtTime(0.0001, at + len);
+    const bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.value = 2400;
+    n.connect(bp).connect(g).connect(this.out);
+    n.start(at, Math.random() * 0.5, len + 0.02);
+  }
+
+  /** Speak a line over the radio. Returns false if there is no recording (show text only). */
+  speak(text: string): boolean {
+    const buf = this.voiceBufs.get(text);
+    if (!this.ctx || !buf) return false;
+    try {
+      this.voiceSrc?.stop();
+    } catch {
+      /* already stopped */
+    }
+    const t = this.ctx.currentTime + 0.02;
+    this.squelch(t);
+    const src = this.ctx.createBufferSource();
+    src.buffer = buf;
+    src.connect(this.radioChain());
+    src.start(t + 0.08);
+    this.squelch(t + 0.08 + buf.duration, 0.12);
+    this.voiceSrc = src;
+    return true;
+  }
 }

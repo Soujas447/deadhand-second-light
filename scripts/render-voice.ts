@@ -13,6 +13,8 @@ import { join } from 'node:path';
 import type { Manifest } from '../src/audio/voice';
 import type { Persona } from '../src/ai/types';
 import { catalog } from './voice-catalog';
+import { lineId } from '../src/audio/voice';
+import { allRadioLines } from '../src/heat/radio';
 
 // Secrets live in .env.local (gitignored), never in the repo or the browser bundle.
 try {
@@ -23,8 +25,10 @@ try {
 const KEY = process.env.ELEVENLABS_API_KEY;
 const VOICE = process.env.ELEVENLABS_VOICE_ID;
 const MODEL = process.env.ELEVENLABS_MODEL ?? 'eleven_multilingual_v2';
-const OUT = join(process.cwd(), 'public', 'voice');
 const args = process.argv.slice(2);
+/** --heat: render the HEAT police-AI radio lines into public/voice/heat/ */
+const HEAT = args.includes('--heat');
+const OUT = HEAT ? join(process.cwd(), 'public', 'voice', 'heat') : join(process.cwd(), 'public', 'voice');
 const limit = args.includes('--limit') ? Number(args[args.indexOf('--limit') + 1]) : Infinity;
 const only = args.includes('--only') ? args[args.indexOf('--only') + 1] : null;
 
@@ -40,7 +44,8 @@ const SETTINGS: Record<Persona, { stability: number; similarity_boost: number; s
 
 async function render(text: string, persona: Persona): Promise<Buffer> {
   const url = `https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(VOICE!)}?output_format=mp3_44100_128`;
-  const s = SETTINGS[persona];
+  // HEAT: the police AI, cool and sure of itself
+  const s = HEAT ? { stability: 0.62, similarity_boost: 0.8, style: 0.15, speed: 1.0 } : SETTINGS[persona];
   for (let attempt = 1; attempt <= 5; attempt++) {
     const res = await fetch(url, {
       method: 'POST',
@@ -65,7 +70,8 @@ async function render(text: string, persona: Persona): Promise<Buffer> {
 }
 
 async function main() {
-  const entries = catalog().filter((e) => !only || e.id === only).slice(0, limit);
+  const source = HEAT ? allRadioLines().map((text) => ({ id: lineId(text), text, persona: 'ANALYST' as Persona })) : catalog();
+  const entries = source.filter((e) => !only || e.id === only).slice(0, limit);
   const chars = entries.reduce((s, e) => s + e.text.length, 0);
   console.log(`${entries.length} lines, ${chars} characters, model ${MODEL}`);
   if (!KEY || !VOICE) {
