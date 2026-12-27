@@ -548,3 +548,6 @@ body.arcade-on { cursor: crosshair; }
 .heat-hud .h-call span { display: inline-block; margin: 0 9px; color: #f4efe4; letter-spacing: 0.2em; }
 .heat-hud .h-call kbd { display: inline-block; min-width: 18px; margin-right: 6px; padding: 1px 5px; border: 1px solid #ffc870; color: #ffc870; font-family: inherit; }
 .heat-panel .bar .t-call { color: #ff9a3c; }
+
+.heat-panel .credit { margin-top: 1.2em; font-size: 10px; letter-spacing: 0.06em; color: rgba(233,227,214,0.5); text-align: center; }
+.heat-panel .credit a { color: rgba(233,227,214,0.7); }

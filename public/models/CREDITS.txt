@@ -1,0 +1,5 @@
+goblin.glb
+  "Fictional supercar - V12 Goblin" by ollitei
+  https://sketchfab.com/3d-models/fictional-supercar-v12-goblin-0a20e49ad5774d778567cb5c3f345786
+  Licence: Creative Commons Attribution 4.0 (https://creativecommons.org/licenses/by/4.0/)
+  Changes: materials rebuilt for three.js, paint recoloured crimson, scaled and re-centred in code.

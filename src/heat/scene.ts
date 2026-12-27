@@ -6,6 +6,7 @@ import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { HDRLoader } from 'three/examples/jsm/loaders/HDRLoader.js';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { BLOCK_DIST, ESCAPE_DIST, EXITS, G, HALF, S, SIZE, blocks } from './city';
 
 /**
@@ -763,7 +764,7 @@ export interface CarMesh {
   red?: THREE.MeshBasicMaterial;
   blue?: THREE.MeshBasicMaterial;
   brake: THREE.MeshBasicMaterial;
-  wheels: THREE.Mesh[];
+  wheels: THREE.Object3D[];
   flame?: THREE.Mesh;
 }
 
@@ -924,6 +925,7 @@ export class HeatScene {
 
     this.player = this.makeCar(0x8a0f1c, 'player');
     sc.add(this.player.group);
+    void this.loadHero();
     // neon underglow: a soft pool of light on the road under the car
     const under = new THREE.Mesh(
       new THREE.PlaneGeometry(3.4, 6.2).rotateX(-Math.PI / 2),
@@ -2165,6 +2167,8 @@ export class HeatScene {
     g.add(new THREE.Mesh(geo.head, headMat));
     const brake = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xff1020).multiplyScalar(1.4) });
     g.add(new THREE.Mesh(geo.tail, brake));
+    // everything so far is the code-built body: a loaded model can replace it
+    for (const c of g.children) c.userData.body = true;
     // light on the wet road: red behind, a soft white pool ahead
     if (!this.carGlowRed) {
       this.carGlowRed = new THREE.MeshBasicMaterial({ map: this.glow, color: new THREE.Color(0xff1a24).multiplyScalar(0.3), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
@@ -2211,6 +2215,97 @@ export class HeatScene {
     }
     return out;
   }
+
+  /**
+   * The hero car: "Fictional supercar - V12 Goblin" by ollitei (Sketchfab, CC BY 4.0).
+   * Loaded after start; until it arrives (or if it fails) the code-built car is shown.
+   */
+  private async loadHero() {
+    let gltf;
+    try {
+      gltf = await new GLTFLoader().loadAsync(`${import.meta.env.BASE_URL}models/goblin.glb`);
+    } catch {
+      return;
+    }
+    const model = gltf.scene;
+    const hero = new THREE.Group();
+    const turn = new THREE.Group();
+    turn.add(model);
+    hero.add(turn);
+    hero.updateMatrixWorld(true);
+    const at = (n: string) => model.getObjectByName(n)?.getWorldPosition(new THREE.Vector3());
+    const fl = at('car_wheel_FL');
+    const bl = at('car_wheel_BL');
+    if (!fl || !bl) return;
+    // face +z like the rest of the game, at its real size (the file is in odd units)
+    turn.rotation.y = -Math.atan2(fl.x - bl.x, fl.z - bl.z);
+    hero.updateMatrixWorld(true);
+    const raw = new THREE.Box3();
+    model.traverse((o) => {
+      if (o instanceof THREE.Mesh && /car_body_car_body/.test(o.name)) raw.expandByObject(o);
+    });
+    const rs = raw.getSize(new THREE.Vector3());
+    turn.scale.setScalar(4.78 / Math.max(rs.x, rs.z));
+    hero.updateMatrixWorld(true);
+    // centre between the axles, tyres on the road
+    const tyres = new THREE.Box3();
+    const body = new THREE.Box3();
+    model.traverse((o) => {
+      if (!(o instanceof THREE.Mesh)) return;
+      if (/tire/.test(o.name)) tyres.expandByObject(o);
+      if (/car_body_car_body|clearcoat/.test(o.name)) body.expandByObject(o);
+    });
+    const c = new THREE.Vector3();
+    body.getCenter(c);
+    turn.position.set(-c.x, -tyres.min.y, -c.z);
+    hero.updateMatrixWorld(true);
+    // wheels spin round their own centre on the car's x axis
+    const wheels: THREE.Object3D[] = [];
+    for (const k of ['FL', 'FR', 'BL', 'BR']) {
+      const w = model.getObjectByName(`car_wheel_${k}`);
+      if (!w) continue;
+      const centre = new THREE.Box3().setFromObject(w).getCenter(new THREE.Vector3());
+      const pivot = new THREE.Group();
+      pivot.position.copy(centre);
+      hero.add(pivot);
+      pivot.updateMatrixWorld(true);
+      pivot.attach(w);
+      wheels.push(pivot);
+    }
+    // The file uses the old specular-glossiness materials, which three.js no longer reads,
+    // so rebuild them from the file's own textures.
+    const tex = async (i: number, srgb = false) => {
+      const t = (await gltf.parser.getDependency('texture', i)) as THREE.Texture;
+      if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+      return t;
+    };
+    const [tyreN, tyreAO, bodyMap, bodyAO, shadowMap] = await Promise.all([tex(1), tex(2), tex(3, true), tex(5), tex(7, true)]);
+    const mats: Record<string, THREE.Material> = {
+      car_tire: new THREE.MeshStandardMaterial({ name: 'tyre', color: 0x161616, roughness: 0.85, normalMap: tyreN, aoMap: tyreAO }),
+      car_body: new THREE.MeshPhysicalMaterial({ name: 'detail', color: 0xa8a8a8, map: bodyMap, aoMap: bodyAO, metalness: 0.35, roughness: 0.38, clearcoat: 0.5, envMapIntensity: 2.4 }),
+      car_glass: new THREE.MeshPhysicalMaterial({ name: 'glass', color: 0x030607, metalness: 0.3, roughness: 0.03, clearcoat: 1, transparent: true, opacity: 0.82, envMapIntensity: 4.5 }),
+      // the gloss shell is the paint: ours is deep crimson
+      clearcoat: new THREE.MeshPhysicalMaterial({ name: 'paint', color: 0x7a0a16, aoMap: bodyAO, metalness: 0.55, roughness: 0.22, clearcoat: 1, clearcoatRoughness: 0.03, envMapIntensity: 3.2 }),
+      car_shadow: new THREE.MeshBasicMaterial({ name: 'shadow', color: 0x000000, map: shadowMap, transparent: true, depthWrite: false }),
+    };
+    model.traverse((o) => {
+      if (!(o instanceof THREE.Mesh)) return;
+      const old = o.material as THREE.Material;
+      const m = mats[old.name];
+      if (m) {
+        o.material = m;
+        old.dispose();
+      }
+      if (/shadow/.test(o.name)) o.renderOrder = -1;
+    });
+    // swap: hide the code-built body, keep lights, underglow and flames
+    const g = this.player.group;
+    for (const ch of g.children) if (ch.userData.body) ch.visible = false;
+    g.add(hero);
+    this.player.wheels = wheels;
+    this.heroModel = model;
+  }
+  heroModel: THREE.Object3D | null = null;
 
   // ------------------------------------------------------------------ runtime
   copMesh(i: number): CarMesh {

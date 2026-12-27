@@ -245,7 +245,8 @@ export class Heat {
       <div class="rules"><div><b>1 · ROB</b><span>Follow the arrow to the bank.</span></div><div><b>2 · ESCAPE</b><span>Drive off the map by one of 4 exits: <em>Bridge</em>, <em>Tunnel</em>, <em>Docks</em> or <em>Highway</em>.</span></div><div><b>3 · TRICK THE POLICE</b><span>They guess your exit, and you can see their guess. Go the other way. They remember your habits.</span></div><div><b>4 · CALL YOUR SHOT</b><span>When the alarm goes off, press 1-4 to bet on your exit. Escape there and your cash doubles.</span></div><div><b>5 · GET GREEDY?</b><span>The bag grows while they chase you, and so do the police. Escape to keep it. Get caught and you lose it.</span></div></div>
       <div class="small">5 banks make a night. Rob all 5 without getting caught for a CLEAN NIGHT.</div>
       <div class="keys"><span>W A S D</span><span>SPACE</span><span>SHIFT</span><span>E</span></div><div class="small">drive · drift · nitro (full bar: tap for a shockwave) · GHOST: drive through anything for 3 s, once per job · R reset · M mute</div>
-      ${studied}${dailyBest}<div class="go">ENTER · PLAY &nbsp; &nbsp; D · DAILY HEIST #${dayNo()}</div><div class="alt"><a href="?lanes">lane arcade</a> · <a href="?classic">classic duel</a></div></div>`;
+      ${studied}${dailyBest}<div class="go">ENTER · PLAY &nbsp; &nbsp; D · DAILY HEIST #${dayNo()}</div><div class="alt"><a href="?lanes">lane arcade</a> · <a href="?classic">classic duel</a></div>
+      <div class="credit">Hero car: <a href="https://sketchfab.com/3d-models/fictional-supercar-v12-goblin-0a20e49ad5774d778567cb5c3f345786" target="_blank" rel="noopener">“Fictional supercar - V12 Goblin”</a> by ollitei, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a> (repainted)</div></div>`;
     this.panel.classList.add('show');
     const go = (e: KeyboardEvent) => {
       if (e.code !== 'Enter' && e.code !== 'Space' && e.code !== 'KeyD') return;
