@@ -1237,6 +1237,8 @@ export class HeatScene {
     const red = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xff2020).multiplyScalar(3) });
     const dr = rand(99);
     const slab = new THREE.MeshStandardMaterial({ color: 0x4a4844, roughness: 0.85 });
+    // pale dressed stone for ledges, columns and cornices on old buildings
+    const stone = new THREE.MeshStandardMaterial({ color: 0xa49c8c, roughness: 0.9, metalness: 0 });
     const rail = new THREE.MeshStandardMaterial({ color: 0x1a232b, roughness: 0.15, metalness: 0.6 });
     const iron = new THREE.MeshStandardMaterial({ color: 0x18191c, roughness: 0.5, metalness: 0.7 });
     const acMat = new THREE.MeshStandardMaterial({ color: 0x8a8c8e, roughness: 0.6, metalness: 0.4 });
@@ -1349,6 +1351,43 @@ export class HeatScene {
           put(fm, wallsGeo(lx + ins, lz + ins, tw, td, y0, y1, u0, TILE, TILE));
           // cornice / roof slab
           put(trim, boxAt(lx + lw / 2, y1 + 0.25, lz + ld / 2, tw + 0.5, 0.5, td + 0.5));
+          // real depth, lined up with the painted 4 m floors and 4 m bays:
+          // a ledge at every floor, columns between the windows, a cornice and parapet on the roof
+          {
+            const bx0 = lx + ins;
+            const bz0 = lz + ins;
+            const ccx = bx0 + tw / 2;
+            const ccz = bz0 + td / 2;
+            const masonry = lotStyle === 'brick' || lotStyle === 'concrete';
+            const glass = lotStyle === 'glass';
+            const lip = masonry ? 0.22 : glass ? 0.09 : 0.14;
+            const lh = masonry ? 0.26 : glass ? 0.1 : 0.18;
+            const lm = masonry ? stone : glass ? rail : trim;
+            for (let y = y0 + 4; y < y1 - 1; y += glass ? 8 : 4) put(lm, boxAt(ccx, y, ccz, tw + lip * 2, lh, td + lip * 2));
+            if (masonry) {
+              const hh = y1 - y0;
+              const my = (y0 + y1) / 2;
+              for (let t = 0; t <= tw + 0.01; t += 4) {
+                put(stone, boxAt(bx0 + t, my, bz0 - 0.05, 0.46, hh, 0.26));
+                put(stone, boxAt(bx0 + t, my, bz0 + td + 0.05, 0.46, hh, 0.26));
+              }
+              for (let t = 0; t <= td + 0.01; t += 4) {
+                put(stone, boxAt(bx0 - 0.05, my, bz0 + t, 0.26, hh, 0.46));
+                put(stone, boxAt(bx0 + tw + 0.05, my, bz0 + t, 0.26, hh, 0.46));
+              }
+              // heavy cornice just under the roof line
+              put(stone, boxAt(ccx, y1 - 0.35, ccz, tw + 1.3, 0.45, td + 1.3));
+              put(stone, boxAt(ccx, y1 - 0.75, ccz, tw + 0.8, 0.3, td + 0.8));
+            }
+            if (!glass) {
+              // parapet wall round the roof
+              const py = y1 + 0.5 + 0.55;
+              put(lm, boxAt(ccx, py, bz0 + 0.15, tw, 1.1, 0.3));
+              put(lm, boxAt(ccx, py, bz0 + td - 0.15, tw, 1.1, 0.3));
+              put(lm, boxAt(bx0 + 0.15, py, ccz, 0.3, 1.1, td));
+              put(lm, boxAt(bx0 + tw - 0.15, py, ccz, 0.3, 1.1, td));
+            }
+          }
           if (lotStyle === 'glass') {
             // vertical fins up a glass tower, every 4 m
             for (const [fx0, fz0, fx1, fz1, nx, nz] of [
