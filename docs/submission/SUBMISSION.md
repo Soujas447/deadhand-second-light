@@ -7,9 +7,9 @@ Everything the submission form asks for, ready to paste. The requirements come f
 |---|---|---|---|
 | 1 | Project title (≤ 80 chars) | ✅ ready | below |
 | 2 | Summary (≤ 280 chars) | ✅ ready | below |
-| 3 | Cover image | ⚠️ shows the classic duel, re-capture from HEAT | [`cover.png`](cover.png) (1920×1080, a real in-game frame) |
+| 3 | Cover image | ✅ ready | [`cover.png`](cover.png) (1920×1080, a real HEAT frame, HUD hidden) |
 | 4 | Technologies used | ✅ ready | below |
-| 5 | PDF presentation (one file, ≤ 50 MB) | ⚠️ describes the classic duel, update for HEAT | [`DEADHAND-deck.pdf`](DEADHAND-deck.pdf) |
+| 5 | PDF presentation (one file, ≤ 50 MB) | ✅ ready | [`DEADHAND-deck.pdf`](DEADHAND-deck.pdf) |
 | 6 | YouTube link, video ≤ 5 min | ❌ **you record it** | script and shot list: [`VIDEO_SCRIPT.md`](VIDEO_SCRIPT.md) |
 | 7 | Demo: playable build, free for judges | ✅ live | https://soujas447.github.io/deadhand-second-light/ |
 | 8 | Public GitHub repo, README on how to run it and how AI was used | ✅ live | https://github.com/Soujas447/deadhand-second-light |
@@ -46,5 +46,6 @@ ElevenLabs is the voice of DEADHAND, the police AI you are running from. It can 
 - [ ] Record and upload the video (unlisted or public), then paste the YouTube link. Mention ElevenLabs in it: this counts for the ElevenLabs prize.
 - [ ] Play the live link once more in a fresh browser (incognito) on the day you submit.
 - [ ] Delete the ElevenLabs API key "deadhand-voice" in your ElevenLabs account. The voice is already rendered, so the key is no longer needed.
-- [ ] Push the latest local commits so the live site has the current HEAT build, then re-capture `cover.png` and the PDF deck from it (they still show the classic duel).
+- [ ] Push the latest local commits so the live site has the current HEAT build (the cover and deck were captured from the local build).
+- The classic-duel cover and deck are kept as `cover-classic.png` and `DEADHAND-deck-classic.pdf`.
 - [ ] Optional but strong for "Gameplay": have 3–5 people play it, and write down what they said and whether they pressed "Try again".

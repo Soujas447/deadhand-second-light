@@ -173,7 +173,7 @@ The developer overlay (**`**) shows live beliefs with uncertainty, model weights
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): subsystems, contracts, rendering pipeline, design decisions
 - [docs/EVALUATION.md](docs/EVALUATION.md): classic adversary adaptation report
 - [ASSETS_AND_AI_LOG.md](ASSETS_AND_AI_LOG.md): every asset and AI tool, with licence notes
-- [docs/submission/](docs/submission/SUBMISSION.md): the hackathon submission kit (form text, cover, deck, video script)
+- [docs/submission/](docs/submission/SUBMISSION.md): the hackathon submission kit (form text, cover, deck, video script). The cover and deck use real HEAT frames captured with `GPU=1 node scripts/shots.mjs heat <dev url> <dir>` (headless Chromium, needs `npm run dev`).
 
 ## What was reused
 

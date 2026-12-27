@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { emptyMemory, habitLines, isMemory, learn, liveRead, placeRoadblocks, predict, type Dist4, type HeatMemory } from './brain';
 import { collideBoxes, collideCars, forwardSpeed, makeCar, speed, stepCar, type Car, type Drive } from './car';
-import { EXITS, EXIT_NAMES, G, S, SIZE, bankSpots, barrierBox, blocks, escapedVia, exitOrder, walls, type Box, type Exit } from './city';
+import { EXITS, EXIT_NAMES, G, S, SIZE, bankSpots, barrierBox, blocks, escapedVia, exitOrder, onRoad, walls, type Box, type Exit } from './city';
 import { copDrive, makeCop, type Cop } from './cop';
 import { HeatScene } from './scene';
 import { HeatSound } from './sound';
@@ -1020,6 +1020,15 @@ export class Heat {
     const cam = this.view.camera;
     const p = this.player;
     this.view.placeCar(this.view.player, p.x, p.z, p.a, forwardSpeed(p), -Math.max(-0.08, Math.min(0.08, this.steer * speed(p) * 0.0025)));
+    // Dim the headlight when a wall is close ahead, so it does not bloom into a white disc.
+    let open = 14;
+    for (let d = 2; d < 14; d += 1.5) {
+      const x = p.x + Math.sin(p.a) * d;
+      const z = p.z + Math.cos(p.a) * d;
+      if (x > 0 && z > 0 && x < SIZE && z < SIZE && !onRoad(x, z)) { open = d; break; }
+    }
+    const lampWant = 130 * Math.max(0.12, Math.min(1, (open - 3) / 9));
+    this.view.headlight.intensity += (lampWant - this.view.headlight.intensity) * Math.min(1, dt * 6);
     this.view.player.brake.color.setScalar(this.keys.has('KeyS') || this.keys.has('ArrowDown') ? 3.5 : 1.2).multiply(new THREE.Color(1, 0.1, 0.12));
     this.view.setBoost(this.boosting && (this.phase === 'drive' || this.phase === 'chase'));
     this.cops.forEach((cop, i) => {

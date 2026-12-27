@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8" />
-<title>DEADHAND: SECOND LIGHT — deck</title>
+<title>DEADHAND: HEAT — deck</title>
 <style>
   @page { size: 1920px 1080px; margin: 0; }
   :root { --bg: #0c0b0a; --bone: #efe9dc; --dim: rgba(239,233,220,0.78); --faint: rgba(239,233,220,0.5); --amber: #e6a65c; --red: #ef6a4c; --green: #9fc79a;
@@ -53,35 +53,35 @@
 <body>
 
 <!-- 1 -->
-<section class="s cover"><img src="cover.png" alt="DEADHAND: SECOND LIGHT cover, a real in-game frame" /></section>
+<section class="s cover"><img src="cover.png" alt="DEADHAND: HEAT cover, a real in-game frame" /></section>
 
 <!-- 2 -->
 <section class="s">
   <div class="k">The game in 20 seconds</div>
-  <h1>A three-minute nuclear standoff against<br/>a machine that <em>learns how you think.</em></h1>
+  <h1>Rob five banks in one night.<br/>A police AI <em>learns every getaway.</em></h1>
   <div class="flow">
-    <div class="step"><div class="t">Five rounds</div><div class="d">Each round you both choose in secret, then both moves are shown at once.</div></div>
-    <div class="step"><div class="t">Three moves</div><div class="d"><b style="color:var(--red)">Escalate</b>: fire for real (2 warheads).<br/><b style="color:var(--amber)">Signal</b>: bluff.<br/><b>Stand down</b>: back off.</div></div>
-    <div class="step"><div class="t">Ten cities each</div><div class="d">Every point the other side scores puts out one of your cities. Keep more lights on than it does.</div></div>
-    <div class="step"><div class="t">One shared risk</div><div class="d">Both fire, or tension reaches 100, and the Deadhand ends everyone.</div></div>
+    <div class="step"><div class="t">1 · Rob</div><div class="d">Drive to the bank. The alarm goes off, and the police AI says over the radio where it thinks you will run.</div></div>
+    <div class="step"><div class="t">2 · Escape</div><div class="d">Leave the city by one of four exits: Bridge, Tunnel, Docks or Highway. It has put roadblocks where it expects you.</div></div>
+    <div class="step"><div class="t">3 · Trick it</div><div class="d">Head for one exit until the police commit, then switch. Fooling its sealed plan pays ×1.5.</div></div>
+    <div class="step"><div class="t">4 · Get greedy?</div><div class="d">The bag grows while the chase lasts, and so does the heat. Escape to keep it. Get caught and it is gone.</div></div>
   </div>
-  <div class="lead" style="margin-top:64px">Before each round you may tell it what you will do, true or not. It remembers whether you kept your word. It lies too, and its lies leak.</div>
+  <div class="lead" style="margin-top:64px">It learns only from how you really drive. Have a habit and it will be waiting there next time. The way to win is to stop being predictable.</div>
   <div class="num">2</div>
 </section>
 
 <!-- 3 -->
 <section class="s">
   <div class="crit">GAMEPLAY</div>
-  <div class="k">A round</div>
-  <h1>Every round is a <em>mind duel</em> you can prove.</h1>
+  <div class="k">Decisions under pressure</div>
+  <h1>Every chase is a <em>bet against a mind.</em></h1>
   <div class="row">
-    <div class="col" style="flex:1.35"><img class="shot" src="shots/07-reveal.png" /><div class="cap">Real frame, round I reveal: both moves, its opened guess (IT READ YOU), and the result in plain words.</div></div>
+    <div class="col" style="flex:1.35"><img class="shot" src="shots/heat-call.png" /><div class="cap">Real frame: the alarm, the radio, CALL YOUR SHOT, and the police's guess of your exit (right).</div></div>
     <div class="col">
       <ul>
-        <li><b>You speak first</b>: "I will back off", "I will fire", or nothing.</li>
-        <li><b>It seals its move</b> and a <b>guess of yours</b>: two SHA-256 commitments, made before you choose.</li>
-        <li><b>You hold to commit.</b> Silence. Then the reveal: <b>IT READ YOU</b> or <b>YOU FOOLED IT</b>.</li>
-        <li>Being hard to read is the skill.<small>Measured guess accuracy: always-back-off 100%, always-bluff 80%, copycat 60%, random 35% (chance ≈ 33%).</small></li>
+        <li><b>Call your shot</b>: in the first 6.5 s, bet on your exit (keys 1–4). Escape there and the cash pays ×2.</li>
+        <li><b>You can see its guess</b>: the panel shows how likely it thinks each exit is, live.</li>
+        <li><b>THEY BIT</b>: make the live units commit, then switch. Slow motion and a nitro refill.</li>
+        <li><b>Heat stars</b>: one more every 20 s, up to 5. Each star adds a police car and fills the bag faster.</li>
       </ul>
     </div>
   </div>
@@ -91,19 +91,18 @@
 <!-- 4 -->
 <section class="s">
   <div class="crit">GAMEPLAY</div>
-  <div class="k">"One more run at 2 a.m."</div>
-  <h1>Every match ends with a <em>reason to play the next one.</em></h1>
+  <div class="k">"One more night"</div>
+  <h1>Losing the bag <em>hurts</em>. That is the point.</h1>
   <div class="row">
+    <div class="col" style="flex:1.35"><img class="shot" src="shots/heat-busted.png" /><div class="cap">Real frame: busted with $13,623 in the bag. The police file on you carries into the next run.</div></div>
     <div class="col">
       <ul>
-        <li><b>Orders and files</b>: three small goals always open. Each one done unlocks one of 12 classified files: the machine's story, with a twist.</li>
-        <li><b>So close</b>: it replays your loss through the real engine and names the one move that would have won.</li>
-        <li><b>The ladder</b>: DEFCON 5 → 1, then break the Deadhand. Higher ranks leak fewer tells.</li>
-        <li><b>Today's machine</b>: one shared daily match, the same for everyone, with a spoiler-free share card.</li>
-        <li><b>It remembers you</b>: it greets you with what you did last time.</li>
+        <li><b>A night = 5 banks.</b> Escape all five for a CLEAN NIGHT and a $25,000 bonus.</li>
+        <li><b>Its memory persists</b> between visits. It greets you with your habits: <i>"You always run for the Docks."</i></li>
+        <li><b>Daily heist</b>: the same city for everyone each day, against a police AI with a fresh file.</li>
+        <li><b>Tools</b>: drift, nitro shockwave, and GHOST (drive through anything for 3 s, once a job).</li>
       </ul>
     </div>
-    <div class="col" style="flex:1.1"><img class="shot" src="shots/08-ending.png" /><div class="cap">Real end screen: verdict, cities left, unlocked file, near-miss, ladder, Try again.</div></div>
   </div>
   <div class="num">4</div>
 </section>
@@ -111,45 +110,51 @@
 <!-- 5 -->
 <section class="s">
   <div class="crit">USE OF AI · IN THE GAME</div>
-  <div class="k">The adversary</div>
-  <h1>A real model of <em>you</em>, not a script.</h1>
+  <div class="k">The police brain</div>
+  <h1>A real model of <em>your habits</em>, not a script.</h1>
   <div class="row">
     <div class="col">
       <ul>
-        <li><b>Beliefs</b>: 6 Dirichlet models of your next move (overall habit, reaction to it, your own pattern, its words, your words, your timing across matches), combined by Bayesian model averaging, with explicit uncertainty.</li>
-        <li><b>Strategy</b>: expected utility over move × spoken claim. It probes, exploits, deceives, and logs its reasons.</li>
-        <li><b>Character</b>: Diplomat → Analyst → Witness, driven by game state.</li>
-        <li><b>Grounded speech</b>: every observation it voices cites the rounds that prove it.</li>
-        <li><b>Tells</b>: its lies leak. Catch them twice and it starts faking them.</li>
+        <li>Five ideas about you: <b>unpredictable</b>, <b>favourite exit</b>, <b>same as last time</b>, <b>nearest exit</b>, <b>a pattern</b>.</li>
+        <li>Each idea is scored by how well it predicted you <b>before</b> it saw the answer. The best ones get the most say.</li>
+        <li>It blocks the most likely exits and <b>seals that plan with SHA-256</b> before you move. The proof is on screen and checked when you escape.</li>
+        <li>During the chase a second, <b>live read</b> uses the direction you drive and sends cars to cut you off.</li>
       </ul>
     </div>
-    <div class="col" style="flex:1.1"><img class="shot" src="shots/06-dev-overlay.png" /><div class="cap">The developer overlay (press `): live beliefs, model weights, stance and reasons.</div></div>
+    <div class="col">
+      <table>
+        <tr><th>Simulated player</th><th style="text-align:right">Random</th><th style="text-align:right">Learning</th></tr>
+        <tr><td>Favourite exit (80%)</td><td class="n">25%</td><td class="n up">61%</td></tr>
+        <tr><td>Always the nearest exit</td><td class="n">24%</td><td class="n up">76%</td></tr>
+        <tr><td>Same as last time (75%)</td><td class="n">25%</td><td class="n up">60%</td></tr>
+        <tr><td>Rotates the four exits</td><td class="n">25%</td><td class="n up">48%</td></tr>
+        <tr class="ctl"><td>Random (control)</td><td class="n">26%</td><td class="n">26%</td></tr>
+      </table>
+      <div class="cap" style="margin-top:18px">How often the exit you chose was blocked. SIMULATED players (scripts), not people. Source: docs/HEAT_EVAL.md. No human playtests yet.</div>
+    </div>
   </div>
   <div class="num">5</div>
 </section>
 
 <!-- 6 -->
 <section class="s">
-  <div class="crit">USE OF AI · MEASURED</div>
-  <div class="k">Adaptive, measured, not claimed</div>
-  <h1>Learning beats no memory against <em>all 14</em> player types.</h1>
-  <div class="row" style="gap:80px">
-    <div class="col" style="flex:1.7">
-      <table>
-        <tr><th>Scripted player</th><th style="text-align:right">Adaptive</th><th style="text-align:right">No memory</th><th style="text-align:right">Δ</th></tr>
-        <tr><td>Always stands down</td><td class="n">6.79</td><td class="n">4.81</td><td class="n up">+1.98</td></tr>
-        <tr><td>Trusts what it says</td><td class="n">4.70</td><td class="n">2.46</td><td class="n up">+2.24</td></tr>
-        <tr><td>Changes strategy after round 2</td><td class="n">4.79</td><td class="n">1.42</td><td class="n up">+3.36</td></tr>
-        <tr><td>Swears "mine is real", only bluffs</td><td class="n">1.49</td><td class="n">−1.74</td><td class="n up">+3.23</td></tr>
-        <tr><td>Watches for its tells</td><td class="n">2.11</td><td class="n">−0.17</td><td class="n up">+2.28</td></tr>
-        <tr class="ctl"><td>Uniform random (control)</td><td class="n">−1.37</td><td class="n">−1.55</td><td class="n">+0.18</td></tr>
-        <tr><td>Keeps its word twice, then breaks it</td><td class="n">0.15</td><td class="n">−0.06</td><td class="n">+0.22</td></tr>
-      </table>
-      <div class="cap" style="margin-top:20px">Its points minus the player's, per match. 500 seeded matches per player type, per condition. Same rules and utility; "no memory" ignores all history. Source: npm run eval → docs/EVALUATION.md.</div>
+  <div class="crit">USE OF AI · PIPELINE</div>
+  <div class="k">How AI built it</div>
+  <h1>A police AI you can <em>hear thinking.</em></h1>
+  <div class="row">
+    <div class="col">
+      <div class="stat"><div class="big">34</div><div class="l"><b style="color:var(--bone)">ElevenLabs</b> police-radio lines, pre-rendered (voice <i>River</i>, eleven_v4_turbo), played through a Web Audio radio filter.</div></div>
+      <ul>
+        <li>Calm while it is right: <i>"Alarm. My projection: the Docks. Roadblock placed."</i></li>
+        <li>Rattled when you fool it: <i>"Not the Docks... Recalculating. All units, turn around!"</i></li>
+        <li>No API key in the browser and no calls to ElevenLabs while judges play.</li>
+      </ul>
     </div>
     <div class="col">
-      <div class="stat"><div class="big">+0.18</div><div class="l">against a random player, where there is nothing to learn. The edge nearly vanishes, as it should.</div></div>
-      <div class="stat"><div class="big" style="color:var(--red)">20%</div><div class="l">of matches end the world against a random player (10% with no memory). The cost of a Deadhand that fires back.</div></div>
+      <div class="stat"><div class="big">Claude Code</div><div class="l">Claude Opus 5.5 designed and wrote the game, the police brain, shaders, audio, tests and the evaluation harness, and checked visuals by reading rendered frames.</div></div>
+      <ul>
+        <li>Every tool, model, asset, licence and date is logged in <code>ASSETS_AND_AI_LOG.md</code>.</li>
+      </ul>
     </div>
   </div>
   <div class="num">6</div>
@@ -157,22 +162,16 @@
 
 <!-- 7 -->
 <section class="s">
-  <div class="crit">USE OF AI · PIPELINE</div>
-  <div class="k">How AI built it</div>
-  <h1>Generative AI where it is strong.<br/><em>Nothing pay-per-second</em> while judges play.</h1>
+  <div class="crit">TECHNICAL EXECUTION</div>
+  <div class="k">A city at night, in the browser</div>
+  <h1>Built in code, <em>checked frame by frame.</em></h1>
   <div class="row">
+    <div class="col" style="flex:1.35"><img class="shot" src="shots/heat-pursuit.png" /><div class="cap">Real frame (HUD hidden): a police cruiser in pursuit, lightbar on, rain.</div></div>
     <div class="col">
-      <div class="stat"><div class="big">292</div><div class="l"><b style="color:var(--bone)">ElevenLabs</b> voice lines: the machine's entire vocabulary, pre-rendered once (voice <i>River</i>, eleven_v4_turbo, ~6,500 credits).</div></div>
       <ul>
-        <li>It can only say sentences from a closed catalog, so every line can be rendered ahead of time.</li>
-        <li>No API key in the browser, and no network dependency on ElevenLabs. Without the audio it falls back to subtitles.</li>
-      </ul>
-    </div>
-    <div class="col">
-      <div class="stat"><div class="big">Claude Code</div><div class="l">Claude Opus 5.5 designed and wrote the engine, AI, shaders, audio, UI, tests and the evaluation harness. It checked the visuals by reading rendered screenshots.</div></div>
-      <ul>
-        <li><b>Procedural everything</b>: terrain, monolith, sky, textures, music and sound effects are generated in code. No third-party assets.</li>
-        <li>Every tool, model, plan and date is logged in <code>ASSETS_AND_AI_LOG.md</code>.</li>
+        <li><b>three.js / WebGL2</b> with custom shaders: rooms behind every window (interior mapping), worn road paint, photographic grade, bloom.</li>
+        <li><b>Assets</b>: Poly Haven CC0 textures; car models from Sketchfab creators under CC BY 4.0, credited in the game.</li>
+        <li><b>Free static build</b>, no login, no server. Measured 19–42 fps at 1920×1080 on the development machine's GPU (headless browser). Not yet measured on other machines.</li>
       </ul>
     </div>
   </div>
@@ -181,24 +180,25 @@
 
 <!-- 8 -->
 <section class="s">
-  <div class="crit">TECHNICAL EXECUTION</div>
-  <div class="k">Smooth, stable, fair</div>
-  <h1>Built so judges <em>cannot</em> hit a broken run.</h1>
-  <div class="row">
+  <div class="crit">ARCHITECTURE &amp; CODE</div>
+  <div class="k">How it fits together</div>
+  <h1>Small pure brain. <em>Everything else</em> around it.</h1>
+  <div class="row" style="gap:70px">
+    <div class="col" style="flex:1.4"><div class="arch"><b>brain.ts</b>   memory → five ideas → prediction → roadblocks
+            pure functions, unit tested, no rendering
+   │ sealed plan (SHA-256)
+<b>heat.ts</b>    the night: jobs, chase, bag, stars, scoring, radio
+   ├─ <b>car.ts / cop.ts / traffic.ts</b>  driving and pursuit
+   ├─ <b>city.ts</b>   grid, exits, collision boxes
+   ├─ <b>scene.ts</b>  three.js world, models, shaders, grade
+   ├─ <b>sound.ts</b>  synthesised engine + radio chain
+   └─ <b>radio.ts</b>  every line it can say (rendered once)</div></div>
     <div class="col">
+      <div class="stat"><div class="big">93</div><div class="l">tests across the project, including the police brain, scoring and the sealed plans</div></div>
       <ul>
-        <li><b>Free static build</b> on GitHub Pages. No login, no key, no server.</li>
-        <li><b>Fair by construction</b>: its move and its guess are SHA-256 sealed before you choose, and checked at every reveal.</li>
-        <li><b>Refresh-proof</b>: a reload replays the match deterministically from the saved seed and inputs.</li>
-        <li><b>Never freezes on blocked audio</b>: every await on audio has a wall-clock fallback.</li>
-      </ul>
-    </div>
-    <div class="col">
-      <ul>
-        <li><b>Quality tiers</b> (<code>?q=low|medium|high</code>), tested on an Intel UHD integrated GPU.</li>
-        <li><b>HDR pipeline</b>: height fog, light shafts, bloom, ACES grade, written in custom GLSL.</li>
-        <li><b>Plain-word controls</b>: 1/2/3 or click, then hold to lock. A how-to card before the first match.</li>
-        <li><b>CI</b>: every push runs the tests, builds and deploys.</li>
+        <li>Strict TypeScript; HEAT is about 5,000 lines.</li>
+        <li><code>scripts/heat-eval.ts</code> regenerates the evaluation table.</li>
+        <li>CI: every push runs the tests, builds and deploys.</li>
       </ul>
     </div>
   </div>
@@ -206,62 +206,12 @@
 </section>
 
 <!-- 9 -->
-<section class="s">
-  <div class="crit">ARCHITECTURE &amp; CODE</div>
-  <div class="k">How it fits together</div>
-  <h1>One authority. <em>Typed contracts</em> everywhere else.</h1>
-  <div class="row" style="gap:70px">
-    <div class="col" style="flex:1.4"><div class="arch"><b>engine/</b>   pure state machine · rules · seals   ← the only authority
-   │ completed rounds only
-<b>ai/</b>       memory → beliefs → strategy → persona
-          observations → phrases (enumerable vocabulary)
-   │ sealed move + claim + guess
-<b>director/</b> sequencing · career · orders · session replay
-   ├─ <b>render/</b>  visual director → world → HDR pipeline
-   ├─ <b>audio/</b>   synthesised score + ElevenLabs voice
-   └─ <b>ui/</b>      typography · commitment · reveal · overlay</div></div>
-    <div class="col">
-      <div class="stat"><div class="big">60</div><div class="l">tests: rules, fairness, beliefs, grounding, determinism, adaptation, replay, ladder, daily, cities and orders</div></div>
-      <ul>
-        <li>Strict TypeScript, ~6,400 lines.</li>
-        <li>The AI never sees your pending move: it is not an input.</li>
-        <li>A brute-force search of every possible match proves the best score is 9, so only a catastrophe takes all 10 cities.</li>
-        <li>600 random matches in the tests prove every order can be completed.</li>
-      </ul>
-    </div>
-  </div>
-  <div class="num">9</div>
-</section>
-
-<!-- 10 -->
-<section class="s">
-  <div class="k">Honest status</div>
-  <h1>What is done, and <em>what is not.</em></h1>
-  <div class="row">
-    <div class="col">
-      <ul>
-        <li><b>Done</b>: the full game, live and free; the voice rendered; adaptation measured; tests and CI green.</li>
-        <li><b>Measured against scripted bots</b>, not yet against human players.</li>
-      </ul>
-    </div>
-    <div class="col">
-      <ul>
-        <li><b>Not yet</b>: playtest data from human players.</li>
-        <li>Desktop first: keyboard or mouse, and best with headphones.</li>
-        <li>The classified files are text, not voiced.</li>
-      </ul>
-    </div>
-  </div>
-  <div class="num">10</div>
-</section>
-
-<!-- 11 -->
 <section class="s end">
   <div class="k">Play it</div>
-  <h1>Can you trust something<br/>that is <em>learning how you think?</em></h1>
+  <h1>The city's AI predicts every getaway.<br/><em>Make it wrong.</em></h1>
   <div class="link">soujas447.github.io/deadhand-second-light</div>
   <div class="link2">github.com/Soujas447/deadhand-second-light</div>
-  <div class="lead" style="font-size:30px;margin-top:48px">Free in any desktop browser. No login. Headphones on.<br/>Built with Claude Code · voiced with ElevenLabs · three.js</div>
+  <div class="lead" style="font-size:30px;margin-top:48px">Free in any desktop browser. No login. Headphones on.<br/>Honest status: tested against simulated players only; human playtests not done yet.<br/>Built with Claude Code · voiced with ElevenLabs · three.js</div>
 </section>
 
 </body>

@@ -2,25 +2,19 @@
 <html lang="en">
 <head>
 <meta charset="utf-8" />
-<title>DEADHAND cover</title>
+<title>DEADHAND: HEAT cover</title>
 <style>
   html, body { margin: 0; width: 1920px; height: 1080px; overflow: hidden; background: #000; }
-  .frame {
-    position: absolute; inset: 0;
-    /* A real in-game frame (shots/02-opening.png), scaled past its letterbox bars. */
-    background: url('shots/02-opening.png') center 50% / 141% auto no-repeat;
-    filter: contrast(1.08) saturate(1.05);
-  }
+  /* A real in-game frame (shots/heat-cover.png): a chase, HUD hidden. */
+  .frame { position: absolute; inset: 0; background: url('shots/heat-cover.png') 62% 50% / cover no-repeat; filter: contrast(1.06) saturate(1.08); }
   .shade { position: absolute; inset: 0; background:
-    linear-gradient(to right, rgba(0,0,0,0.78) 0%, rgba(0,0,0,0.35) 40%, rgba(0,0,0,0) 62%),
-    linear-gradient(to top, rgba(0,0,0,0.7) 0%, rgba(0,0,0,0) 45%); }
-  .glow { position: absolute; left: 1003px; top: 0; width: 6px; height: 1080px; transform: translateX(-50%);
-    background: linear-gradient(to bottom, rgba(255,214,160,0) 10%, rgba(255,200,140,0.55) 36%, rgba(255,214,160,0) 64%); filter: blur(3px); mix-blend-mode: screen; }
-  .t { position: absolute; left: 120px; bottom: 210px; color: #efe9dc; font-family: 'Segoe UI', 'Helvetica Neue', Arial, sans-serif; }
-  h1 { margin: 0; font-weight: 300; font-size: 128px; letter-spacing: 0.32em; line-height: 1; }
-  h2 { margin: 34px 0 0 6px; font-weight: 400; font-size: 40px; letter-spacing: 0.62em; color: #e6a65c; }
-  p { margin: 56px 0 0 6px; font-family: 'Palatino Linotype', Palatino, Georgia, serif; font-style: italic; font-size: 40px; color: rgba(239,233,220,0.92); }
-  .tag { position: absolute; left: 126px; bottom: 96px; font-family: Consolas, 'Cascadia Mono', monospace; font-size: 26px; letter-spacing: 0.16em; color: rgba(239,233,220,0.8); }
+    linear-gradient(to right, rgba(0,0,0,0.86) 0%, rgba(0,0,0,0.5) 34%, rgba(0,0,0,0) 58%),
+    linear-gradient(to top, rgba(0,0,0,0.75) 0%, rgba(0,0,0,0) 42%); }
+  .t { position: absolute; left: 120px; bottom: 230px; color: #efe9dc; font-family: 'Segoe UI', 'Helvetica Neue', Arial, sans-serif; }
+  .pre { font-size: 30px; letter-spacing: 0.62em; color: #e6a65c; margin: 0 0 18px 8px; }
+  h1 { margin: 0; font-family: 'Palatino Linotype', Palatino, Georgia, serif; font-weight: 400; font-size: 210px; letter-spacing: 0.22em; line-height: 1; }
+  p { margin: 44px 0 0 8px; font-family: 'Palatino Linotype', Palatino, Georgia, serif; font-style: italic; font-size: 44px; color: rgba(239,233,220,0.94); }
+  .tag { position: absolute; left: 128px; bottom: 104px; font-family: Consolas, 'Cascadia Mono', monospace; font-size: 26px; letter-spacing: 0.16em; color: rgba(239,233,220,0.82); }
   .tag b { color: #e6a65c; font-weight: normal; }
 </style>
 </head>
@@ -28,10 +22,10 @@
   <div class="frame"></div>
   <div class="shade"></div>
   <div class="t">
-    <h1>DEADHAND</h1>
-    <h2>SECOND LIGHT</h2>
-    <p>Can you trust something that is learning how you think?</p>
+    <div class="pre">DEADHAND</div>
+    <h1>HEAT</h1>
+    <p>The city's AI predicts every getaway. Make it wrong.</p>
   </div>
-  <div class="tag">FIRE · BLUFF · BACK OFF &nbsp;<b>·</b>&nbsp; AN AI THAT READS YOU &nbsp;<b>·</b>&nbsp; VOICED WITH ELEVENLABS</div>
+  <div class="tag">ROB · ESCAPE · OUTSMART &nbsp;<b>·</b>&nbsp; A POLICE AI THAT LEARNS YOU &nbsp;<b>·</b>&nbsp; VOICED WITH ELEVENLABS</div>
 </body>
 </html>

@@ -147,13 +147,26 @@ async function main() {
     console.log('fps', fps);
     await sleep(1500);
     await shot(p('h02-drive.png'));
+    // HUD-free frames for the cover
+    const clean = async (name) => {
+      await evaluate(`document.body.classList.add('dh-clean'), true`);
+      await sleep(150);
+      await shot(p(name));
+      await evaluate(`document.body.classList.remove('dh-clean'), true`);
+    };
+    await evaluate(`(() => { const st = document.createElement('style'); st.textContent = 'body.dh-clean .heat-hud, body.dh-clean .arcade-panel { visibility: hidden !important; }'; document.head.appendChild(st); return true; })()`);
+    await clean('c01-drive.png');
     await waitFor(`${H}.phase === 'chase'`, 180000);
     await waitFor(`!!document.querySelector('.h-call.show')`, 20000);
     await sleep(600);
     await shot(p('h03-call.png'));
     const exit = await evaluate(`${H}.autoExit`);
     await key(String(exit + 1));
-    await sleep(5000);
+    await sleep(2000);
+    await clean('c02-chase.png');
+    await sleep(1500);
+    await clean('c03-chase.png');
+    await sleep(1500);
     await shot(p('h04-chase.png'));
     await waitFor(`${H}.phase === 'escaped' || ${H}.phase === 'over'`, 240000);
     await sleep(2500);
