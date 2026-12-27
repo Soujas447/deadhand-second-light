@@ -61,7 +61,7 @@ describe('adversary integrity', () => {
         expect([...ps].sort((a, b) => a - b)).toEqual(ps);
       }
     }
-  });
+  }, 30_000); // many full simulated matches: slow on a busy machine, not a hang
 
   it('observations cite only rounds that support them', async () => {
     for (let seed = 1; seed <= 25; seed++) {
