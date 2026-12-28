@@ -29,7 +29,7 @@ if (!supportsWebGL2()) {
   const q = new URLSearchParams(location.search);
   const classic = ['classic', 'again', 'practice', 'howto', 'skip', 'dev'].some((k) => q.has(k));
   const lanes = q.has('lanes');
-  let world: { setResolutionScale(s: number): void; resize(): void };
+  let world: { setResolutionScale(s: number): void; resize(): void; stepQuality?(dir: number): boolean; setQuality?(t: number): void };
   let director: { frame(dt: number): void; run(): Promise<void> };
   try {
     if (classic || lanes) {
@@ -47,22 +47,58 @@ if (!supportsWebGL2()) {
     throw e;
   }
 
-  // Governor: every 2 s, take the median frame time (robust to one-off spikes such as
-  // shader compilation); if it is consistently above budget, lower resolution.
+  // Governor. Every 1.5 s, look at the frame times (median, so one shader compile does
+  // not count). Slow: step down the quality ladder (HEAT gives up mirror detail before
+  // resolution). Smooth for a while: try one step up; if that step is slow at once, it
+  // becomes the ceiling for a minute so the picture does not keep flickering between two.
+  // The arcade modes only have resolution scale.
   let last = performance.now();
   const started = last;
   let samples: number[] = [];
   let windowStart = last;
   let scale = 1;
+  let good = 0;
+  let ceiling = 0; // the richest tier we may try (lower number = richer)
+  let ceilingUntil = 0;
+  let raisedAt = -1e9;
+  if (world.setQuality) {
+    // a first guess from the GPU: integrated and mobile chips start a few steps down
+    const gl = canvas.getContext('webgl2');
+    const info = gl?.getExtension('WEBGL_debug_renderer_info');
+    const gpu = String((info && gl?.getParameter(info.UNMASKED_RENDERER_WEBGL)) ?? '');
+    const weak = /Intel|UHD|Iris|Mali|Adreno|PowerVR|Apple GPU|SwiftShader|llvmpipe|Microsoft Basic/i.test(gpu) || navigator.maxTouchPoints > 0;
+    world.setQuality(weak ? 3 : 0);
+    console.info(`[deadhand] GPU "${gpu}" -> start at quality step ${weak ? 3 : 0}`);
+  }
   const loop = (now: number) => {
     const dt = Math.min(0.1, (now - last) / 1000);
     last = now;
-    if (now - started > 4000 && !document.hidden) samples.push(dt * 1000);
-    if (now - windowStart > 2000) {
-      if (samples.length >= 6) {
+    if (now - started > 3000 && !document.hidden) samples.push(dt * 1000);
+    if (now - windowStart > 1500) {
+      if (samples.length >= 8) {
         samples.sort((a, b) => a - b);
         const median = samples[samples.length >> 1]!;
-        if (median > 23 && scale > 0.4) {
+        const p90 = samples[Math.floor(samples.length * 0.9)]!;
+        if (world.stepQuality) {
+          const q = (world as { quality?: number }).quality ?? 0;
+          if (median > 20.5) {
+            // just raised and already slow: that step is too rich, do not retry it for a minute
+            if (now - raisedAt < 4000) {
+              ceiling = q + 1;
+              ceilingUntil = now + 60000;
+            }
+            if (world.stepQuality(-1) && median > 34) world.stepQuality(-1);
+            good = 0;
+            console.info(`[deadhand] governor: median ${median.toFixed(1)} ms -> quality step ${(world as { quality?: number }).quality}`);
+          } else if (p90 < 18.5 && median < 17.6) {
+            if (now > ceilingUntil) ceiling = 0;
+            if (++good >= 4 && q > ceiling && world.stepQuality(1)) {
+              good = 0;
+              raisedAt = now;
+              console.info(`[deadhand] governor: smooth (${median.toFixed(1)} ms) -> quality step ${q - 1}`);
+            }
+          } else good = 0;
+        } else if (median > 23 && scale > 0.4) {
           scale = Math.max(0.4, scale * (median > 45 ? 0.7 : 0.85));
           world.setResolutionScale(scale);
           console.info(`[deadhand] governor: median ${median.toFixed(1)} ms -> resolution scale ${scale.toFixed(2)}`);

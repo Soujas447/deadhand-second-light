@@ -268,6 +268,16 @@ export class Heat {
   setResolutionScale(s: number) {
     this.view.setResolutionScale(s);
   }
+  /** the frame governor steps the quality ladder: -1 cheaper, +1 richer; false at the end */
+  stepQuality(dir: number): boolean {
+    return this.view.setTier(this.view.quality - dir);
+  }
+  setQuality(t: number) {
+    this.view.setTier(t);
+  }
+  get quality(): number {
+    return this.view.quality;
+  }
   resize() {
     this.view.resize();
     this.sizeLines();

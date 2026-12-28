@@ -56,6 +56,26 @@ const TILE = 32;
 const NO_MIRROR = 1;
 const MIRROR_ONLY = 2;
 const noMirror = (...o: THREE.Object3D[]) => o.forEach((x) => x.layers.set(NO_MIRROR));
+
+/**
+ * The quality ladder. Step 0 is the full picture. Each step down gives up the
+ * thing that costs most for the least you would notice: first detail in the
+ * road mirror (fewer cars, lower resolution), then the mirror itself, and only
+ * then screen resolution. The governor in main.ts walks it both ways.
+ */
+export const TIERS = [
+  { pr: 1.5, mirror: 0.4, mirrorCars: 90, detail: 60 },
+  { pr: 1.25, mirror: 0.34, mirrorCars: 60, detail: 45 },
+  { pr: 1.0, mirror: 0.3, mirrorCars: 40, detail: 38 },
+  { pr: 1.0, mirror: 0.24, mirrorCars: 22, detail: 30 },
+  { pr: 0.85, mirror: 0.2, mirrorCars: 0, detail: 26 },
+  { pr: 0.85, mirror: 0, mirrorCars: 0, detail: 24 },
+  { pr: 0.72, mirror: 0, mirrorCars: 0, detail: 22 },
+  { pr: 0.6, mirror: 0, mirrorCars: 0, detail: 20 },
+  { pr: 0.5, mirror: 0, mirrorCars: 0, detail: 18 },
+] as const;
+/** small car parts nobody can see from a chase camera at range: hidden on far cars */
+const CAR_DETAIL = /Interior|Numberplates|Carbadges|BOTTOM/i;
 const PX = 32;
 type FacadeStyle = 'glass' | 'office' | 'concrete' | 'brick';
 
@@ -884,17 +904,20 @@ const GRADE = {
     red: { value: 0 },
     aspect: { value: 1.7 },
     blur: { value: 0 },
+    /** 0 on the cheaper tiers: skips the 14-tap light streaks and the colour fringe */
+    rich: { value: 1 },
   },
   vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
   fragmentShader: /* glsl */ `
-    uniform sampler2D tDiffuse; uniform float time, flash, sat, letterbox, aberr, grain, fade, red, aspect, blur;
+    uniform sampler2D tDiffuse; uniform float time, flash, sat, letterbox, aberr, grain, fade, red, aspect, blur, rich;
     varying vec2 vUv;
     float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898,78.233)) + time*7.0) * 43758.5453); }
     void main(){
       vec2 d = vUv - 0.5;
       float r2 = dot(d, d);
       vec2 off = d * aberr * (0.4 + r2 * 3.0);
-      vec3 c = vec3(texture2D(tDiffuse, vUv + off).r, texture2D(tDiffuse, vUv).g, texture2D(tDiffuse, vUv - off).b);
+      vec3 c = texture2D(tDiffuse, vUv).rgb;
+      if (rich > 0.5) c = vec3(texture2D(tDiffuse, vUv + off).r, c.g, texture2D(tDiffuse, vUv - off).b);
       // radial speed blur, strongest at the edges (racing-game rush)
       if (blur > 0.01) {
         vec3 acc = c;
@@ -906,7 +929,7 @@ const GRADE = {
       }
       // anamorphic streaks from the brightest pixels
       vec3 streak = vec3(0.0);
-      for (int i = 1; i <= 7; i++) {
+      if (rich > 0.5) for (int i = 1; i <= 7; i++) {
         float o = float(i * i) * 0.0044;
         vec3 a = texture2D(tDiffuse, vUv + vec2(o, 0.0)).rgb;
         vec3 b = texture2D(tDiffuse, vUv - vec2(o, 0.0)).rgb;
@@ -963,6 +986,10 @@ export class HeatScene {
   private bloom: UnrealBloomPass;
   private grade: ShaderPass;
   private scale = 1;
+  /** where on the quality ladder we are (see TIERS) */
+  private tier = 0;
+  private reflStrength: { value: number } | null = null;
+  private lodT = 0;
   readonly player: CarMesh;
   readonly headlight: THREE.SpotLight;
   private copMeshes: CarMesh[] = [];
@@ -1401,12 +1428,13 @@ export class HeatScene {
     this.scene.add(refl);
     this.reflector = refl;
     const reflUniforms = { reflMap: { value: refl.getRenderTarget().texture }, reflMatrix: rm.uniforms.textureMatrix!, reflStrength: { value: 1.0 } };
+    this.reflStrength = reflUniforms.reflStrength;
     asphalt.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, reflUniforms);
       sh.vertexShader = 'uniform mat4 reflMatrix;\nvarying vec4 vReflUv;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vReflUv = reflMatrix * vec4(position, 1.0);');
       sh.fragmentShader = 'uniform sampler2D reflMap;\nuniform float reflStrength;\nvarying vec4 vReflUv;\n' + sh.fragmentShader.replace(
         '#include <opaque_fragment>',
-        `{
+        `if (reflStrength > 0.0) {
           vec2 ruv = vReflUv.xy / vReflUv.w + normal.xy * 0.035;
           float wet = 1.0 - smoothstep(0.18, 0.75, roughnessFactor);
           float spread = mix(0.012, 0.0025, wet);
@@ -3472,7 +3500,9 @@ export class HeatScene {
         }
         mat = m;
       }
-      model.add(new THREE.Mesh(p.geo, mat));
+      const part = new THREE.Mesh(p.geo, mat);
+      part.userData.detail = CAR_DETAIL.test(p.mat.name);
+      model.add(part);
     }
     for (const ch of cm.group.children) if (ch.userData.body && !(ch instanceof THREE.Mesh && ch.material === this.carShadow)) ch.visible = false;
     cm.group.add(model);
@@ -3708,9 +3738,50 @@ export class HeatScene {
     this.onThunder?.(0.3 + Math.random() * 1.2, power);
   }
 
+  /**
+   * Car level of detail, a few times a second. Far cars drop the parts you
+   * cannot see from behind at range (underbody, interior, plates, badges), and
+   * cars beyond the tier's mirror range are left out of the road reflection.
+   * Each traffic car is ~20k triangles and 8 draws, so this is where the
+   * geometry goes in a busy street.
+   */
+  private updateCarLod(dt: number) {
+    this.lodT -= dt;
+    if (this.lodT > 0) return;
+    this.lodT = 0.2;
+    const T = TIERS[this.tier]!;
+    const cp = this.camera.position;
+    for (const cm of [...this.civs, ...this.copMeshes]) {
+      const model = cm.group.userData.model as THREE.Object3D | undefined;
+      if (!model || !cm.group.visible) continue;
+      const d = Math.hypot(cm.group.position.x - cp.x, cm.group.position.z - cp.z);
+      const near = d < T.detail;
+      const mirror = d < T.mirrorCars;
+      for (const ch of model.children) {
+        if (ch.userData.detail) ch.visible = near;
+        if (mirror) ch.layers.set(0);
+        else ch.layers.set(NO_MIRROR);
+      }
+    }
+  }
+
+  get quality(): number {
+    return this.tier;
+  }
+  /** Move on the quality ladder. Returns false at either end. */
+  setTier(t: number): boolean {
+    const n = Math.max(0, Math.min(TIERS.length - 1, t));
+    if (n === this.tier) return false;
+    this.tier = n;
+    this.lodT = 0;
+    this.resize();
+    return true;
+  }
+
   update(dt: number) {
     this.updateRealLod(dt);
     this.updateKitLod(dt);
+    this.updateCarLod(dt);
     this.time += dt;
     const flip = Math.floor(this.time * 8) % 2 === 0;
     for (const cm of this.copMeshes) {
@@ -3852,12 +3923,22 @@ export class HeatScene {
   resize() {
     const w = innerWidth;
     const h = innerHeight;
-    this.renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5) * this.scale);
+    const T = TIERS[this.tier]!;
+    const pr = Math.min(devicePixelRatio, T.pr) * this.scale;
+    this.renderer.setPixelRatio(pr);
     this.renderer.setSize(w, h, false);
-    this.composer.setPixelRatio(Math.min(devicePixelRatio, 1.5) * this.scale);
+    this.composer.setPixelRatio(pr);
     this.composer.setSize(w, h);
-    this.bloom.resolution.set(w / 2, h / 2);
-    this.reflector?.getRenderTarget().setSize(Math.max(2, Math.round(w * this.reflScale * this.scale)), Math.max(2, Math.round(h * this.reflScale * this.scale)));
+    // the mirror: its own resolution per tier, or off (the road keeps its sheen from the sky map)
+    this.reflScale = T.mirror;
+    if (this.reflector) {
+      this.reflector.visible = T.mirror > 0;
+      if (this.reflStrength) this.reflStrength.value = T.mirror > 0 ? 1 : 0;
+    }
+    this.grade.uniforms.rich!.value = this.tier <= 3 ? 1 : 0;
+    if (this.reflector) {
+      if (T.mirror > 0) this.reflector.getRenderTarget().setSize(Math.max(2, Math.round(w * T.mirror * this.scale)), Math.max(2, Math.round(h * T.mirror * this.scale)));
+    }
     this.grade.uniforms.aspect!.value = w / h;
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();

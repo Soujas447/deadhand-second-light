@@ -83,6 +83,13 @@ The city, buildings, interiors seen through windows, road paint, lights and the 
 
 **Crash damage** (`src/heat/damage.ts`) works on the car models themselves, not on swapped-in damaged versions. Each hit pushes a dent into the mesh where the car was struck. How deep and wide the dent is depends on the impact speed: a scrape at 8 m/s, a crumpled corner past 30. The panel buckles in smooth folds, and the normals are bent so the dent shows in reflections. Paint scrapes to primer and bare metal in streaks along the car, and goes black with soot when a spot is hit again. Hard hits throw off panel shards, trim and glass, which bounce and settle on the road. Damage adds up over a run. The engine steams below 60% health, smokes black below 40%, and sparks fire below 22%. The garage between jobs repairs about half of it. Police cars dent the same way, and a written-off cop folds in at the front.
 
+**Smooth on weak machines** (`TIERS` in `src/heat/scene.ts`, governor in `src/main.ts`). The game picks one of 9 quality steps and keeps adjusting while you play:
+- **Order of cuts.** Each step down first gives up what you notice least for the most time saved: fewer cars and less detail in the wet-road mirror, then lower mirror resolution, then the 14-tap light streaks and colour fringe in the grade, then the mirror itself. Screen resolution comes last.
+- **How it adjusts.** Every 1.5 s it reads the median frame time. Above 20.5 ms (under ~49 fps) it steps down, two steps if very slow. After 6 s of steady 60 fps it tries one step up. If that step is slow at once, it becomes the ceiling for a minute, so the picture does not keep flipping between two steps.
+- **Starting point.** Integrated and mobile GPUs start a few steps down.
+- **Car detail by distance.** Far cars hide parts you cannot see from behind at range (underbody, interior, plates, badges, about half of each car's triangles) and drop out of the mirror.
+- **Measured.** In Chrome on an Intel UHD laptop (1536×674 at 125%), on one frozen frame: 57 ms at the top step, 28 ms with the mirror off, 17 ms at the lowest. This GPU's speed also changed 3–4× between runs on the same machine, which is why the governor keeps adapting instead of choosing once.
+
 No assets from any existing game. No real car brands.
 
 ---
