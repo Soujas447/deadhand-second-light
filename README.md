@@ -129,6 +129,7 @@ The city, buildings, interiors seen through windows, road paint, lights and the 
 - **Car detail by distance.** Far cars hide parts you cannot see from behind at range (underbody, interior, plates, badges, about half of each car's triangles) and drop out of the mirror.
 - **Fewer lights, fewer passes.** Every lit pixel loops over every real-time light. The hero's tail lamp (7 m reach) is lit in the road shader only, with three.js's own point-light maths, and the two police lights are one light switching red/blue with the bar. Tone mapping and sRGB are done inside the colour grade, which removes a whole full-screen pass.
 - **Measured.** In Chrome on an Intel UHD laptop (1536×674 at 125%), on one frozen frame: 57 ms at the top step, 28 ms with the mirror off, 17 ms at the lowest. This GPU's speed also changed 3–4× between runs on the same machine, which is why the governor keeps adapting instead of choosing once.
+- **Measured again (29 Dec 2026)**, after compressing the models: 30 fps while driving at 1920×1080 in headless Chromium on the same Intel UHD GPU. In the same laptop's everyday Chrome, with a browser-automation debugger attached, it read 8–9 fps; that number is not representative, but it shows why the quality ladder matters on weak GPUs.
 
 No assets from any existing game. No real car brands.
 
