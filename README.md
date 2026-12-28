@@ -1,4 +1,4 @@
-# DEADHAND: SECOND LIGHT
+﻿# DEADHAND: SECOND LIGHT
 
 *A night of bank jobs against a police AI that learns your getaways, and tells you so over the radio.*
 
@@ -57,7 +57,7 @@ Built for the **Starfield Labs Ultimate AI Game Hackathon** (deadline 31 Jan 202
 - **Touch (phones, tablets):** a steering pad under the left thumb, GAS, BRAKE, DRIFT, NITRO, GHOST and RESET under the right; tap an exit name to call your shot. Hints switch to the button names. Tested with simulated touches in desktop Chrome, not yet on a real phone.
 - **The crew:** after each bank you hire one of three specialists for the rest of the night. Most of them work on the police AI: GHOSTWIRE delays its live read 3 s, INSIDE MAN leaks its roadblocks at the alarm, STATIC wipes its bluff file for the night, THE LIAR doubles the fake-out bonus. Others change the car (SHADOW, SCOUT, MECHANIC, BIG TANK). Every offer has at least one that works on the AI, so each night is a different fight with the same mind. Press **1–3** or click a card.
 - **Other modes:** `?classic` plays the original five-round duel against the machine (described further down), `?lanes` plays the lane arcade.
-- Requires WebGL2: any current Chrome, Edge, Firefox or Safari. The first load downloads about 45 MB (car models, textures and voice).
+- Requires WebGL2: any current Chrome, Edge, Firefox or Safari. The first load downloads about 22 MB (car models, textures and voice; models are meshopt-compressed with WebP textures).
 
 ## How AI is used
 

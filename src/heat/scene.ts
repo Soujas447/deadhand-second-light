@@ -7,6 +7,47 @@ import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPa
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { HDRLoader } from 'three/examples/jsm/loaders/HDRLoader.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+
+/**
+ * Every model ships meshopt-compressed with WebP textures (about a quarter of the original download).
+ * Meshopt stores vertices as small integers; the game bakes transforms into geometry, merges it and
+ * dents it on crashes, all of which need plain floats, so every attribute is unpacked once on load.
+ */
+class ModelLoader {
+  private gl = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+  async loadAsync(url: string) {
+    const gltf = await this.gl.loadAsync(url);
+    const done = new Set<THREE.BufferGeometry>();
+    for (const root of gltf.scenes)
+      root.traverse((o) => {
+        const g = (o as THREE.Mesh).isMesh ? (o as THREE.Mesh).geometry : null;
+        if (!g || done.has(g)) return;
+        done.add(g);
+        for (const [name, a] of Object.entries(g.attributes)) unpack(g, name, a);
+      });
+    return gltf;
+  }
+}
+
+/** Replace a packed (integer, normalized or interleaved) attribute with a plain Float32 copy. */
+export function unpack(g: THREE.BufferGeometry, name: string, a: THREE.BufferAttribute | THREE.InterleavedBufferAttribute) {
+  const plain = !(a as THREE.InterleavedBufferAttribute).isInterleavedBufferAttribute && a.array instanceof Float32Array && !a.normalized;
+  if (plain) return;
+  const k = a.itemSize;
+  const f = new Float32Array(a.count * k);
+  for (let i = 0; i < a.count; i++) {
+    f[i * k] = a.getX(i);
+    if (k > 1) f[i * k + 1] = a.getY(i);
+    if (k > 2) f[i * k + 2] = a.getZ(i);
+    if (k > 3) f[i * k + 3] = a.getW(i);
+  }
+  g.setAttribute(name, new THREE.BufferAttribute(f, k));
+}
+
+function gltfLoader(): ModelLoader {
+  return new ModelLoader();
+}
 import { CarDamage, scuffable } from './damage';
 import { BLOCK_DIST, ESCAPE_DIST, EXITS, G, HALF, S, SIZE, blocks } from './city';
 
@@ -2672,7 +2713,7 @@ export class HeatScene {
   private async loadHero() {
     let gltf;
     try {
-      gltf = await new GLTFLoader().loadAsync(`${import.meta.env.BASE_URL}models/goblin.glb`);
+      gltf = await gltfLoader().loadAsync(`${import.meta.env.BASE_URL}models/goblin.glb`);
     } catch {
       return;
     }
@@ -2723,12 +2764,32 @@ export class HeatScene {
     }
     // The file uses the old specular-glossiness materials, which three.js no longer reads,
     // so rebuild them from the file's own textures.
-    const tex = async (i: number, srgb = false) => {
+    // Textures are found by material name and slot, never by position: compressing the file renumbers them.
+    type Json = { [k: string]: unknown };
+    const find = (o: unknown, slot: string): number | null => {
+      if (!o || typeof o !== 'object') return null;
+      for (const [k, v] of Object.entries(o as Json)) {
+        if (k === slot && v && typeof (v as Json).index === 'number') return (v as Json).index as number;
+        const got = find(v, slot);
+        if (got !== null) return got;
+      }
+      return null;
+    };
+    const mats0 = (gltf.parser.json as { materials?: Json[] }).materials ?? [];
+    const tex = async (mat: string, slot: string, srgb = false) => {
+      const i = find(mats0.find((m) => m.name === mat), slot);
+      if (i === null) return null;
       const t = (await gltf.parser.getDependency('texture', i)) as THREE.Texture;
       if (srgb) t.colorSpace = THREE.SRGBColorSpace;
       return t;
     };
-    const [tyreN, tyreAO, bodyMap, bodyAO, shadowMap] = await Promise.all([tex(1), tex(2), tex(3, true), tex(5), tex(7, true)]);
+    const [tyreN, tyreAO, bodyMap, bodyAO, shadowMap] = await Promise.all([
+      tex('car_tire', 'normalTexture'),
+      tex('car_tire', 'occlusionTexture'),
+      tex('car_body', 'diffuseTexture', true),
+      tex('car_body', 'occlusionTexture'),
+      tex('car_shadow', 'diffuseTexture', true),
+    ]);
     const mats: Record<string, THREE.Material> = {
       car_tire: new THREE.MeshStandardMaterial({ name: 'tyre', color: 0x161616, roughness: 0.85, normalMap: tyreN, aoMap: tyreAO }),
       car_body: new THREE.MeshPhysicalMaterial({ name: 'detail', color: 0xa8a8a8, map: bodyMap, aoMap: bodyAO, metalness: 0.35, roughness: 0.38, clearcoat: 0.5, envMapIntensity: 2.4 }),
@@ -3045,7 +3106,7 @@ export class HeatScene {
     if (!this.kitChunks.length) return;
     let gltf;
     try {
-      gltf = await new GLTFLoader().loadAsync(`${import.meta.env.BASE_URL}models/city-kit.glb`);
+      gltf = await gltfLoader().loadAsync(`${import.meta.env.BASE_URL}models/city-kit.glb`);
     } catch (e) {
       console.warn('city kit failed to load', e);
       return;
@@ -3283,7 +3344,7 @@ export class HeatScene {
     if (!this.realSlots.length) return;
     let gltf;
     try {
-      gltf = await new GLTFLoader().loadAsync(`${import.meta.env.BASE_URL}models/city-buildings.glb`);
+      gltf = await gltfLoader().loadAsync(`${import.meta.env.BASE_URL}models/city-buildings.glb`);
     } catch (e) {
       console.warn('city buildings failed to load', e);
       return;
@@ -3434,7 +3495,7 @@ export class HeatScene {
   }
 
   private async loadTraffic() {
-    const loader = new GLTFLoader();
+    const loader = gltfLoader();
     const files = ['cop', 'negotiator', 'fairheaven', 'taxi'];
     await Promise.all(
       files.map(async (f) => {
