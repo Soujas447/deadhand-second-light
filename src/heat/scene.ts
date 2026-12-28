@@ -2186,18 +2186,41 @@ export class HeatScene {
     }
   }
 
+  private bankBeams: THREE.Group[] = [];
   private buildBank(): THREE.Group {
     const g = new THREE.Group();
     const ring = new THREE.Mesh(new THREE.TorusGeometry(5, 0.22, 8, 64), new THREE.MeshBasicMaterial({ color: new THREE.Color(0xffc870).multiplyScalar(2.2) }));
     ring.rotation.x = Math.PI / 2;
     ring.position.y = 0.3;
     g.add(ring);
-    const beam = new THREE.Mesh(
-      new THREE.CylinderGeometry(4.5, 4.5, 220, 32, 1, true),
-      new THREE.MeshBasicMaterial({ color: 0xffc070, transparent: true, opacity: 0.11, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }),
-    );
-    beam.position.y = 110;
-    g.add(beam);
+    // two searchlights crossing over the bank: thin at the lamp, widening and
+    // fading into the clouds, soft at the edges (no hard cylinder)
+    const beamGeo = new THREE.CylinderGeometry(5.5, 0.35, 190, 24, 1, true).translate(0, 95, 0);
+    const beamMat = new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+      vertexShader: `varying vec3 vN; varying vec3 vV; varying float vY;
+        void main(){ vY = uv.y; vec4 mv = modelViewMatrix * vec4(position, 1.0); vN = normalize(normalMatrix * normal); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }`,
+      fragmentShader: `varying vec3 vN; varying vec3 vV; varying float vY;
+        void main(){ float face = abs(dot(normalize(vN), normalize(vV)));
+          float a = 0.16 * pow(face, 2.5) * (1.0 - smoothstep(0.35, 1.0, vY)) * smoothstep(0.0, 0.04, vY);
+          gl_FragColor = vec4(vec3(1.0, 0.86, 0.62) * a, 1.0); }`,
+    });
+    for (const [tilt, turn] of [[0.3, 0], [0.3, Math.PI]] as const) {
+      const pivot = new THREE.Group();
+      pivot.rotation.y = turn;
+      const beam = new THREE.Mesh(beamGeo, beamMat);
+      beam.rotation.z = tilt;
+      beam.position.y = 1.2;
+      pivot.add(beam);
+      g.add(pivot);
+      this.bankBeams.push(pivot);
+    }
+    const lamp = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.3, 1.2, 16), new THREE.MeshBasicMaterial({ color: new THREE.Color(0xffe0a8).multiplyScalar(2) }));
+    lamp.position.y = 0.9;
+    g.add(lamp);
     const sign = new THREE.Mesh(
       new THREE.PlaneGeometry(10, 2.2),
       new THREE.MeshBasicMaterial({ map: textTexture('FIRST HARBOR BANK', '#e8c98a', '#0b0906', 768, 128), color: new THREE.Color(1.6, 1.6, 1.6), side: THREE.DoubleSide }),
@@ -3444,7 +3467,7 @@ export class HeatScene {
       cm.blue!.color.setRGB(!flip ? 0.3 * k : 0.02, !flip ? 0.8 * k : 0.05, !flip ? 3 * k : 0.15);
     }
     this.heliNav.forEach((m, i) => m.color.setScalar(Math.floor(this.time * 1.5 + i * 0.5) % 2 ? 3 : 0.1).multiply(new THREE.Color(i ? 0x20ff60 : 0xff2020)));
-    this.bank.rotation.y += dt * 0.4;
+    this.bankBeams.forEach((b, i) => (b.rotation.y += dt * (i ? 0.31 : -0.23)));
 
     this.bolt -= dt;
     if (this.bolt <= 0) this.strike(0.6 + Math.random() * 0.6);

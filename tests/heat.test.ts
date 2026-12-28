@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { emptyMemory, habitLines, learn, liveRead, placeRoadblocks, predict } from '../src/heat/brain';
 import { collideBoxes, makeCar, speed, stepCar } from '../src/heat/car';
 import { EXITS, G, S, SIZE, bankSpots, blocks, escapedVia, exitOrder, walls, type Exit } from '../src/heat/city';
-import { copDrive, makeCop } from '../src/heat/cop';
+import { copDrive, lineClear, makeCop } from '../src/heat/cop';
 
 function seeded(seed: number) {
   let s = seed >>> 0;
@@ -182,5 +182,16 @@ describe('heat traffic', () => {
         expect(collideBoxes({ ...c.car }, blocks())).toBeNull();
       }
     }
+  });
+});
+
+describe('heat police sight', () => {
+  it('sees straight down a road, but not through a block', () => {
+    // two points on the same road line: clear
+    expect(lineClear(S, 10, S, SIZE - 10, 0.5)).toBe(true);
+    // diagonal across a block, from one road to the next: blocked
+    expect(lineClear(S, S, 2 * S, 2 * S, 0.5)).toBe(false);
+    // around a corner: one point on each of two crossing roads, far from the crossing
+    expect(lineClear(S, S + 30, S + 30, S, 0.5)).toBe(false);
   });
 });

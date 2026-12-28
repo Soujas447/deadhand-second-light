@@ -23,6 +23,10 @@ export const RADIO = {
   bit: per((x) => `Not the ${x}... Recalculating. All units, turn around!`),
   heat: ['More units joining the chase.', 'You stayed too long. More units.', 'Every unit in the city. Now.'],
   ghost: 'Signal lost. Where did it go?',
+  /** line of sight */
+  lostVisual: 'Lost visual. Projecting your route.',
+  spotted: 'Visual reacquired. All units, converge.',
+  gone: per((x) => `Suspect lost. Units to the ${x}. That is where you will go.`),
   copDown: 'Unit down.',
   escPredicted: 'Predicted. Next time I will be waiting there.',
   escSurprise: 'That exit was under twenty percent. Noted.',

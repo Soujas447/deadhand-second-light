@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { emptyMemory, habitLines, isMemory, learn, liveRead, placeRoadblocks, predict, type Dist4, type HeatMemory } from './brain';
 import { collideBoxes, collideCars, forwardSpeed, makeCar, speed, stepCar, type Car, type Drive } from './car';
 import { EXITS, EXIT_NAMES, G, S, SIZE, bankSpots, barrierBox, blocks, escapedVia, exitOrder, onRoad, walls, type Box, type Exit } from './city';
-import { copDrive, makeCop, type Cop } from './cop';
+import { copDrive, lineClear, makeCop, type Cop } from './cop';
 import { HeatScene } from './scene';
 import { HeatSound } from './sound';
 import { RADIO, allRadioLines } from './radio';
@@ -45,6 +45,10 @@ function mulberry32(seed: number): () => number {
   };
 }
 const BUST_TIME = 1.8;
+/** out of sight this long: the police only have a guess */
+const SIGHT_LOST = 2.5;
+/** out of sight this long: they have lost you, and spread to the exits they predict */
+const GONE = 8;
 const CIVS = 22;
 const CIV_COLORS = [0x8a8f96, 0x1d2a3a, 0x4a1616, 0xb8a676, 0x2a2a2c, 0x5c6066, 0x203a30];
 const BASE_SPEED = 46;
@@ -158,6 +162,15 @@ export class Heat {
   private callOpen = false;
   /** daily heist: same seed for everyone today, a fresh police file, its own best */
   private daily = false;
+  /** What the police believe: your last seen position and speed. They chase this, not you. */
+  private known = { x: 0, z: 0, vx: 0, vz: 0 };
+  /** seconds since any unit (or the helicopter) saw you */
+  private lostT = 0;
+  /** chase time spent in sight: heat stars come from this */
+  private heatT = 0;
+  /** cops sent to search an exit after losing you */
+  private searching = new Set<number>();
+  private heliAim = { x: 0, z: 0, on: false };
   /** dev/testing: drive itself */
   auto = false;
   autoExit: Exit = 0;
@@ -179,6 +192,7 @@ export class Heat {
         <div class="h-bar"><label>NITRO</label><div class="h-nos"><i></i></div></div>
         <div class="h-bar"><label>GHOST</label><div class="h-gh"><i></i></div></div>
         <div class="h-bust"><i></i><span>BUSTED</span></div></div>
+      <div class="h-vis"></div>
       <div class="h-call"></div>
       <div class="h-seal"></div>`;
     this.lines.className = 'h-lines';
@@ -244,7 +258,7 @@ export class Heat {
     const dailyBest = db.day === dayNo() && db.best > 0 ? `<div class="ab">DAILY HEIST #${dayNo()} · YOUR BEST TODAY <b>${money(db.best)}</b></div>` : '';
     this.panel.innerHTML = `<div class="atitle cine"><div class="ak">A DEADHAND STORY</div><h1>HEAT</h1>
       <p class="tag">The city's AI predicts every getaway. Make it wrong.</p>
-      <div class="rules"><div><b>1 · ROB</b><span>Follow the arrow to the bank.</span></div><div><b>2 · ESCAPE</b><span>Drive off the map by one of 4 exits: <em>Bridge</em>, <em>Tunnel</em>, <em>Docks</em> or <em>Highway</em>.</span></div><div><b>3 · TRICK THE POLICE</b><span>They guess your exit, and you can see their guess. Go the other way. They remember your habits.</span></div><div><b>4 · CALL YOUR SHOT</b><span>When the alarm goes off, press 1-4 to bet on your exit. Escape there and your cash doubles.</span></div><div><b>5 · GET GREEDY?</b><span>The bag grows while they chase you, and so do the police. Escape to keep it. Get caught and you lose it.</span></div></div>
+      <div class="rules"><div><b>1 · ROB</b><span>Follow the arrow to the bank.</span></div><div><b>2 · ESCAPE</b><span>Drive off the map by one of 4 exits: <em>Bridge</em>, <em>Tunnel</em>, <em>Docks</em> or <em>Highway</em>.</span></div><div><b>3 · TRICK THE POLICE</b><span>They only chase what they can see. Break their line of sight and they have to guess. Their guess is on your screen, so go the other way. They remember your habits.</span></div><div><b>4 · CALL YOUR SHOT</b><span>When the alarm goes off, press 1-4 to bet on your exit. Escape there and your cash doubles.</span></div><div><b>5 · GET GREEDY?</b><span>The bag grows while they chase you, and so do the police. Escape to keep it. Get caught and you lose it.</span></div></div>
       <div class="small">5 banks make a night. Rob all 5 without getting caught for a CLEAN NIGHT.</div>
       <div class="keys"><span>W A S D</span><span>SPACE</span><span>SHIFT</span><span>E</span></div><div class="small">drive · drift · nitro (full bar: tap for a shockwave) · GHOST: drive through anything for 3 s, once per job · R reset · M mute</div>
       ${studied}${dailyBest}<div class="go">ENTER · PLAY &nbsp; &nbsp; D · DAILY HEIST #${dayNo()}</div><div class="alt"><a href="?lanes">lane arcade</a> · <a href="?classic">classic duel</a></div>
@@ -355,6 +369,11 @@ export class Heat {
     const job = this.r.job;
     this.phase = 'chase';
     this.chaseT = 0;
+    this.heatT = 0;
+    this.lostT = 0;
+    this.searching.clear();
+    const pp = this.player;
+    this.known = { x: pp.x, z: pp.z, vx: pp.vx, vz: pp.vz };
     this.liveT = 0;
     this.interceptors = 0;
     this.sent = [];
@@ -592,10 +611,14 @@ export class Heat {
       if (Math.hypot(this.bankAt.x - p.x, this.bankAt.z - p.z) < 6.5) void this.startChase();
     } else {
       this.chaseT += dt;
+      this.updateVision(dt);
+      const hidden = this.lostT > SIGHT_LOST;
+      if (!hidden) this.heatT += dt;
       const was = this.stars;
-      this.stars = Math.min(5, Math.min(3, this.r.job) + Math.floor(this.chaseT / STAR_EVERY));
+      this.stars = Math.max(1, Math.min(5, Math.min(3, this.r.job) + Math.floor(this.heatT / STAR_EVERY)));
       if (this.stars > was) this.heatUp();
-      this.r.bag += HOT_RATE * this.stars * dt;
+      // the bag only grows while they can see you: hiding is safe but cold
+      if (!hidden) this.r.bag += HOT_RATE * this.stars * dt;
       this.updateCops(dt);
       this.updateDispatch(dt);
       for (const b of this.barriers) {
@@ -734,7 +757,18 @@ export class Heat {
       }
       const d = Math.hypot(c.x - p.x, c.z - p.z);
       c.maxSpeed = Math.min(52, (cop.goal ? 44 : 39 + this.stars * 1.6) + (d > 140 ? 5 : 0));
-      const drive = copDrive(cop, p.x, p.z, p.vx, p.vz, dt);
+      const k = this.known;
+      if (this.searching.has(cop.id) && this.lostT <= SIGHT_LOST) {
+        // you were spotted: every searcher drops its exit and comes for you
+        this.searching.delete(cop.id);
+        cop.goal = null;
+      }
+      if (!cop.goal && this.lostT > SIGHT_LOST && Math.hypot(k.x - c.x, k.z - c.z) < 16) {
+        // reached where you were last seen and you are not there: guess an exit and go there
+        cop.goal = this.searchGoal();
+        this.searching.add(cop.id);
+      }
+      const drive = copDrive(cop, k.x, k.z, k.vx, k.vz, dt);
       stepCar(c, drive, dt);
       const hit = collideBoxes(c, this.solid);
       if (hit && hit.speed > 13) {
@@ -792,13 +826,87 @@ export class Heat {
     this.sound.fx.setDanger(p.hp < 35 || this.bust > 0.5);
   }
 
+  /**
+   * Who can see you? Any police car with a clear line to you within 120 m, any
+   * car within 16 m, or the helicopter beam on you. GHOST hides you. Out of
+   * sight, the police only know your last position and heading.
+   */
+  private updateVision(dt: number) {
+    const p = this.player;
+    let seen = this.chaseT < 4; // the alarm gives you away at first
+    if (this.ghostT <= 0 && !seen) {
+      for (const cop of this.cops) {
+        if (cop.wrecked > 0) continue;
+        const d = Math.hypot(cop.car.x - p.x, cop.car.z - p.z);
+        if (d < 16 || (d < 120 && lineClear(cop.car.x, cop.car.z, p.x, p.z, 0.5))) {
+          seen = true;
+          break;
+        }
+      }
+      if (!seen && this.heliAim.on && Math.hypot(this.heliAim.x - p.x, this.heliAim.z - p.z) < 10) seen = true;
+    }
+    const was = this.lostT;
+    if (seen) {
+      if (was > SIGHT_LOST) {
+        this.slam('SPOTTED<small>THEY HAVE YOU AGAIN</small>', 'r', true);
+        this.radio(RADIO.spotted, true);
+        this.sound.fx.glitch();
+      }
+      this.lostT = 0;
+      this.known = { x: p.x, z: p.z, vx: p.vx, vz: p.vz };
+      return;
+    }
+    this.lostT += dt;
+    // for a moment they assume you kept going the same way
+    if (this.lostT < 1.5) {
+      this.known.x += this.known.vx * dt;
+      this.known.z += this.known.vz * dt;
+    }
+    if (was <= SIGHT_LOST && this.lostT > SIGHT_LOST) {
+      this.slam('OUT OF SIGHT<small>THEY ARE GUESSING NOW</small>', 'c', true);
+      this.radio(RADIO.lostVisual, true);
+    }
+    if (was <= GONE && this.lostT > GONE) {
+      // lost you: a star off, and every chasing unit spreads to the exits the AI predicts
+      this.heatT = Math.max(0, this.heatT - STAR_EVERY);
+      const top = this.live.indexOf(Math.max(...this.live)) as Exit;
+      this.slam(`THEY LOST YOU<small>HEAT DOWN · UNITS SPREADING TO THE EXITS THEY PREDICT</small>`, 'g');
+      this.radio(RADIO.gone[top]!);
+      this.sound.fx.success(3);
+      this.hudJob();
+      for (const cop of this.cops) {
+        if (cop.goal || cop.wrecked > 0) continue;
+        cop.goal = this.searchGoal();
+        this.searching.add(cop.id);
+      }
+    }
+  }
+
+  /** A search spot at an exit, picked by the AI's own read (likelier exits get more cars). */
+  private searchGoal(): { x: number; z: number } {
+    let r = this.rng() * this.live.reduce((a, b) => a + b, 0);
+    let e: Exit = 0;
+    for (let i = 0; i < 4; i++) {
+      r -= this.live[i]!;
+      if (r <= 0) {
+        e = i as Exit;
+        break;
+      }
+    }
+    const x = EXITS[e]!;
+    // wait a block inside the gate, where they can see the road out
+    return { x: x.gx - x.ox * S * 0.5, z: x.gz - x.oz * S * 0.5 };
+  }
+
   /** Live read: where are you heading? Send a unit to cut you off. */
   private updateDispatch(dt: number) {
     this.liveT -= dt;
     if (this.liveT > 0) return;
     this.liveT = 0.4;
     const p = this.player;
-    const fresh = liveRead(this.prior, p.x, p.z, p.vx, p.vz);
+    // they can only read what they can see: out of sight, the read is of your last known move
+    const k = this.lostT > SIGHT_LOST ? this.known : { x: p.x, z: p.z, vx: p.vx, vz: p.vz };
+    const fresh = liveRead(this.prior, k.x, k.z, k.vx, k.vz);
     // smoothed, so the panel reads like a mind changing, not flicker
     this.live = this.live.map((v, i) => v * 0.6 + fresh[i]! * 0.4) as Dist4;
     if (this.chaseT < 3) return;
@@ -832,7 +940,19 @@ export class Heat {
     const on = this.phase === 'chase' && this.stars >= 2;
     const p = this.player;
     const lag = 0.25;
-    this.view.setHeli(on, p.x - p.vx * 0.6 - 18, p.z - p.vz * 0.6 - 10, p.x - p.vx * lag, p.z - p.vz * lag, dt);
+    let ax = p.x - p.vx * lag;
+    let az = p.z - p.vz * lag;
+    if (this.lostT > SIGHT_LOST) {
+      // searching: the beam sweeps a widening loop around where you were last seen
+      const t = this.chaseT;
+      const r = Math.min(46, 10 + (this.lostT - SIGHT_LOST) * 4.5);
+      ax = this.known.x + Math.cos(t * 0.8) * r;
+      az = this.known.z + Math.sin(t * 1.1) * r;
+    }
+    this.heliAim.x += (ax - this.heliAim.x) * Math.min(1, dt * 3);
+    this.heliAim.z += (az - this.heliAim.z) * Math.min(1, dt * 3);
+    this.heliAim.on = on;
+    this.view.setHeli(on, this.heliAim.x - 18, this.heliAim.z - 10, this.heliAim.x, this.heliAim.z, dt);
     this.sound.layers(on ? 0.7 : 0, this.boosting && (this.phase === 'chase' || this.phase === 'drive'));
   }
 
@@ -1130,6 +1250,24 @@ export class Heat {
       });
     }
 
+    const vis = this.hud.querySelector('.h-vis') as HTMLElement;
+    vis.classList.toggle('show', this.phase === 'chase');
+    if (this.phase === 'chase') {
+      const st = this.ghostT > 0 ? 'ghost' : this.lostT > GONE ? 'gone' : this.lostT > SIGHT_LOST ? 'hid' : this.lostT > 0 ? 'slip' : 'seen';
+      vis.className = `h-vis show ${st}`;
+      vis.innerHTML =
+        st === 'seen'
+          ? '<i></i>POLICE CAN SEE YOU'
+          : st === 'slip'
+            ? `<i></i>BREAKING SIGHT · ${(SIGHT_LOST - this.lostT).toFixed(1)}`
+            : st === 'hid'
+              ? `<i></i>OUT OF SIGHT · LOST IN ${(GONE - this.lostT).toFixed(1)}`
+              : st === 'gone'
+                ? '<i></i>THEY LOST YOU · BAG ON HOLD'
+                : '<i></i>GHOST · INVISIBLE';
+    }
+    read.classList.toggle('blind', this.phase === 'chase' && this.lostT > SIGHT_LOST);
+
     // speed lines
     const g = this.lines.getContext('2d')!;
     const W = this.lines.width;
@@ -1247,6 +1385,18 @@ export class Heat {
       g.beginPath();
       g.arc(X(c.car.x), X(c.car.z), 3.2, 0, Math.PI * 2);
       g.fill();
+    }
+    if (this.phase === 'chase' && this.lostT > SIGHT_LOST) {
+      // where the police think you are
+      g.strokeStyle = '#ffb070';
+      g.lineWidth = 1.5;
+      g.setLineDash([3, 3]);
+      g.beginPath();
+      g.arc(X(this.known.x), X(this.known.z), 7 + Math.sin(performance.now() / 200) * 2, 0, Math.PI * 2);
+      g.stroke();
+      g.setLineDash([]);
+      g.fillStyle = '#ffb070';
+      g.fillText('?', X(this.known.x), X(this.known.z) + 3);
     }
     const p = this.player;
     g.save();

@@ -551,3 +551,17 @@ body.arcade-on { cursor: crosshair; }
 
 .heat-panel .credit { margin-top: 1.2em; font-size: 10px; letter-spacing: 0.06em; color: rgba(233,227,214,0.5); text-align: center; }
 .heat-panel .credit a { color: rgba(233,227,214,0.7); }
+
+/* HEAT: can the police see you? */
+.heat-hud .h-vis { position: absolute; top: 92px; right: 34px; font-family: var(--cine); font-size: 10.5px; letter-spacing: 0.32em; color: var(--bone); opacity: 0; transition: opacity 0.3s, color 0.3s; text-shadow: 0 0 10px #000; display: flex; align-items: center; gap: 9px; }
+.heat-hud .h-vis.show { opacity: 1; }
+.heat-hud .h-vis i { width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid currentColor; }
+.heat-hud .h-vis.seen { color: #ff4a56; }
+.heat-hud .h-vis.seen i { background: #ff4a56; box-shadow: 0 0 10px #ff4a56; animation: hvis 0.5s steps(2) infinite; }
+.heat-hud .h-vis.slip { color: #ffb070; }
+.heat-hud .h-vis.slip i { background: linear-gradient(90deg, #ffb070 50%, transparent 50%); }
+.heat-hud .h-vis.hid { color: #ffd9a0; }
+.heat-hud .h-vis.gone, .heat-hud .h-vis.ghost { color: #7ee0b0; }
+@keyframes hvis { 50% { opacity: 0.35; } }
+.heat-hud .h-read.blind .rr { opacity: 0.55; }
+.heat-hud .h-read.blind .rh::after { content: ' · NO VISUAL'; color: #ffb070; }
