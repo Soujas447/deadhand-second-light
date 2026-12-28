@@ -8,6 +8,7 @@ import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPa
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { HDRLoader } from 'three/examples/jsm/loaders/HDRLoader.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { CarDamage, scuffable } from './damage';
 import { BLOCK_DIST, ESCAPE_DIST, EXITS, G, HALF, S, SIZE, blocks } from './city';
 
 /**
@@ -866,6 +867,8 @@ export interface CarMesh {
   brake: THREE.MeshBasicMaterial;
   wheels: THREE.Object3D[];
   flame?: THREE.Mesh;
+  /** visible crash damage, once its model is in */
+  dmg?: CarDamage;
 }
 
 const GRADE = {
@@ -982,6 +985,15 @@ export class HeatScene {
   private smokePos: Float32Array;
   private smokeCol: Float32Array;
   private smokeLife: Float32Array;
+  private soot: THREE.Points;
+  private sootPos: Float32Array;
+  private sootCol: Float32Array;
+  private sootLife: Float32Array;
+  private sootNext = 0;
+  private debris: THREE.InstancedMesh;
+  private debrisSt: { p: THREE.Vector3; v: THREE.Vector3; q: THREE.Quaternion; w: THREE.Vector3; s: THREE.Vector3; life: number }[];
+  private debrisNext = 0;
+  private dentAt = new WeakMap<CarMesh, number>();
   private smokeNext = 0;
   private skids: THREE.InstancedMesh;
   private skidNext = 0;
@@ -1186,6 +1198,32 @@ export class HeatScene {
     this.smoke.frustumCulled = false;
     noMirror(this.smoke);
     sc.add(this.smoke);
+
+    // dark engine smoke: normal blending so it can be black, alpha per puff
+    const SO = 160;
+    this.sootPos = new Float32Array(SO * 3).fill(-999);
+    this.sootCol = new Float32Array(SO * 4);
+    this.sootLife = new Float32Array(SO);
+    const sog = new THREE.BufferGeometry();
+    sog.setAttribute('position', new THREE.BufferAttribute(this.sootPos, 3));
+    sog.setAttribute('color', new THREE.BufferAttribute(this.sootCol, 4));
+    this.soot = new THREE.Points(sog, new THREE.PointsMaterial({ size: 4.2, map: this.glow, vertexColors: true, transparent: true, depthWrite: false }));
+    this.soot.frustumCulled = false;
+    noMirror(this.soot);
+    sc.add(this.soot);
+
+    // debris: bits of bumper, trim and glass that come off in a hard crash
+    const DB = 120;
+    this.debris = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ roughness: 0.45, metalness: 0.35, envMapIntensity: 1.6 }), DB);
+    this.debris.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.debris.frustumCulled = false;
+    const z0 = new THREE.Matrix4().makeScale(0, 0, 0);
+    for (let i = 0; i < DB; i++) {
+      this.debris.setMatrixAt(i, z0);
+      this.debris.setColorAt(i, new THREE.Color(0));
+    }
+    this.debrisSt = Array.from({ length: DB }, () => ({ p: new THREE.Vector3(), v: new THREE.Vector3(), q: new THREE.Quaternion(), w: new THREE.Vector3(), s: new THREE.Vector3(), life: 0 }));
+    sc.add(this.debris);
 
     const sk = new THREE.PlaneGeometry(0.32, 1);
     sk.rotateX(-Math.PI / 2);
@@ -2614,6 +2652,9 @@ export class HeatScene {
     g.add(hero);
     this.player.wheels = wheels;
     this.heroModel = model;
+    const dmg = new CarDamage(g, (m) => /clearcoat|car_body_car_body|car_glass/.test(m.name), false);
+    for (const m of [mats.clearcoat, mats.car_body, mats.car_glass]) scuffable(m!, dmg.unitsPerMetre);
+    this.player.dmg = dmg;
   }
   heroModel: THREE.Object3D | null = null;
 
@@ -3402,6 +3443,11 @@ export class HeatScene {
     for (const ch of cm.group.children) if (ch.userData.body && !(ch instanceof THREE.Mesh && ch.material === this.carShadow)) ch.visible = false;
     cm.group.add(model);
     cm.wheels = [];
+    if (spec.kind === 'cop') {
+      // each cop gets its own copy of the body so dents stay on that car
+      for (const p of parts) if (!/tire|interior/i.test(p.mat.name)) scuffable(p.mat);
+      cm.dmg = new CarDamage(model, (m) => !/tire|interior/i.test((m.material as THREE.Material).name), true);
+    }
     const top = this.lightTop.get(key);
     if (top && cm.red && cm.blue) {
       for (const ch of cm.group.children) {
@@ -3501,6 +3547,68 @@ export class HeatScene {
     const v = 0.1 * amount;
     this.smokeCol.set([v, v * 1.02, v * 1.08], i * 3);
     this.smokeLife[i] = 1.4;
+  }
+
+  /**
+   * A crash on one car. (bx, bz): the direction of the blow in the world,
+   * pointing into the car. sev 0..1. Light hits scrape and dent; hard ones
+   * crumple the panel and throw off debris.
+   */
+  dent(cm: CarMesh, bx: number, bz: number, sev: number) {
+    const d = cm.dmg;
+    if (!d?.ready || sev <= 0.02) return;
+    const last = this.dentAt.get(cm) ?? -9;
+    if (this.time - last < 0.15) return;
+    this.dentAt.set(cm, this.time);
+    const a = cm.group.rotation.y;
+    const lx = bx * Math.cos(a) - bz * Math.sin(a);
+    const lz = bx * Math.sin(a) + bz * Math.cos(a);
+    d.hit(lx, lz, Math.min(1, sev));
+    if (sev > 0.3) {
+      // the bits come off the struck side
+      const bl = Math.hypot(bx, bz) || 1;
+      const x = cm.group.position.x - (bx / bl) * 1.3;
+      const z = cm.group.position.z - (bz / bl) * 1.3;
+      const paint = cm === this.player ? new THREE.Color(0x5a0810) : new THREE.Color(0x0c0c0e);
+      this.shatter(x, z, -bx / bl, -bz / bl, Math.round(4 + sev * 14), paint, sev);
+    }
+  }
+
+  /** Debris flying off a crash: painted panel shards, black trim, glass. */
+  shatter(x: number, z: number, dx: number, dz: number, n: number, paint: THREE.Color, sev: number) {
+    const m = new THREE.Matrix4();
+    const glass = new THREE.Color(0.55, 0.62, 0.7);
+    const trim = new THREE.Color(0.02, 0.02, 0.022);
+    for (let k = 0; k < n; k++) {
+      const i = this.debrisNext;
+      this.debrisNext = (this.debrisNext + 1) % this.debrisSt.length;
+      const st = this.debrisSt[i]!;
+      st.p.set(x + (Math.random() - 0.5) * 1.2, 0.5 + Math.random() * 0.6, z + (Math.random() - 0.5) * 1.2);
+      const sp = 3 + Math.random() * 9 * sev;
+      st.v.set(dx * sp + (Math.random() - 0.5) * 6, 2 + Math.random() * 5 * sev, dz * sp + (Math.random() - 0.5) * 6);
+      st.q.setFromEuler(new THREE.Euler(Math.random() * 6, Math.random() * 6, Math.random() * 6));
+      st.w.set((Math.random() - 0.5) * 20, (Math.random() - 0.5) * 20, (Math.random() - 0.5) * 20);
+      const r = Math.random();
+      const big = r < 0.35;
+      // panel shards are thin and wide; trim and glass are small chips
+      if (big) st.s.set(0.18 + Math.random() * 0.35 * sev, 0.02, 0.12 + Math.random() * 0.25 * sev);
+      else st.s.set(0.05 + Math.random() * 0.1, 0.02 + Math.random() * 0.03, 0.05 + Math.random() * 0.1);
+      st.life = 7 + Math.random() * 4;
+      this.debris.setColorAt(i, big ? paint : r < 0.7 ? trim : glass);
+      this.debris.setMatrixAt(i, m.compose(st.p, st.q, st.s));
+    }
+    this.debris.instanceColor!.needsUpdate = true;
+    this.debris.instanceMatrix.needsUpdate = true;
+  }
+
+  /** Smoke from a damaged engine at (x, y, z). dark 0 = steam-grey, 1 = black oil smoke. */
+  engineSmoke(x: number, y: number, z: number, dark: number) {
+    const i = this.sootNext;
+    this.sootNext = (this.sootNext + 1) % this.sootLife.length;
+    this.sootPos.set([x + (Math.random() - 0.5) * 0.4, y, z + (Math.random() - 0.5) * 0.4], i * 3);
+    const g = 0.32 * (1 - dark) + 0.015;
+    this.sootCol.set([g, g, g * 1.04, 0.7 + dark * 0.3], i * 4);
+    this.sootLife[i] = 1.8 + dark;
   }
 
   burst(x: number, y: number, z: number, n: number, color: THREE.Color, power = 1) {
@@ -3613,6 +3721,57 @@ export class HeatScene {
     }
     this.smoke.geometry.attributes.position!.needsUpdate = true;
     this.smoke.geometry.attributes.color!.needsUpdate = true;
+
+    for (let i = 0; i < this.sootLife.length; i++) {
+      if (this.sootLife[i]! <= 0) continue;
+      this.sootLife[i] -= dt;
+      const o = i * 3;
+      this.sootPos[o + 1] += dt * 2.1;
+      this.sootPos[o] += dt * 0.6; // a light wind
+      this.sootCol[i * 4 + 3] *= 1 - dt * 0.4;
+      if (this.sootLife[i]! <= 0) this.sootPos[o + 1] = -999;
+    }
+    this.soot.geometry.attributes.position!.needsUpdate = true;
+    this.soot.geometry.attributes.color!.needsUpdate = true;
+
+    {
+      const m = new THREE.Matrix4();
+      const dq = new THREE.Quaternion();
+      const e = new THREE.Euler();
+      let any = false;
+      for (let i = 0; i < this.debrisSt.length; i++) {
+        const st = this.debrisSt[i]!;
+        if (st.life <= 0) continue;
+        any = true;
+        st.life -= dt;
+        const air = st.p.y > st.s.y * 0.5 + 0.03 || st.v.y > 0.5;
+        if (air) {
+          st.v.y -= 19 * dt;
+          st.p.addScaledVector(st.v, dt);
+          dq.setFromEuler(e.set(st.w.x * dt, st.w.y * dt, st.w.z * dt));
+          st.q.multiply(dq);
+          if (st.p.y < st.s.y * 0.5 + 0.02) {
+            // bounce, lose most of it, then settle flat
+            st.p.y = st.s.y * 0.5 + 0.02;
+            st.v.y = Math.abs(st.v.y) > 2.5 ? -st.v.y * 0.3 : 0;
+            st.v.x *= 0.55;
+            st.v.z *= 0.55;
+            st.w.multiplyScalar(0.5);
+            if (st.v.y === 0) {
+              const yaw = new THREE.Euler().setFromQuaternion(st.q, 'YXZ').y;
+              st.q.setFromEuler(e.set(0, yaw, 0));
+            }
+          }
+        } else {
+          st.v.multiplyScalar(Math.max(0, 1 - 5 * dt));
+          st.p.addScaledVector(st.v, dt);
+        }
+        const k = st.life < 1 ? Math.max(0, st.life) : 1;
+        m.compose(st.p, st.q, k < 1 ? st.s.clone().multiplyScalar(k) : st.s);
+        this.debris.setMatrixAt(i, m);
+      }
+      if (any) this.debris.instanceMatrix.needsUpdate = true;
+    }
 
     for (const q of this.rings) {
       if (q.t >= q.dur) continue;

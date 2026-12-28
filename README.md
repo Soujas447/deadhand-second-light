@@ -80,6 +80,8 @@ The city, buildings, interiors seen through windows, road paint, lights and the 
 - **City buildings:** three brick buildings from Quaternius's *Downtown City MegaKit*, **CC0**, placed along the low-rise streets (full detail near the camera, a baked picture on a box further away). The other mid-rise buildings and the shopfronts under the towers are assembled in code from the same kit's 29 modular pieces (CC0), with shop signs drawn in code. Each window shows a room with depth, using our own interior-mapping shader on the kit's room pictures.
 - **Car models:** the hero car (*V12 Goblin* by ollitei) and the police and traffic cars (by Daniel Zhabotinsky), from Sketchfab, **CC BY 4.0**, repainted and reworked. See [public/models/CREDITS.txt](public/models/CREDITS.txt).
 
+**Crash damage** (`src/heat/damage.ts`) works on the car models themselves, not on swapped-in damaged versions. Each hit pushes a dent into the mesh where the car was struck. How deep and wide the dent is depends on the impact speed: a scrape at 8 m/s, a crumpled corner past 30. The panel buckles in smooth folds, and the normals are bent so the dent shows in reflections. Paint scrapes to primer and bare metal in streaks along the car, and goes black with soot when a spot is hit again. Hard hits throw off panel shards, trim and glass, which bounce and settle on the road. Damage adds up over a run. The engine steams below 60% health, smokes black below 40%, and sparks fire below 22%. The garage between jobs repairs about half of it. Police cars dent the same way, and a written-off cop folds in at the front.
+
 No assets from any existing game. No real car brands.
 
 ---

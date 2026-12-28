@@ -3,7 +3,7 @@ import { emptyMemory, habitLines, isMemory, learn, liveRead, placeRoadblocks, pr
 import { collideBoxes, collideCars, forwardSpeed, makeCar, speed, stepCar, type Car, type Drive } from './car';
 import { EXITS, EXIT_NAMES, G, S, SIZE, bankSpots, barrierBox, blocks, escapedVia, nodeOf, exitOrder, onRoad, walls, type Box, type Exit } from './city';
 import { copDrive, lineClear, makeCop, type Cop } from './cop';
-import { HeatScene } from './scene';
+import { HeatScene, type CarMesh } from './scene';
 import { HeatSound } from './sound';
 import { RADIO, allRadioLines } from './radio';
 import { lineId } from '../audio/voice';
@@ -309,6 +309,8 @@ export class Heat {
     this.chainBest = 0;
     this.shownScore = 0;
     this.player.hp = 100;
+    this.view.player.dmg?.reset();
+    for (let i = 0; i < this.cops.length; i++) this.view.copMesh(i).dmg?.reset();
     this.view.sat = 0.85;
     this.view.red = 0;
     this.view.fade = 0;
@@ -572,6 +574,7 @@ export class Heat {
         bar.broken = true;
         this.view.breakBarrier(bar.exit);
         p.hp -= 28;
+        this.view.dent(this.view.player, -Math.sin(p.a), -Math.cos(p.a), 0.75);
         this.r.smashed++;
         this.view.burst(p.x, 1.2, p.z, 80, new THREE.Color(3, 1.6, 0.4), 1.5);
         this.stunt(2000, 'SMASHED THROUGH', 'o', false);
@@ -580,7 +583,11 @@ export class Heat {
         this.sound.fx.boom();
         p.vx -= hit.nx * hit.speed * 1.2;
         p.vz -= hit.nz * hit.speed * 1.2;
-      } else if (hit.speed > 9) {
+      } else if (hit.speed > 7) {
+        // a scrape at 8 m/s, a crumpled corner past 30
+        this.view.dent(this.view.player, hit.nx, hit.nz, (hit.speed - 7) / 26);
+      }
+      if (!(bar && hit.speed > 19) && hit.speed > 9) {
         p.hp -= (hit.speed - 9) * 0.9;
         if (hit.speed > 16) this.breakChain();
         this.shake = Math.min(1.2, this.shake + hit.speed / 30);
@@ -602,6 +609,7 @@ export class Heat {
           if (Math.random() < 0.5) this.sound.honk();
         }
         const rel = collideCars(p, c.car);
+        if (rel > 3) this.dentPair(this.view.player, p, c.car, (rel - 3) / 24, null, 0);
         if (rel > 6) {
           p.hp -= (rel - 6) * 0.5;
           this.shake = Math.min(1.2, this.shake + rel / 30);
@@ -644,10 +652,41 @@ export class Heat {
       const out = escapedVia(p.x, p.z);
       if (out !== -1) this.escape(out);
     }
+    this.engineSmoke(dt);
     if (p.hp <= 0) {
       p.hp = 0;
       this.end('WRECKED');
     }
+  }
+
+  /** Two cars hit: each is dented on the side the other came from. */
+  private dentPair(ma: CarMesh, a: Car, b: Car, sa: number, mb: CarMesh | null, sb: number) {
+    const dx = a.x - b.x;
+    const dz = a.z - b.z;
+    const d = Math.hypot(dx, dz) || 1;
+    this.view.dent(ma, dx / d, dz / d, sa);
+    if (mb) this.view.dent(mb, -dx / d, -dz / d, sb);
+  }
+
+  /** A hurt engine smokes: grey steam first, black smoke and flame near the end. */
+  private engineSmoke(dt: number) {
+    const p = this.player;
+    if (p.hp >= 60) return;
+    const hx = p.x + Math.sin(p.a) * 1.5;
+    const hz = p.z + Math.cos(p.a) * 1.5;
+    const dark = Math.max(0, Math.min(1, (40 - p.hp) / 30));
+    const rate = 6 + (60 - p.hp) * 0.9;
+    const want = dt * rate;
+    const puffs = Math.floor(want) + (Math.random() < want % 1 ? 1 : 0);
+    for (let n = 0; n < puffs; n++) this.view.engineSmoke(hx, 1.05, hz, dark);
+    if (p.hp < 22 && Math.random() < dt * 14) this.view.burst(hx, 1.0, hz, 1, new THREE.Color(3, 1.1, 0.25), 0.18);
+    this.cops.forEach((cop) => {
+      const c = cop.car;
+      if (c.hp < 45 && cop.wrecked <= 0 && Math.random() < dt * 5) {
+        this.view.engineSmoke(c.x + Math.sin(c.a) * 1.6, 1.05, c.z + Math.cos(c.a) * 1.6, c.hp < 20 ? 0.8 : 0.1);
+      }
+      if (cop.wrecked > 0 && Math.random() < dt * 8) this.view.engineSmoke(c.x, 1.2, c.z, 1);
+    });
   }
 
   /** Your secret bet. The police plan was sealed before you could make it, so it cannot see it. */
@@ -856,7 +895,8 @@ export class Heat {
         if (Math.random() < dt * 20) this.view.puff(c.x, c.z, 1.2);
         if (cop.wrecked <= 0) {
           const fresh = this.spawnCop(c.maxSpeed, 120, 230);
-          Object.assign(cop, { car: fresh.car, wp: fresh.wp, prev: fresh.prev, goal: null, wrecked: 0, stuck: 0, reverse: 0 });
+          Object.assign(cop, { car: fresh.car, wp: fresh.wp, prev: fresh.prev, goal: null, wrecked: 0, stuck: 0, reverse: 0, role: 'chase' });
+          this.view.copMesh(this.cops.indexOf(cop)).dmg?.reset();
           this.cops.pop();
         }
         continue;
@@ -877,6 +917,7 @@ export class Heat {
       const drive = copDrive(cop, k.x, k.z, k.vx, k.vz, dt);
       stepCar(c, drive, dt);
       const hit = collideBoxes(c, this.solid);
+      if (hit && hit.speed > 8) this.view.dent(this.view.copMesh(this.cops.indexOf(cop)), hit.nx, hit.nz, (hit.speed - 8) / 24);
       if (hit && hit.speed > 13) {
         c.hp -= (hit.speed - 13) * 3.2;
         this.view.burst(hit.x, 1, hit.z, 10, new THREE.Color(3, 1.8, 0.6));
@@ -889,6 +930,7 @@ export class Heat {
         }
       }
       const rel = this.ghostT > 0 ? 0 : collideCars(p, c);
+      if (rel > 3) this.dentPair(this.view.player, p, c, (rel - 3) / 26, this.view.copMesh(this.cops.indexOf(cop)), (rel - 3) / 20);
       if (rel > 1.5 && cop.role === 'pit' && this.pitCool <= 0 && speed(p) > 14) {
         // a clean hit on your rear corner turns you round
         const fx = Math.sin(p.a);
@@ -917,6 +959,8 @@ export class Heat {
       }
       if (c.hp <= 0 && cop.wrecked <= 0) {
         cop.wrecked = 9;
+        // written off: the front folds in
+        this.view.dent(this.view.copMesh(this.cops.indexOf(cop)), -Math.sin(c.a), -Math.cos(c.a), 1);
         this.r.copsDown++;
         this.nitro = Math.min(1, this.nitro + 0.3);
         this.stunt(1000, 'COP DOWN', 'b', false);
@@ -1146,6 +1190,7 @@ export class Heat {
         }
         r.job++;
         this.player.hp = Math.min(100, this.player.hp + 40);
+        this.view.player.dmg?.repair(0.45); // the garage knocks the worst of it out
         this.startJob();
       };
       addEventListener('keydown', go);
