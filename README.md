@@ -29,6 +29,9 @@ The main mode is **DEADHAND: HEAT**. You rob five banks in one night. After each
   If the system asks for reduced motion, both calm options start on.
 - **Mouse, touch and controllers.** Every screen has real buttons, with a visible focus ring and at least 44 px targets, so mouse, touch and keyboard all work. Controllers work too: stick to steer, RT/LT for throttle and brake, A to drift, X/RB for nitro, Y for ghost, the D-pad to call your shot, and Start to pause.
 - **Fits short windows.** The screens scroll instead of cutting off.
+- **Your own keys.** In settings, click an action and press a key. If another action had that key, the two swap. On-screen hints show your keys. Menu keys (Esc, Enter, P, O, arrows, 1–4) can't be taken.
+- **Screen readers.** Two hidden live regions read out what matters while you drive: the big messages (warnings are urgent), the police radio, the first "keep moving" bust warning, and the AI's prediction when it changes (at most once every 4 s). Every menu button has a spoken label.
+- **Colour-blind check.** We simulated deuteranopia and protanopia on real screenshots. Key information never relies on colour alone: the prediction has names and percentages, and the seen/hidden status has words and an icon. Police on the minimap were hard to see, so they are now outlined diamonds that stand out by shape and brightness (and stop blinking with calm lights). Big red messages use a brighter red on a dark band.
 
 **The voice.** The police AI talks on a filtered radio: 40 lines pre-rendered with ElevenLabs. It names your habits (*"You always run for the Docks."*), reacts when you fool it (*"Not the Docks... Recalculating. All units, turn around!"*) and calls the bust.
 

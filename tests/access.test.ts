@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cycle, defaultAccess, padKey, SPEEDS, TEXTS } from '../src/heat/access';
+import { bindKey, CANON, cycle, defaultAccess, keyLabel, mapKey, padKey, SPEEDS, TEXTS } from '../src/heat/access';
 
 describe('heat accessibility', () => {
   it('starts calm when the system asks for reduced motion', () => {
@@ -18,5 +18,27 @@ describe('heat accessibility', () => {
     expect(padKey(12, false)).toBe('Digit1');
     expect(padKey(12, true)).toBe('ArrowUp');
     expect(padKey(7, false)).toBeNull(); // triggers are analog, read directly
+  });
+  it('remaps keys: the new key acts, the old one goes quiet, others pass through', () => {
+    const binds = bindKey(CANON, 'nitro', 'KeyF');
+    expect(mapKey('KeyF', binds)).toBe('ShiftLeft');
+    expect(mapKey('ShiftLeft', binds)).toBeNull();
+    expect(mapKey('KeyW', binds)).toBe('KeyW');
+    expect(mapKey('Escape', binds)).toBe('Escape');
+    expect(mapKey('KeyZ', binds)).toBe('KeyZ');
+  });
+  it('swaps two actions when a key is already taken', () => {
+    const binds = bindKey(CANON, 'drift', 'KeyE');
+    expect(binds.drift).toBe('KeyE');
+    expect(binds.ghost).toBe('Space');
+    expect(mapKey('KeyE', binds)).toBe('Space');
+    expect(mapKey('Space', binds)).toBe('KeyE');
+    expect(new Set(Object.values(binds)).size).toBe(Object.keys(binds).length);
+  });
+  it('names keys the way a player reads them', () => {
+    expect(keyLabel('KeyF')).toBe('F');
+    expect(keyLabel('ShiftLeft')).toBe('L-SHIFT');
+    expect(keyLabel('Digit7')).toBe('7');
+    expect(keyLabel('Numpad5')).toBe('NUM 5');
   });
 });

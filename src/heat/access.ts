@@ -12,7 +12,44 @@
  *
  * If the system asks for reduced motion, the calm options start on.
  */
+/** actions that can be rebound, and the key the game logic listens for */
+export const ACTIONS = ['left', 'right', 'up', 'down', 'drift', 'nitro', 'ghost', 'reset', 'mute'] as const;
+export type Action = (typeof ACTIONS)[number];
+export const CANON: Record<Action, string> = { left: 'KeyA', right: 'KeyD', up: 'KeyW', down: 'KeyS', drift: 'Space', nitro: 'ShiftLeft', ghost: 'KeyE', reset: 'KeyR', mute: 'KeyM' };
+export const ACTION_NAME: Record<Action, string> = { left: 'Steer left', right: 'Steer right', up: 'Throttle', down: 'Brake / reverse', drift: 'Drift', nitro: 'Nitro · full bar: shockwave', ghost: 'Ghost (once a bank)', reset: 'Reset car', mute: 'Mute' };
+/** never rebindable: menus, pause and the exit bet always work */
+export const RESERVED = new Set(['Escape', 'Enter', 'NumpadEnter', 'Tab', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'KeyP', 'KeyO', 'Digit1', 'Digit2', 'Digit3', 'Digit4', 'Numpad1', 'Numpad2', 'Numpad3', 'Numpad4', 'ShiftRight']);
+
+export function keyLabel(code: string): string {
+  if (/^Key[A-Z]$/.test(code)) return code.slice(3);
+  if (/^Digit\d$/.test(code)) return code.slice(5);
+  const named: Record<string, string> = { Space: 'SPACE', ShiftLeft: 'L-SHIFT', ShiftRight: 'R-SHIFT', ControlLeft: 'L-CTRL', ControlRight: 'R-CTRL', AltLeft: 'L-ALT', AltRight: 'R-ALT', CapsLock: 'CAPS', Backquote: '`', Minus: '-', Equal: '=', BracketLeft: '[', BracketRight: ']', Semicolon: ';', Quote: "'", Comma: ',', Period: '.', Slash: '/', Backslash: '\\' };
+  return named[code] ?? code.replace(/^Numpad/, 'NUM ').toUpperCase();
+}
+
+/**
+ * Physical key to the key the game logic expects. A bound key becomes its
+ * action's default; a default key whose action moved elsewhere does nothing;
+ * everything else passes through. null means swallow.
+ */
+export function mapKey(code: string, binds: Record<Action, string>): string | null {
+  if (RESERVED.has(code)) return code;
+  for (const a of ACTIONS) if (binds[a] === code) return CANON[a];
+  for (const a of ACTIONS) if (CANON[a] === code) return null;
+  return code;
+}
+
+/** Bind a key to an action; if another action had it, the two swap. */
+export function bindKey(binds: Record<Action, string>, action: Action, code: string): Record<Action, string> {
+  const next = { ...binds };
+  const other = ACTIONS.find((a) => a !== action && next[a] === code);
+  if (other) next[other] = next[action];
+  next[action] = code;
+  return next;
+}
+
 export interface Access {
+  binds: Record<Action, string>;
   volume: number;
   calmLights: boolean;
   calmMotion: boolean;
@@ -25,7 +62,7 @@ export const SPEEDS = [1, 0.85, 0.7, 0.55] as const;
 export const TEXTS = [1, 1.2, 1.4] as const;
 
 export function defaultAccess(reduceMotion: boolean): Access {
-  return { volume: 0.8, calmLights: reduceMotion, calmMotion: reduceMotion, speed: 1, text: 1 };
+  return { binds: { ...CANON }, volume: 0.8, calmLights: reduceMotion, calmMotion: reduceMotion, speed: 1, text: 1 };
 }
 
 export function loadAccess(): Access {
@@ -34,7 +71,10 @@ export function loadAccess(): Access {
   try {
     const v = JSON.parse(localStorage.getItem(KEY) ?? 'null') as Partial<Access> | null;
     if (!v || typeof v !== 'object') return base;
+    const binds = { ...CANON };
+    if (v.binds && typeof v.binds === 'object') for (const a of ACTIONS) if (typeof (v.binds as Record<string, unknown>)[a] === 'string') binds[a] = (v.binds as Record<string, string>)[a]!;
     return {
+      binds,
       volume: typeof v.volume === 'number' ? Math.max(0, Math.min(1, v.volume)) : base.volume,
       calmLights: typeof v.calmLights === 'boolean' ? v.calmLights : base.calmLights,
       calmMotion: typeof v.calmMotion === 'boolean' ? v.calmMotion : base.calmMotion,

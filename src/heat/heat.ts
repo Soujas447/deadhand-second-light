@@ -5,7 +5,7 @@ import { EXITS, EXIT_NAMES, G, S, SIZE, bankSpots, barrierBox, blocks, escapedVi
 import { copDrive, lineClear, makeCop, type Cop } from './cop';
 import { HeatScene, type CarMesh } from './scene';
 import { HeatSound } from './sound';
-import { loadAccess, saveAccess, cycle, padKey, SPEEDS, TEXTS, type Access } from './access';
+import { ACTIONS, ACTION_NAME, CANON, RESERVED, bindKey, keyLabel, loadAccess, mapKey, saveAccess, cycle, padKey, SPEEDS, TEXTS, type Access, type Action } from './access';
 import { RADIO, allRadioLines } from './radio';
 import { lineId } from '../audio/voice';
 import { driveCiv, spawnCiv, type Civ } from './traffic';
@@ -85,6 +85,8 @@ async function sha(text: string): Promise<string> {
   }
 }
 const money = (n: number) => '$' + Math.round(n).toLocaleString('en-US');
+/** End-screen title, sized by its letter count so a long word never runs off a narrow screen. */
+const bigTitle = (t: string, cls = '') => `<h2 class="why ${cls}" style="--n:${t.length}">${t}</h2>`;
 /** the manhunt level, I to V */
 const ROMAN = ['', 'I', 'II', 'III', 'IV', 'V'];
 /** what the end screens say: our words, not the genre's */
@@ -225,6 +227,13 @@ export class Heat {
   private menuMode: 'pause' | 'settings' = 'pause';
   private pad = { on: false, steer: 0, throttle: 0, brake: 0 };
   private padCode: (string | null)[] = [];
+  /** waiting for a key to bind to this action (settings menu) */
+  private binding: Action | null = null;
+  private bindMsg = '';
+  /** screen reader: last prediction spoken, and when */
+  private srTop = -1;
+  private srT = 0;
+  private srBust = false;
   /** dev/testing: drive itself */
   auto = false;
   autoExit: Exit = 0;
@@ -250,7 +259,9 @@ export class Heat {
       <div class="h-vis"></div>
       <div class="h-call"></div>
       <div class="h-seal"></div>
-      <button class="h-pause" data-act="pause" aria-label="Pause and settings (Esc)"><i></i><i></i><span>ESC</span></button>`;
+      <button class="h-pause" data-act="pause" aria-label="Pause and settings (Esc)"><i></i><i></i><span>ESC</span></button>
+      <div class="sr-only" role="status" aria-live="polite" data-sr="polite"></div>
+      <div class="sr-only" role="alert" aria-live="assertive" data-sr="urgent"></div>`;
     this.lines.className = 'h-lines';
     this.map.className = 'h-map';
     this.map.width = this.map.height = 220;
@@ -262,7 +273,7 @@ export class Heat {
     // every "ENTER · ..." on a screen is a button too (mouse, touch, controller)
     this.panel.addEventListener('click', (e) => {
       const b = (e.target as HTMLElement).closest<HTMLElement>('[data-key],[data-act]');
-      if (!b) return;
+      if (!b || e.detail === 0) return;
       if (b.dataset.act === 'settings') this.openMenu('settings');
       else if (b.dataset.key) dispatchEvent(new KeyboardEvent('keydown', { code: b.dataset.key }));
     });
@@ -271,7 +282,7 @@ export class Heat {
     });
     this.menu.addEventListener('click', (e) => {
       const b = (e.target as HTMLElement).closest<HTMLElement>('[data-act]');
-      if (b) this.menuAct(b.dataset.act!, 1);
+      if (b && e.detail !== 0) this.menuAct(b.dataset.act!, 1);
     });
     // switching away mid-chase pauses: no losing a run to a notification
     const away = () => {
@@ -281,6 +292,22 @@ export class Heat {
     document.addEventListener('visibilitychange', () => document.hidden && away());
     this.applyAccess();
 
+    const remap = (type: 'keydown' | 'keyup') => (e: KeyboardEvent) => {
+      if (!e.isTrusted) return; // controller and button events already speak the game's keys
+      if (type === 'keydown' && this.binding) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        this.finishBind(e.code);
+        return;
+      }
+      const c = mapKey(e.code, this.acc.binds);
+      if (c === e.code) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      if (c) dispatchEvent(new KeyboardEvent(type, { code: c, repeat: e.repeat }));
+    };
+    addEventListener('keydown', remap('keydown'), true);
+    addEventListener('keyup', remap('keyup'), true);
     addEventListener('keydown', (e) => {
       if (this.menuOpen) {
         this.menuKey(e);
@@ -360,11 +387,12 @@ export class Heat {
       <p class="tag">It has studied every getaway in this city.<br><b>It already knows yours.</b></p>
       <div class="rules"><div><b>1 · ROB</b><span>Follow the arrow to a bank. The alarm goes off.</span></div><div><b>2 · IT PREDICTS</b><span>The AI names the exit it thinks you will take and blocks it. Its guess is live on your screen. It learns your habits, run after run.</span></div><div><b>3 · MAKE IT WRONG</b><span>Head for one exit until it commits, then escape by another. Break its line of sight and it has to guess.</span></div></div>
       <div class="small">Bet on your exit with 1–4 when the alarm sounds (×2). The longer they chase, the bigger the bag. 5 banks make a night. Get caught once and you get a second chance. Twice and the night is over.</div>
-      <div class="keys"><span>W A S D</span><span>SPACE</span><span>SHIFT</span><span>E</span></div><div class="small">drive · drift · nitro (full bar: tap for a shockwave) · GHOST: drive through anything for 3 s, once per job · R reset · M mute · ESC pause · controllers work too</div>
+      <div class="keys"><span>${[this.kl('up'), this.kl('left'), this.kl('down'), this.kl('right')].join(' ')}</span><span>${this.kl('drift')}</span><span>${this.kl('nitro')}</span><span>${this.kl('ghost')}</span></div><div class="small">drive · drift · nitro (full bar: tap for a shockwave) · GHOST: drive through anything for 3 s, once per job · R reset · M mute · ESC pause · controllers work too</div>
       ${studied}${dailyBest}<div class="gos"><button class="go" data-key="Enter">PLAY <kbd>ENTER</kbd></button><button class="go sec" data-key="KeyD">DAILY HEIST #${dayNo()} <kbd>D</kbd></button><button class="go sec" data-act="settings">SETTINGS <kbd>O</kbd></button></div>
       <div class="small warn">Flashing lights and camera shake. Both can be calmed in SETTINGS, along with game speed, text size and volume.</div><div class="alt"><a href="?lanes">lane arcade</a> · <a href="?classic">classic duel</a></div>
       <div class="credit">Hero car: <a href="https://sketchfab.com/3d-models/fictional-supercar-v12-goblin-0a20e49ad5774d778567cb5c3f345786" target="_blank" rel="noopener">“Fictional supercar - V12 Goblin”</a> by ollitei (repainted) · Police and traffic cars: “Negotiator '80”, “Negotiator '80 Cop Cruiser”, “Fairheaven LT '80” and its Taxi by <a href="https://sketchfab.com/DanielZhabotinsky" target="_blank" rel="noopener">Daniel Zhabotinsky</a> · all <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a></div></div>`;
     this.panel.classList.add('show');
+    this.focusPanel();
     const go = (e: KeyboardEvent) => {
       if (this.menuOpen) return;
       if (e.code !== 'Enter' && e.code !== 'Space' && e.code !== 'KeyD') return;
@@ -539,6 +567,8 @@ export class Heat {
           ? `IT PREDICTS · THE ${EXIT_NAMES[best]}<small>${pct}% SURE · ${nb} ROADBLOCK${nb > 1 ? 'S' : ''} PLACED · PLAN SEALED BEFORE YOU MOVED</small>`
           : `IT IS WATCHING<small>${this.mem.getaways === 0 ? 'NO FILE ON YOU YET · EVERY ESCAPE TEACHES IT' : 'YOU ARE HARD TO READ · IT IS GUESSING'}</small>`,
         'r',
+        false,
+        3000, // the AI's call is the key message of the night: give time to read it
       );
     }, 1500);
     this.objective('ESCAPE THE CITY');
@@ -574,7 +604,7 @@ export class Heat {
     const p = this.player;
     const near = this.cops.some((c) => c.wrecked <= 0 && Math.hypot(c.car.x - p.x, c.car.z - p.z) < 25);
     if (this.phase === 'chase' && (near || this.bust > 0)) {
-      this.slam('NO RESET<small>POLICE TOO CLOSE · REVERSE OUT WITH S</small>', 'r', true);
+      this.slam(`NO RESET<small>POLICE TOO CLOSE · REVERSE OUT WITH ${this.kl('down')}</small>`, 'r', true);
       return;
     }
     this.resetCar();
@@ -1338,6 +1368,7 @@ export class Heat {
         ${this.seal.hash ? `<div class="sealv">Police plan locked before you moved · proof ${this.seal.hash.slice(0, 12)} · “${this.seal.text.split('|')[0]}”</div>` : ''}</div>
         <button class="go" data-key="Enter">${r.job >= JOBS ? 'ENTER · FINISH THE NIGHT' : `ENTER · BANK ${r.job + 1} OF ${JOBS}`}</button></div>`;
       this.panel.classList.add('show');
+      this.focusPanel();
       this.sound.silence();
       const go = (e: KeyboardEvent) => {
         if (e.code !== 'Enter' && e.code !== 'Space') return;
@@ -1364,11 +1395,11 @@ export class Heat {
     const pct = (n: number) => Math.round((n / all) * 100);
     const tips: Record<string, string> = {
       pit: 'A police car spun you, then they boxed you in. When <b>PIT ◀ ▶</b> shows, brake hard or swerve away from that side.',
-      wall: 'You hit a wall and stopped next to them. Brake before a turn, then hold <b>SPACE</b> to slide round it.',
-      boxed: 'Two cars pinned you. <b>E</b> (GHOST) drives straight through them, or reverse out with <b>S</b>.',
+      wall: `You hit a wall and stopped next to them. Brake before a turn, then hold <b>${this.kl('drift')}</b> to slide round it.`,
+      boxed: `Two cars pinned you. <b>${this.kl('ghost')}</b> (GHOST) drives straight through them, or reverse out with <b>${this.kl('down')}</b>.`,
       stopped: 'You slowed down beside a police car. Under 18 km/h with a car next to you, the bust bar fills. Keep moving.',
-      walls: `${pct(h.wall)}% of your damage came from walls. Brake into turns and slide with <b>SPACE</b>.`,
-      cops: `${pct(h.cop)}% of your damage came from ramming police. A full nitro bar + tap <b>SHIFT</b> wrecks them for free.`,
+      walls: `${pct(h.wall)}% of your damage came from walls. Brake into turns and slide with <b>${this.kl('drift')}</b>.`,
+      cops: `${pct(h.cop)}% of your damage came from ramming police. A full nitro bar + tap <b>${this.kl('nitro')}</b> wrecks them for free.`,
       traffic: `${pct(h.civ)}% of your damage came from traffic. Close calls pay cash; crashes don't.`,
       roadblocks: 'Each roadblock you smash costs 28% of your car. The guess panel shows which exits are BLOCKED.',
     };
@@ -1403,12 +1434,13 @@ export class Heat {
     this.showCall();
     const tip = this.tip(why);
     setTimeout(() => {
-      this.panel.innerHTML = `<div class="aover bail"><div class="ak">${TITLE[why]} · ${KICKER[why]} · BANK ${r.job} OF ${JOBS}</div><h2 class="why">${why === 'BUSTED' ? 'SECOND CHANCE' : 'SPARE CAR'}</h2>
+      this.panel.innerHTML = `<div class="aover bail"><div class="ak">${TITLE[why]} · ${KICKER[why]} · BANK ${r.job} OF ${JOBS}</div>${bigTitle(why === 'BUSTED' ? 'SECOND CHANCE' : 'SPARE CAR')}
         <div class="lost">${lost > 0 ? `BAG LOST · <b>${money(lost)}</b> · ` : ''}${fee > 0 ? `FEE · <b>${money(fee)}</b> (A QUARTER OF YOUR CASH)` : 'NO FEE: NOTHING BANKED YET'}</div>
         <div class="tip"><b>WHAT HAPPENED</b>${tip}</div>
         <div class="small">That was your one bail-out tonight. Get caught again and the night is over.</div>
         <button class="go" data-key="Enter">ENTER · TRY BANK ${r.job} AGAIN</button></div>`;
       this.panel.classList.add('show');
+      this.focusPanel();
       const go = (e: KeyboardEvent) => {
         if (e.code !== 'Enter' && e.code !== 'Space') return;
         removeEventListener('keydown', go);
@@ -1488,7 +1520,7 @@ export class Heat {
       const board = this.daily
         ? `<li class="me"><span>#${dayNo()}</span>DAILY BEST ${money(bestNow)}</li>`
         : this.scores.map((x, i) => `<li class="${x === r.score ? 'me' : ''}"><span>${i + 1}</span>${money(x)}</li>`).join('');
-      this.panel.innerHTML = `<div class="aover"><div class="ak">${this.daily ? `DAILY HEIST #${dayNo()} · ` : ''}${spotless ? `ALL ${JOBS} BANKS · IT NEVER READ YOU` : clean ? `ALL ${JOBS} BANKS · CAUGHT ONCE` : KICKER[why]}</div><h2 class="why ${clean ? 'win' : ''}">${spotless ? 'UNREADABLE' : clean ? 'SURVIVED' : TITLE[why]}</h2>
+      this.panel.innerHTML = `<div class="aover"><div class="ak">${this.daily ? `DAILY HEIST #${dayNo()} · ` : ''}${spotless ? `ALL ${JOBS} BANKS · IT NEVER READ YOU` : clean ? `ALL ${JOBS} BANKS · CAUGHT ONCE` : KICKER[why]}</div>${bigTitle(spotless ? 'UNREADABLE' : clean ? 'SURVIVED' : TITLE[why], clean ? 'win' : '')}
         ${calls > 0 ? `<div class="record">THE MACHINE CALLED YOUR EXIT <b>${right} OF ${calls}</b> TIMES${right === 0 ? ' · IT NEVER ONCE READ YOU' : right === calls ? ' · IT READ YOU EVERY TIME' : ''}</div>` : ''}
         <div class="score" data-to="${r.score}">$0</div>${isBest ? '<div class="nb">NEW BEST</div>' : `<div class="ab">BEST <b>${money(bestNow)}</b></div>`}
         ${lost > 0 ? `<div class="lost">YOU LOST THE BAG · <b>${money(lost)}</b></div>` : ''}${clean ? '' : `<div class="tip"><b>WHAT HAPPENED</b>${this.tip(why as 'BUSTED' | 'WRECKED')}</div>`}${spotless ? `<div class="lost win">CLEAN NIGHT BONUS · <b>${money(25000)}</b></div>` : ''}
@@ -1497,6 +1529,7 @@ export class Heat {
         <div class="bottom"><ol class="board">${board}</ol><button class="copy">Copy result</button></div>
         <button class="go" data-key="Enter">ENTER · RUN AGAIN</button><div class="alt"><a href="?lanes">lane arcade</a> · <a href="?classic">classic duel</a></div></div>`;
       this.panel.classList.add('show');
+      this.focusPanel();
       if (isBest) this.sound.fx.best();
       const el = this.panel.querySelector<HTMLElement>('.score')!;
       const t0 = performance.now();
@@ -1644,7 +1677,7 @@ export class Heat {
     nos.classList.toggle('on', this.boosting);
     const full = this.nitro >= 0.98 && (this.phase === 'chase' || this.phase === 'drive');
     nos.parentElement!.parentElement!.classList.toggle('full', full);
-    (nos.parentElement!.parentElement!.querySelector('label') as HTMLElement).textContent = full ? 'TAP SHIFT · SHOCKWAVE' : 'NITRO';
+    (nos.parentElement!.parentElement!.querySelector('label') as HTMLElement).textContent = full ? `TAP ${this.kl('nitro')} · SHOCKWAVE` : 'NITRO';
     const gh = this.hud.querySelector('.h-gh i') as HTMLElement;
     gh.style.width = `${this.ghostT > 0 ? (this.ghostT / GHOST_TIME) * 100 : this.ghost > 0 ? 100 : 0}%`;
     gh.classList.toggle('on', this.ghostT > 0);
@@ -1654,6 +1687,10 @@ export class Heat {
     if (this.bust > 0.05) (bust.querySelector('span') as HTMLElement).textContent = `MOVE · ${Math.max(0, BUST_TIME - this.bust).toFixed(1)}s`;
     // the bust bar is in the corner, but your eyes are on the road: say it where you look
     const obj = this.hud.querySelector('.h-obj') as HTMLElement;
+    if (this.bust > 0.3 && this.phase === 'chase' && !this.srBust) {
+      this.srBust = true;
+      this.announce('Keep moving. You are about to be caught.', true);
+    } else if (this.bust <= 0.05) this.srBust = false;
     if (this.bust > 0.3 && this.phase === 'chase') {
       obj.classList.add('alert');
       obj.textContent = `KEEP MOVING · CAUGHT IN ${Math.max(0, BUST_TIME - this.bust).toFixed(1)}`;
@@ -1683,6 +1720,12 @@ export class Heat {
             ? 'NO VISUAL · WORKING FROM YOUR LAST MOVE'
             : sure(tp);
       read.classList.toggle('recalc', this.recalcT > 0);
+      this.srT -= dt;
+      if (top !== this.srTop && this.srT <= 0) {
+        this.srTop = top;
+        this.srT = 4;
+        this.announce(`Prediction: ${EXIT_NAMES[top]}, ${Math.round(tp * 100)} percent, ${sure(tp).toLowerCase()}.`);
+      }
       read.classList.toggle('fooled', fooled);
       read.querySelectorAll<HTMLElement>('.rr').forEach((row) => {
         const e = Number(row.dataset.e) as Exit;
@@ -1747,6 +1790,7 @@ export class Heat {
     this.lastLine = now;
     this.lastText = text;
     this.sound.speak(text);
+    this.announce(`Police radio: ${text}`);
     const el = this.hud.querySelector('.h-radio') as HTMLElement;
     const span = el.querySelector('span') as HTMLElement;
     span.textContent = '';
@@ -1763,7 +1807,7 @@ export class Heat {
   }
 
   private slamT = 0;
-  private slam(html: string, cls: string, small = false) {
+  private slam(html: string, cls: string, small = false, hold = 1700) {
     const now = performance.now();
     // small news (a near miss) and non-warnings never cover a fresh warning: they go to the feed below it
     const fresh = now - this.slamBig < 1300;
@@ -1774,6 +1818,7 @@ export class Heat {
     if (!small) {
       this.slamBig = now;
       this.slamCls = cls;
+      this.announce(html, cls === 'r');
     }
     const el = this.hud.querySelector('.h-slam') as HTMLElement;
     el.className = `h-slam ${cls}${small ? ' sm' : ''}`;
@@ -1781,7 +1826,7 @@ export class Heat {
     void el.offsetWidth;
     el.classList.add('show');
     const id = ++this.slamT;
-    setTimeout(() => id === this.slamT && el.classList.remove('show'), small ? 1100 : 1700);
+    setTimeout(() => id === this.slamT && el.classList.remove('show'), small ? 1100 : hold);
   }
 
   private feed(html: string, cls: string) {
@@ -1847,28 +1892,76 @@ export class Heat {
       ['text', 'TEXT SIZE', `${Math.round(a.text * 100)}%`, 'HUD and menus'],
     ];
     const top: [string, string][] = this.menuMode === 'pause' ? [['resume', 'RESUME'], ['restart', 'RESTART THE NIGHT'], ['quit', 'QUIT TO TITLE']] : [['back', 'BACK']];
-    const keys: [string, string, string][] = [
-      ['Steer', 'A D · ← →', 'left stick'],
-      ['Throttle · brake / reverse', 'W S · ↑ ↓', 'RT · LT'],
-      ['Drift', 'SPACE', 'A'],
-      ['Nitro · full bar: shockwave', 'SHIFT', 'X or RB'],
-      ['Ghost (once a bank)', 'E', 'Y'],
-      ['Call your shot', '1 2 3 4', 'D-pad ↑ → ↓ ←'],
-      ['Reset car', 'R', 'B'],
-      ['Pause', 'ESC · P', 'START'],
-    ];
+    const PAD: Record<Action, string> = { left: 'left stick', right: 'left stick', up: 'RT', down: 'LT', drift: 'A', nitro: 'X or RB', ghost: 'Y', reset: 'B', mute: '' };
+    const ARROW: Partial<Record<Action, string>> = { left: '←', right: '→', up: '↑', down: '↓', nitro: 'R-SHIFT' };
+    const keyRows = ACTIONS.map((k) => {
+      const now = this.binding === k;
+      const v = now ? 'PRESS A KEY…' : keyLabel(a.binds[k]);
+      return `<tr><td>${ACTION_NAME[k]}</td><td><button class="kb${now ? ' wait' : ''}" data-act="bind:${k}" aria-label="${ACTION_NAME[k]}: ${v}. Enter to change.">${v}</button>${ARROW[k] ? `<span class="alt">or ${ARROW[k]}</span>` : ''}</td><td>${PAD[k]}</td></tr>`;
+    }).join('');
+    const fixedRows = `<tr><td>Call your shot</td><td><kbd>1 2 3 4</kbd></td><td>D-pad ↑ → ↓ ←</td></tr><tr><td>Pause</td><td><kbd>ESC · P</kbd></td><td>START</td></tr>`;
     this.menu.innerHTML = `<div class="hmenu" role="dialog" aria-modal="true" aria-label="${this.menuMode === 'pause' ? 'Paused' : 'Settings'}">
       <div class="ak">${this.menuMode === 'pause' ? 'PAUSED · THE CITY WAITS' : 'SETTINGS'}</div>
       <div class="mbtns">${top.map(([k, l]) => `<button data-act="${k}">${l}</button>`).join('')}</div>
       <div class="mcols"><div class="mset"><div class="lh">ACCESSIBILITY</div>${rows.map(([k, l, v, d]) => `<button class="srow" data-act="set:${k}" aria-label="${l}: ${v}. ${d}. Left or right to change."><span>${l}<small>${d}</small></span><b><i>‹</i>${v}<i>›</i></b></button>`).join('')}</div>
-      <div class="mkeys"><div class="lh">CONTROLS</div><table>${keys.map(([w, k, g]) => `<tr><td>${w}</td><td><kbd>${k}</kbd></td><td>${g}</td></tr>`).join('')}</table></div></div>
+      <div class="mkeys"><div class="lh">CONTROLS · CLICK A KEY TO CHANGE IT</div><table>${keyRows}${fixedRows}</table>
+        <div class="bindmsg" aria-live="polite">${this.binding ? `Press the new key for ${ACTION_NAME[this.binding]} · ESC to cancel` : this.bindMsg}</div>
+        <button class="kreset" data-act="keys:reset">RESET KEYS</button></div></div>
       <div class="small">↑ ↓ move · ← → change · ENTER choose · ESC ${this.menuMode === 'pause' ? 'resume' : 'back'} · mouse, touch and controllers work</div></div>`;
     const target = (focus && this.menu.querySelector<HTMLElement>(`[data-act="${focus}"]`)) || this.menu.querySelector<HTMLElement>('button');
     target?.focus();
   }
 
+  private kl(a: Action): string {
+    return keyLabel(this.acc.binds[a]);
+  }
+
+  private focusPanel() {
+    this.panel.querySelector<HTMLElement>('button.go')?.focus({ preventScroll: true });
+  }
+
+  /** the next key pressed after choosing a control in the menu */
+  private finishBind(code: string) {
+    const act = this.binding!;
+    this.binding = null;
+    if (code === 'Escape') this.bindMsg = '';
+    else if (RESERVED.has(code)) this.bindMsg = `${keyLabel(code)} is kept for menus, pause and the exit bet. Pick another key.`;
+    else {
+      const before = ACTIONS.find((x) => x !== act && this.acc.binds[x] === code);
+      this.acc.binds = bindKey(this.acc.binds, act, code);
+      this.bindMsg = `${ACTION_NAME[act]} is now ${keyLabel(code)}.${before ? ` ${ACTION_NAME[before]} moved to ${keyLabel(this.acc.binds[before])}.` : ''}`;
+      saveAccess(this.acc);
+    }
+    this.announce(this.bindMsg || 'Cancelled');
+    this.drawMenu(`bind:${act}`);
+  }
+
+  /** Screen readers: big moments, the radio, prediction changes, and danger. */
+  private announce(text: string, urgent = false) {
+    const el = this.hud.querySelector<HTMLElement>(`[data-sr="${urgent ? 'urgent' : 'polite'}"]`);
+    if (!el) return;
+    const plain = text.replace(/<small>/g, '. ').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
+    el.textContent = '';
+    setTimeout(() => (el.textContent = plain), 40);
+  }
+
   private menuAct(act: string, dir: number) {
     const a = this.acc;
+    if (act.startsWith('bind:')) {
+      this.binding = act.slice(5) as Action;
+      this.bindMsg = '';
+      this.drawMenu(act);
+      this.announce(`Press the new key for ${ACTION_NAME[this.binding]}`);
+      return;
+    }
+    this.binding = null;
+    if (act === 'keys:reset') {
+      a.binds = { ...CANON };
+      this.bindMsg = 'Keys are back to the defaults.';
+      saveAccess(a);
+      this.drawMenu(act);
+      return;
+    }
     if (act === 'resume' || act === 'back') return this.closeMenu();
     if (act === 'restart') {
       this.closeMenu();
@@ -2003,12 +2096,24 @@ export class Heat {
     }
     g.fillStyle = 'rgba(160,168,180,0.6)';
     for (const c of this.civs) g.fillRect(X(c.car.x) - 1, X(c.car.z) - 1, 2, 2);
-    const flip = Math.floor(performance.now() / 125) % 2 === 0;
+    // Police are a diamond with a light rim: they read by shape and brightness, not only by red/blue,
+    // so they stay visible to colour-blind players. Calm lights: no blink.
+    const flip = this.acc.calmLights || Math.floor(performance.now() / 125) % 2 === 0;
     for (const c of this.cops) {
-      g.fillStyle = c.wrecked > 0 ? '#444' : flip ? '#ff3a4a' : '#4a6bff';
+      const x = X(c.car.x), y = X(c.car.z), r = 4.6;
       g.beginPath();
-      g.arc(X(c.car.x), X(c.car.z), 3.2, 0, Math.PI * 2);
+      g.moveTo(x, y - r);
+      g.lineTo(x + r, y);
+      g.lineTo(x, y + r);
+      g.lineTo(x - r, y);
+      g.closePath();
+      g.fillStyle = c.wrecked > 0 ? '#444' : flip ? '#ff3a4a' : '#4a6bff';
       g.fill();
+      if (c.wrecked <= 0) {
+        g.strokeStyle = '#f4efe4';
+        g.lineWidth = 1.2;
+        g.stroke();
+      }
     }
     if (this.phase === 'chase' && this.lostT > SIGHT_LOST) {
       // where the police think you are
