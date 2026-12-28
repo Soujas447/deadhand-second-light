@@ -1,4 +1,4 @@
-﻿# DEADHAND: SECOND LIGHT
+# DEADHAND: SECOND LIGHT
 
 *A night of bank jobs against a police AI that learns your getaways, and tells you so over the radio.*
 
