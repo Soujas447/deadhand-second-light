@@ -51,6 +51,10 @@ const WALL_PHOTO: Partial<Record<string, { file: string; metres: number; tint: n
 
 /** metres covered by one facade texture tile, and texture pixels per metre */
 const TILE = 32;
+/** layer 1: main view only (ground decals, full-detail buildings); layer 2: mirror pass only (baked stand-ins) */
+const NO_MIRROR = 1;
+const MIRROR_ONLY = 2;
+const noMirror = (...o: THREE.Object3D[]) => o.forEach((x) => x.layers.set(NO_MIRROR));
 const PX = 32;
 type FacadeStyle = 'glass' | 'office' | 'concrete' | 'brick';
 
@@ -526,6 +530,23 @@ function wallsGeo(x0: number, z0: number, w: number, d: number, y0: number, y1: 
   return g;
 }
 
+/** A soft light shaft: bright where you look across it, fading at the edges and toward its far end. */
+function softBeamMat(color: THREE.Color, strength: number): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    side: THREE.DoubleSide,
+    uniforms: { col: { value: color }, strength: { value: strength } },
+    vertexShader: `varying vec3 vN; varying vec3 vV; varying float vY;
+      void main(){ vY = uv.y; vec4 mv = modelViewMatrix * vec4(position, 1.0); vN = normalize(normalMatrix * normal); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }`,
+    fragmentShader: `uniform vec3 col; uniform float strength; varying vec3 vN; varying vec3 vV; varying float vY;
+      void main(){ float face = abs(dot(normalize(vN), normalize(vV)));
+        float a = strength * pow(face, 2.5) * (1.0 - smoothstep(0.35, 1.0, vY)) * smoothstep(0.0, 0.04, vY);
+        gl_FragColor = vec4(col * a, 1.0); }`,
+  });
+}
+
 function boxAt(cx: number, cy: number, cz: number, w: number, h: number, d: number): THREE.BufferGeometry {
   return new THREE.BoxGeometry(w, h, d).translate(cx, cy, cz).toNonIndexed();
 }
@@ -923,13 +944,19 @@ const GRADE = {
 export class HeatScene {
   readonly renderer: THREE.WebGLRenderer;
   readonly scene = new THREE.Scene();
-  readonly camera = new THREE.PerspectiveCamera(60, 1, 0.5, 1800);
+  readonly camera = (() => {
+    const c = new THREE.PerspectiveCamera(60, 1, 0.5, 1800);
+    c.layers.enable(NO_MIRROR);
+    return c;
+  })();
   private composer: EffectComposer;
   private reflector!: Reflector;
   /** reflection resolution, as a fraction of the screen */
   private reflScale = 0.4;
   /** objects hidden from the mirror (fake streaks, decals on the road) */
   readonly reflectHide: THREE.Object3D[] = [];
+  /** cheap stand-ins drawn only in the mirror pass (baked pictures of every building) */
+  private readonly reflectShow: THREE.Object3D[] = [];
   private bloom: UnrealBloomPass;
   private grade: ShaderPass;
   private scale = 1;
@@ -1019,6 +1046,7 @@ export class HeatScene {
       new THREE.MeshBasicMaterial({ map: this.glow, color: new THREE.Color(0x2a9dff).multiplyScalar(0.55), transparent: true, opacity: 0.6, blending: THREE.AdditiveBlending, depthWrite: false }),
     );
     under.position.y = 0.07;
+    noMirror(under);
     this.player.group.add(under);
     const tube = new THREE.MeshBasicMaterial({ color: new THREE.Color(0x4ab4ff).multiplyScalar(1.3) });
     for (const sx of [-0.9, 0.9]) {
@@ -1078,6 +1106,7 @@ export class HeatScene {
     const pg = new THREE.PlaneGeometry(1, 1);
     pg.rotateX(-Math.PI / 2);
     this.heliPool = new THREE.Mesh(pg, new THREE.MeshBasicMaterial({ map: this.glow, color: 0x9fb4d8, transparent: true, opacity: 0.22, blending: THREE.AdditiveBlending, depthWrite: false }));
+    noMirror(this.heliPool);
     sc.add(this.heliPool);
     sc.add(this.heli);
     this.setHeli(false, 0, 0, 0, 0);
@@ -1130,6 +1159,7 @@ export class HeatScene {
     this.rain = new THREE.Mesh(rg, this.rainMat);
     this.rain.frustumCulled = false;
     this.rain.renderOrder = 5;
+    noMirror(this.rain);
     sc.add(this.rain);
 
     const M = 500;
@@ -1142,6 +1172,7 @@ export class HeatScene {
     sg.setAttribute('color', new THREE.BufferAttribute(this.sparkCol, 3));
     this.sparks = new THREE.Points(sg, new THREE.PointsMaterial({ size: 0.45, map: this.glow, vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
     this.sparks.frustumCulled = false;
+    noMirror(this.sparks);
     sc.add(this.sparks);
 
     const SM = 260;
@@ -1153,6 +1184,7 @@ export class HeatScene {
     smg.setAttribute('color', new THREE.BufferAttribute(this.smokeCol, 3));
     this.smoke = new THREE.Points(smg, new THREE.PointsMaterial({ size: 5, map: this.glow, vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
     this.smoke.frustumCulled = false;
+    noMirror(this.smoke);
     sc.add(this.smoke);
 
     const sk = new THREE.PlaneGeometry(0.32, 1);
@@ -1165,6 +1197,7 @@ export class HeatScene {
     const zero = new THREE.Matrix4().makeScale(0, 0, 0);
     for (let i = 0; i < 900; i++) this.skids.setMatrixAt(i, zero);
     this.skids.frustumCulled = false;
+    noMirror(this.skids);
     sc.add(this.skids);
 
     this.composer = new EffectComposer(this.renderer);
@@ -1286,6 +1319,10 @@ export class HeatScene {
     const run = refl.onBeforeRender.bind(refl);
     refl.onBeforeRender = (...a: Parameters<THREE.Object3D['onBeforeRender']>) => {
       // the road must not draw into the texture it reads from
+      // The mirror is blurred and seen at a glancing angle: it skips ground decals and
+      // full-detail buildings (layer 1) and draws baked stand-ins instead (layer 2).
+      const rc = refl.getReflectionCamera(a[2] as THREE.Camera);
+      rc.layers.mask = (1 << 0) | (1 << MIRROR_ONLY);
       land.visible = false;
       this.reflectHide.forEach((o) => (o.visible = false));
       run(...a);
@@ -1949,6 +1986,7 @@ export class HeatScene {
       depthWrite: false,
     });
     const inst = new THREE.InstancedMesh(geo, mat, spots.length);
+    noMirror(inst);
     const col = new Float32Array(spots.length * 3);
     const size = new Float32Array(spots.length * 2);
     const m = new THREE.Matrix4();
@@ -2057,6 +2095,7 @@ export class HeatScene {
       m.makeTranslation(x - 0.8, 9, z - 0.8);
       cones.setMatrixAt(i, m);
     });
+    noMirror(pools, cones);
     this.scene.add(poles, heads, pools, cones);
   }
 
@@ -2133,7 +2172,6 @@ export class HeatScene {
   private buildExits() {
     const roadMat = new THREE.MeshStandardMaterial({ color: 0x0c0d0f, roughness: 0.25, metalness: 0.5 });
     const railMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xffa050).multiplyScalar(1.4) });
-    const beamMat = new THREE.MeshBasicMaterial({ color: 0xcfe0ff, transparent: true, opacity: 0.07, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false });
     for (const e of EXITS) {
       const g = new THREE.Group();
       g.position.set(e.gx, 0, e.gz);
@@ -2184,8 +2222,10 @@ export class HeatScene {
           g.add(leg, arm);
         }
       }
-      const beam = new THREE.Mesh(new THREE.CylinderGeometry(5, 5, 160, 20, 1, true), beamMat.clone());
-      beam.position.set(0, 80, ESCAPE_DIST);
+      // a soft shaft of light over each exit while you are being chased
+      const beam = new THREE.Mesh(new THREE.CylinderGeometry(7, 2.2, 160, 20, 1, true).translate(0, 80, 0), softBeamMat(new THREE.Color(0.8, 0.88, 1.0), 0.12));
+      beam.position.set(0, 0, ESCAPE_DIST);
+      beam.visible = false;
       g.add(beam);
       this.exitBeams.push(beam);
       const rb = new THREE.Group();
@@ -2228,18 +2268,7 @@ export class HeatScene {
     // two searchlights crossing over the bank: thin at the lamp, widening and
     // fading into the clouds, soft at the edges (no hard cylinder)
     const beamGeo = new THREE.CylinderGeometry(5.5, 0.35, 190, 24, 1, true).translate(0, 95, 0);
-    const beamMat = new THREE.ShaderMaterial({
-      transparent: true,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
-      side: THREE.DoubleSide,
-      vertexShader: `varying vec3 vN; varying vec3 vV; varying float vY;
-        void main(){ vY = uv.y; vec4 mv = modelViewMatrix * vec4(position, 1.0); vN = normalize(normalMatrix * normal); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }`,
-      fragmentShader: `varying vec3 vN; varying vec3 vV; varying float vY;
-        void main(){ float face = abs(dot(normalize(vN), normalize(vV)));
-          float a = 0.16 * pow(face, 2.5) * (1.0 - smoothstep(0.35, 1.0, vY)) * smoothstep(0.0, 0.04, vY);
-          gl_FragColor = vec4(vec3(1.0, 0.86, 0.62) * a, 1.0); }`,
-    });
+    const beamMat = softBeamMat(new THREE.Color(1.0, 0.86, 0.62), 0.16);
     for (const [tilt, turn] of [[0.3, 0], [0.3, Math.PI]] as const) {
       const pivot = new THREE.Group();
       pivot.rotation.y = turn;
@@ -2419,10 +2448,12 @@ export class HeatScene {
     const shadow = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 6.6).rotateX(-Math.PI / 2), this.carShadow);
     shadow.position.y = 0.05;
     shadow.renderOrder = -1;
+    noMirror(shadow);
     g.add(shadow);
     const contact = new THREE.Mesh(new THREE.PlaneGeometry(2.3, 4.9).rotateX(-Math.PI / 2), this.carShadow);
     contact.position.y = 0.055;
     contact.renderOrder = -1;
+    noMirror(contact);
     g.add(contact);
     g.add(new THREE.Mesh(geo.paint, this.carPaint));
     g.add(new THREE.Mesh(geo.glass, this.carGlass));
@@ -2453,11 +2484,13 @@ export class HeatScene {
     const redPool = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 2.8).rotateX(-Math.PI / 2), this.carGlowRed);
     redPool.position.set(0, 0.06, spec.tail[1] - 1.4);
     redPool.renderOrder = -1;
+    noMirror(redPool);
     g.add(redPool);
     if (!sport) {
       const whitePool = new THREE.Mesh(new THREE.PlaneGeometry(4, 9).rotateX(-Math.PI / 2), this.carGlowWhite!);
       whitePool.position.set(0, 0.06, spec.head[1] + 5);
       whitePool.renderOrder = -1;
+      noMirror(whitePool);
       g.add(whitePool);
     }
     if (shape === 'taxi') {
@@ -2928,6 +2961,7 @@ export class HeatScene {
         const im = new THREE.InstancedMesh(pt.geo, pt.mat, Math.max(1, counts[p]!));
         im.count = 0;
         im.visible = false;
+        noMirror(im);
         this.scene.add(im);
         return im;
       });
@@ -2978,7 +3012,32 @@ export class HeatScene {
     cardMat.customProgramCacheKey = () => 'kit-card';
     this.kitCards = new THREE.InstancedMesh(quad, cardMat, Math.max(1, cards));
     this.kitCards.count = 0;
+    noMirror(this.kitCards);
     this.scene.add(this.kitCards);
+    {
+      // every piece as a card, for the mirror pass only
+      const q2 = new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0.02);
+      const rects = new THREE.InstancedBufferAttribute(new Float32Array(cards * 4), 4);
+      q2.setAttribute('uvRect', rects);
+      const all = new THREE.InstancedMesh(q2, cardMat, Math.max(1, cards));
+      const sc = new THREE.Matrix4();
+      const tm = new THREE.Matrix4();
+      let k = 0;
+      for (const c of this.kitChunks)
+        for (const it of c.items) {
+          const rc = this.kitRects[it.p];
+          if (!rc) continue;
+          const [w, h] = HeatScene.kitSize(K[it.p]!);
+          all.setMatrixAt(k, tm.multiplyMatrices(it.m, sc.makeScale(w, h, 1)));
+          rects.setXYZW(k, rc.x, rc.y, rc.z, rc.w);
+          k++;
+        }
+      all.count = k;
+      all.computeBoundingSphere();
+      all.layers.set(MIRROR_ONLY);
+      this.scene.add(all);
+      this.reflectShow.push(all);
+    }
     this.kitNearKey = '-';
     this.kitLodT = 0;
   }
@@ -3169,12 +3228,14 @@ export class HeatScene {
       // box face order: +x, -x, +y, -y, +z, -z
       const far = new THREE.InstancedMesh(farGeo, [faceMat, faceMat, roofMat, roofMat, faceMat, faceMat], this.realSlots.length);
       far.count = 0;
+      noMirror(far);
       this.scene.add(far);
 
       // NEAR: the full model, one instanced mesh per material
       const near = parts.map((p) => {
         const im = new THREE.InstancedMesh(p.geo, p.mat, this.realSlots.length);
         im.count = 0;
+        noMirror(im);
         this.scene.add(im);
         return im;
       });
@@ -3183,6 +3244,13 @@ export class HeatScene {
         q.setFromAxisAngle(up, sl.rot);
         return new THREE.Matrix4().compose(new THREE.Vector3(sl.x, 0.3, sl.z), q, new THREE.Vector3(sl.sx, sl.s * sl.sx, sl.sz));
       });
+      const farAll = new THREE.InstancedMesh(farGeo, far.material, Math.max(1, slots.length));
+      mats.forEach((mm, i) => farAll.setMatrixAt(i, mm));
+      farAll.count = slots.length;
+      farAll.computeBoundingSphere();
+      farAll.layers.set(MIRROR_ONLY);
+      this.scene.add(farAll);
+      this.reflectShow.push(farAll);
       this.realLod.push({ slots, mats, near, far });
     });
     this.realLodT = 0;
