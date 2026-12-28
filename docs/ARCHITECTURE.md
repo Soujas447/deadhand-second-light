@@ -20,7 +20,9 @@ flowchart LR
     DM[damage.ts<br/>crash damage by severity]
   end
   subgraph Show["Presentation"]
-    HE[heat.ts<br/>game loop · phases · HUD · menus ·<br/>turns AI events into slams, radio, cars]
+    HE[heat.ts<br/>game loop · phases · HUD ·<br/>turns AI events into slams, radio, cars]
+    OV[overlay.ts<br/>minimap · high-contrast markers ·<br/>speed lines, from a snapshot]
+    MN[menu.ts<br/>menu HTML · setting changes]
     SC[scene.ts<br/>three.js city · wet-road mirror ·<br/>grade · quality ladder · car LOD]
     SO[sound.ts<br/>engine · siren · radio chain · mix]
     RA[radio.ts<br/>fixed line list → ElevenLabs files]
@@ -37,6 +39,8 @@ flowchart LR
   HE --> SO
   RA --> HE
   AC --> HE
+  HE -- snapshot --> OV
+  MN --> HE
   CR -- mods: sight, armor, nitro, bait --> HE
   CR -- settle, blindBluff --> MI
   SC --> DM
@@ -60,7 +64,7 @@ The mind decides on its belief and shows a smoothed copy, so the screen reads li
 
 **Performance.** `scene.ts` has a 9-step quality ladder (mirror cars and resolution, grade extras, mirror off, then render resolution). `main.ts` runs a two-way frame governor over 1.5 s windows, with a one-minute ceiling after a failed step up so it does not flicker. Far cars drop their detail parts and leave the mirror.
 
-**Tests.** `tests/heat.test.ts`, `bluff.test.ts`, `explain.test.ts`, `mind.test.ts`, `crew.test.ts`, `damage.test.ts`, `access.test.ts`.
+**Tests.** `tests/heat.test.ts`, `bluff.test.ts`, `explain.test.ts`, `mind.test.ts`, `crew.test.ts`, `menu.test.ts`, `damage.test.ts`, `access.test.ts`.
 
 ## The classic duel
 

@@ -234,7 +234,7 @@ Libraries: three.js (MIT), Vite, TypeScript, Vitest and tsx. Assets: the CC0 tex
 ## Tests
 
 ```bash
-npm test          # 128 tests: HEAT police brain and scoring, classic rules, fairness, beliefs, determinism, adaptation, ladder, daily, orders
+npm test          # 131 tests: HEAT police brain and scoring, classic rules, fairness, beliefs, determinism, adaptation, ladder, daily, orders
 npm run typecheck
 npx tsx scripts/heat-eval.ts   # regenerates docs/HEAT_EVAL.md
 npx tsx scripts/bluff-eval.ts  # regenerates docs/bluff-eval.md

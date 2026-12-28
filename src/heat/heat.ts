@@ -7,10 +7,12 @@ import { EXITS, EXIT_NAMES, G, S, SIZE, bankSpots, barrierBox, blocks, escapedVi
 import { copDrive, lineClear, makeCop, type Cop } from './cop';
 import { HeatScene, type CarMesh } from './scene';
 import { HeatSound } from './sound';
-import { ACTIONS, ACTION_NAME, CANON, RESERVED, bindKey, keyLabel, loadAccess, mapKey, saveAccess, cycle, padKey, SPEEDS, TEXTS, type Access, type Action, stepLevel } from './access';
+import { ACTIONS, ACTION_NAME, CANON, RESERVED, bindKey, keyLabel, loadAccess, mapKey, saveAccess, padKey, type Access, type Action } from './access';
 import { RADIO, allRadioLines } from './radio';
 import { lineId } from '../audio/voice';
 import { driveCiv, spawnCiv, type Civ } from './traffic';
+import { drawLines, drawMap, drawMarks } from './overlay';
+import { changeSetting, menuHtml } from './menu';
 
 /**
  * DEADHAND: HEAT. The city runs DEADHAND, a predictive-policing AI.
@@ -1855,26 +1857,8 @@ export class Heat {
     read.classList.toggle('blind', this.phase === 'chase' && this.lostT > this.mods.sightLost);
 
     // speed lines
-    const g = this.lines.getContext('2d')!;
-    const W = this.lines.width;
-    const H = this.lines.height;
-    g.clearRect(0, 0, W, H);
     const sp = speed(p);
-    const inten = this.acc.calmMotion ? 0 : (this.phase === 'drive' || this.phase === 'chase' ? Math.max(0, (sp - 34) / 18) : 0) + (this.boosting ? 0.7 : 0);
-    if (inten > 0.02) {
-      g.strokeStyle = `rgba(220,230,255,${Math.min(0.35, inten * 0.22)})`;
-      g.lineWidth = 1;
-      g.beginPath();
-      const n = Math.floor(18 + inten * 30);
-      for (let i = 0; i < n; i++) {
-        const a = Math.random() * Math.PI * 2;
-        const r0 = (0.35 + Math.random() * 0.25) * Math.max(W, H);
-        const r1 = r0 + (40 + Math.random() * 120) * (0.5 + inten);
-        g.moveTo(W / 2 + Math.cos(a) * r0, H / 2 + Math.sin(a) * r0 * 0.6);
-        g.lineTo(W / 2 + Math.cos(a) * r1, H / 2 + Math.sin(a) * r1 * 0.6);
-      }
-      g.stroke();
-    }
+    drawLines(this.lines, this.acc.calmMotion ? 0 : (this.phase === 'drive' || this.phase === 'chase' ? Math.max(0, (sp - 34) / 18) : 0) + (this.boosting ? 0.7 : 0));
   }
 
   private radioT = 0;
@@ -1985,47 +1969,7 @@ export class Heat {
   }
 
   private drawMenu(focus: string) {
-    const a = this.acc;
-    const pc = (v: number) => `${Math.round(v * 100)}%`;
-    const onOff = (v: boolean) => (v ? 'ON' : 'OFF');
-    const groups: [string, [string, string, string, string][]][] = [
-      ['SOUND', [
-        ['volume', 'VOLUME', pc(a.volume), 'everything'],
-        ['music', 'MUSIC', pc(a.music), ''],
-        ['effects', 'EFFECTS', pc(a.effects), 'engine, sirens, crashes'],
-        ['voice', 'POLICE VOICE', pc(a.voice), 'the radio (its words are always on screen too)'],
-        ['guide', 'SOUND GUIDE', onOff(a.guide), 'a ping from where to drive: high ahead, low behind, left or right'],
-      ]],
-      ['SEEING', [
-        ['contrast', 'HIGH CONTRAST', onOff(a.contrast), 'grey city, bold markers on police, roadblocks and your goal'],
-        ['lights', 'FLASHING LIGHTS', a.calmLights ? 'CALM' : 'FULL', 'calm: slow police strobes, no lightning or impact flashes'],
-        ['motion', 'CAMERA MOTION', a.calmMotion ? 'CALM' : 'FULL', 'calm: no shake, speed blur, speed lines or grain'],
-        ['text', 'TEXT SIZE', pc(a.text), 'HUD and menus'],
-      ]],
-      ['PLAYING', [
-        ['speed', 'GAME SPEED', pc(a.speed), 'slows cars, police and timers, for more time to react'],
-        ['autogas', 'AUTO THROTTLE', onOff(a.autoGas), 'the car goes by itself, you only steer (brake still works)'],
-      ]],
-    ];
-    const row = ([k, l, v, d]: [string, string, string, string]) =>
-      `<button class="srow" data-act="set:${k}" aria-label="${l}: ${v}.${d ? ` ${d}.` : ''} Left or right to change."><span>${l}${d ? `<small>${d}</small>` : ''}</span><b><i>‹</i>${v}<i>›</i></b></button>`;
-    const top: [string, string][] = this.menuMode === 'pause' ? [['resume', 'RESUME'], ['restart', 'RESTART THE NIGHT'], ['quit', 'QUIT TO TITLE']] : [['back', 'BACK']];
-    const PAD: Record<Action, string> = { left: 'left stick', right: 'left stick', up: 'RT', down: 'LT', drift: 'A', nitro: 'X or RB', ghost: 'Y', reset: 'B', mute: '' };
-    const ARROW: Partial<Record<Action, string>> = { left: '←', right: '→', up: '↑', down: '↓', nitro: 'R-SHIFT' };
-    const keyRows = ACTIONS.map((k) => {
-      const now = this.binding === k;
-      const v = now ? 'PRESS A KEY…' : keyLabel(a.binds[k]);
-      return `<tr><td>${ACTION_NAME[k]}</td><td><button class="kb${now ? ' wait' : ''}" data-act="bind:${k}" aria-label="${ACTION_NAME[k]}: ${v}. Enter to change.">${v}</button>${ARROW[k] ? `<span class="alt">or ${ARROW[k]}</span>` : ''}</td><td>${PAD[k]}</td></tr>`;
-    }).join('');
-    const fixedRows = `<tr><td>Call your shot</td><td><kbd>1 2 3 4</kbd></td><td>D-pad ↑ → ↓ ←</td></tr><tr><td>Pause</td><td><kbd>ESC · P</kbd></td><td>START</td></tr>`;
-    this.menu.innerHTML = `<div class="hmenu" role="dialog" aria-modal="true" aria-label="${this.menuMode === 'pause' ? 'Paused' : 'Settings'}">
-      <div class="ak">${this.menuMode === 'pause' ? 'PAUSED · THE CITY WAITS' : 'SETTINGS'}</div>
-      <div class="mbtns">${top.map(([k, l]) => `<button data-act="${k}">${l}</button>`).join('')}</div>
-      <div class="mcols"><div class="mset">${groups.map(([h, rs]) => `<div class="lh">${h}</div>${rs.map(row).join('')}`).join('')}</div>
-      <div class="mkeys"><div class="lh">CONTROLS · CLICK A KEY TO CHANGE IT</div><table>${keyRows}${fixedRows}</table>
-        <div class="bindmsg" aria-live="polite">${this.binding ? `Press the new key for ${ACTION_NAME[this.binding]} · ESC to cancel` : this.bindMsg}</div>
-        <button class="kreset" data-act="keys:reset">RESET KEYS</button></div></div>
-      <div class="small">↑ ↓ move · ← → change · ENTER choose · ESC ${this.menuMode === 'pause' ? 'resume' : 'back'} · mouse, touch and controllers work</div></div>`;
+    this.menu.innerHTML = menuHtml(this.acc, this.menuMode, this.binding, this.bindMsg);
     const target = (focus && this.menu.querySelector<HTMLElement>(`[data-act="${focus}"]`)) || this.menu.querySelector<HTMLElement>('button');
     target?.focus();
   }
@@ -2092,18 +2036,7 @@ export class Heat {
       return;
     }
     if (!act.startsWith('set:')) return;
-    const k = act.slice(4);
-    if (k === 'volume') a.volume = stepLevel(a.volume, dir);
-    if (k === 'music') a.music = stepLevel(a.music, dir);
-    if (k === 'effects') a.effects = stepLevel(a.effects, dir);
-    if (k === 'voice') a.voice = stepLevel(a.voice, dir);
-    if (k === 'guide') a.guide = !a.guide;
-    if (k === 'contrast') a.contrast = !a.contrast;
-    if (k === 'autogas') a.autoGas = !a.autoGas;
-    if (k === 'lights') a.calmLights = !a.calmLights;
-    if (k === 'motion') a.calmMotion = !a.calmMotion;
-    if (k === 'speed') a.speed = cycle(SPEEDS, a.speed as (typeof SPEEDS)[number], dir);
-    if (k === 'text') a.text = cycle(TEXTS, a.text as (typeof TEXTS)[number], dir);
+    if (!changeSetting(a, act.slice(4), dir)) return;
     saveAccess(a);
     this.applyAccess();
     this.drawMenu(act);
@@ -2218,181 +2151,25 @@ export class Heat {
     this.guideT = 0.45 + Math.min(1, d / 600) * 1.1;
   }
 
-  /** High contrast: bold markers over the picture for police, known roadblocks and the goal. */
   private drawMarks() {
-    const cv = this.marks;
     if (!this.acc.contrast) return;
-    const W = innerWidth, H = innerHeight;
-    if (cv.width !== W || cv.height !== H) {
-      cv.width = W;
-      cv.height = H;
-    }
-    const g = cv.getContext('2d')!;
-    g.clearRect(0, 0, W, H);
-    if (this.phase !== 'drive' && this.phase !== 'chase') return;
-    const cam = this.view.camera;
-    cam.updateMatrixWorld();
-    const v = new THREE.Vector3();
-    const toScreen = (x: number, y: number, z: number) => {
-      v.set(x, y, z).project(cam);
-      return { x: (v.x + 1) * 0.5 * W, y: (1 - v.y) * 0.5 * H, front: v.z < 1 };
-    };
-    const p = this.player;
-    g.lineJoin = 'round';
-    // police: thick yellow diamonds with a black rim (yellow reads for every kind of colour blindness)
-    for (const c of this.cops) {
-      if (c.wrecked > 0) continue;
-      const d = Math.hypot(c.car.x - p.x, c.car.z - p.z);
-      if (d > 320) continue;
-      const s = toScreen(c.car.x, 2.6, c.car.z);
-      let r = Math.max(7, Math.min(16, 900 / d));
-      if (!s.front) {
-        // close behind you: a diamond on the bottom edge, on the side it is coming from
-        if (d > 120) continue;
-        s.x = Math.max(24, Math.min(W - 24, W - s.x));
-        s.y = H - 24;
-        r = 11;
-      }
-      g.beginPath();
-      g.moveTo(s.x, s.y - r);
-      g.lineTo(s.x + r, s.y);
-      g.lineTo(s.x, s.y + r);
-      g.lineTo(s.x - r, s.y);
-      g.closePath();
-      g.fillStyle = '#ffd400';
-      g.strokeStyle = '#000';
-      g.lineWidth = 3;
-      g.stroke();
-      g.fill();
-    }
-    // roadblocks you have seen: a white X in a black box
-    for (const b of this.barriers) {
-      if (!b.seen || b.broken) continue;
-      const s = toScreen((b.box.x0 + b.box.x1) / 2, 2, (b.box.z0 + b.box.z1) / 2);
-      if (!s.front) continue;
-      g.fillStyle = '#000';
-      g.fillRect(s.x - 14, s.y - 14, 28, 28);
-      g.strokeStyle = '#fff';
-      g.lineWidth = 4;
-      g.beginPath();
-      g.moveTo(s.x - 8, s.y - 8);
-      g.lineTo(s.x + 8, s.y + 8);
-      g.moveTo(s.x + 8, s.y - 8);
-      g.lineTo(s.x - 8, s.y + 8);
-      g.stroke();
-    }
-    // the goal: a cyan ring with its name and distance; held at the screen edge when off screen
-    const goal = this.goal();
-    if (goal) {
-      const s = toScreen(goal.x, 3, goal.z);
-      let { x, y } = s;
-      const m = 40;
-      if (!s.front) {
-        x = W - x;
-        y = H - m;
-      }
-      x = Math.max(m, Math.min(W - m, x));
-      y = Math.max(m, Math.min(H - m - 60, y));
-      g.lineWidth = 5;
-      g.strokeStyle = '#000';
-      g.beginPath();
-      g.arc(x, y, 15, 0, Math.PI * 2);
-      g.stroke();
-      g.lineWidth = 3;
-      g.strokeStyle = '#3ff0ff';
-      g.stroke();
-      const label = `${goal.name} · ${Math.round(Math.hypot(goal.x - p.x, goal.z - p.z))} M`;
-      g.font = '600 14px Oswald, "Arial Narrow", sans-serif';
-      g.textAlign = 'center';
-      const half = g.measureText(label).width / 2 + 8;
-      const lx = Math.max(half, Math.min(W - half, x));
-      g.lineWidth = 4;
-      g.strokeStyle = '#000';
-      g.strokeText(label, lx, y + 34);
-      g.fillStyle = '#3ff0ff';
-      g.fillText(label, lx, y + 34);
-    }
+    const on = this.phase === 'drive' || this.phase === 'chase';
+    drawMarks(this.marks, this.view.camera, on ? { player: this.player, cops: this.cops, barriers: this.barriers, goal: this.goal() } : null);
   }
 
   private drawMap() {
     if (this.phase === 'title') return;
-    const g = this.map.getContext('2d')!;
-    const W = this.map.width;
-    const pad = 70;
-    const sc = W / (SIZE + pad * 2);
-    const X = (x: number) => (x + pad) * sc;
-    g.clearRect(0, 0, W, W);
-    g.fillStyle = 'rgba(6,8,10,0.86)';
-    g.fillRect(0, 0, W, W);
-    g.fillStyle = 'rgba(70,76,86,0.55)';
-    for (const b of blocks()) g.fillRect(X(b.x0), X(b.z0), (b.x1 - b.x0) * sc, (b.z1 - b.z0) * sc);
-    g.font = '600 9px Oswald, Arial';
-    g.textAlign = 'center';
-    for (const e of EXITS) {
-      const blockedSeen = this.barriers.find((b) => b.exit === e.id && b.seen && !b.broken);
-      const ex = X(e.gx + e.ox * 40);
-      const ez = X(e.gz + e.oz * 40);
-      g.strokeStyle = blockedSeen ? '#e0313a' : '#d8dde6';
-      g.lineWidth = 2.5;
-      g.beginPath();
-      g.moveTo(X(e.gx), X(e.gz));
-      g.lineTo(ex, ez);
-      g.stroke();
-      if (this.phase === 'chase') {
-        g.fillStyle = blockedSeen ? '#ff5a5a' : this.sent.includes(e.id) ? '#ffb070' : '#e9e3d6';
-        g.fillText(blockedSeen ? '✕ ' + e.name : e.name, Math.max(24, Math.min(W - 24, ex + e.ox * 4)), Math.max(10, Math.min(W - 4, ez + e.oz * 8 + 3)));
-      }
-    }
-    if (this.phase === 'drive') {
-      g.fillStyle = '#ffc870';
-      g.beginPath();
-      g.arc(X(this.bankAt.x), X(this.bankAt.z), 5 + Math.sin(performance.now() / 150) * 1.5, 0, Math.PI * 2);
-      g.fill();
-    }
-    g.fillStyle = 'rgba(160,168,180,0.6)';
-    for (const c of this.civs) g.fillRect(X(c.car.x) - 1, X(c.car.z) - 1, 2, 2);
-    // Police are a diamond with a light rim: they read by shape and brightness, not only by red/blue,
-    // so they stay visible to colour-blind players. Calm lights: no blink.
-    const flip = this.acc.calmLights || Math.floor(performance.now() / 125) % 2 === 0;
-    for (const c of this.cops) {
-      const x = X(c.car.x), y = X(c.car.z), r = 4.6;
-      g.beginPath();
-      g.moveTo(x, y - r);
-      g.lineTo(x + r, y);
-      g.lineTo(x, y + r);
-      g.lineTo(x - r, y);
-      g.closePath();
-      g.fillStyle = c.wrecked > 0 ? '#444' : flip ? '#ff3a4a' : '#4a6bff';
-      g.fill();
-      if (c.wrecked <= 0) {
-        g.strokeStyle = '#f4efe4';
-        g.lineWidth = 1.2;
-        g.stroke();
-      }
-    }
-    if (this.phase === 'chase' && this.lostT > this.mods.sightLost) {
-      // where the police think you are
-      g.strokeStyle = '#ffb070';
-      g.lineWidth = 1.5;
-      g.setLineDash([3, 3]);
-      g.beginPath();
-      g.arc(X(this.known.x), X(this.known.z), 7 + Math.sin(performance.now() / 200) * 2, 0, Math.PI * 2);
-      g.stroke();
-      g.setLineDash([]);
-      g.fillStyle = '#ffb070';
-      g.fillText('?', X(this.known.x), X(this.known.z) + 3);
-    }
-    const p = this.player;
-    g.save();
-    g.translate(X(p.x), X(p.z));
-    g.rotate(-p.a + Math.PI);
-    g.fillStyle = '#ffffff';
-    g.beginPath();
-    g.moveTo(0, -6);
-    g.lineTo(4, 5);
-    g.lineTo(-4, 5);
-    g.closePath();
-    g.fill();
-    g.restore();
+    drawMap(this.map, {
+      phase: this.phase === 'drive' || this.phase === 'chase' ? this.phase : 'other',
+      player: this.player,
+      cops: this.cops,
+      civs: this.civs,
+      barriers: this.barriers,
+      sent: this.sent,
+      bank: this.bankAt,
+      known: this.phase === 'chase' && this.lostT > this.mods.sightLost ? this.known : null,
+      calmLights: this.acc.calmLights,
+      now: performance.now(),
+    });
   }
 }
