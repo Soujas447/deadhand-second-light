@@ -23,6 +23,8 @@ export class HeatSound {
   private boostGain!: GainNode;
   private rotorT = 0;
   muted = false;
+  /** master volume, 0..1 (accessibility settings) */
+  volume = 1;
 
   async init() {
     await this.fx.init();
@@ -35,7 +37,7 @@ export class HeatSound {
     const ctx = new AC();
     this.ctx = ctx;
     this.out = ctx.createGain();
-    this.out.gain.value = this.muted ? 0 : 0.7;
+    this.out.gain.value = this.muted ? 0 : 0.7 * this.volume;
     this.out.connect(ctx.destination);
 
     this.engLp = ctx.createBiquadFilter();
@@ -117,7 +119,18 @@ export class HeatSound {
   setMuted(m: boolean) {
     this.muted = m;
     this.fx.setMuted(m);
-    if (this.ctx) this.out.gain.setTargetAtTime(m ? 0 : 0.7, this.ctx.currentTime, 0.05);
+    if (this.ctx) this.out.gain.setTargetAtTime(m ? 0 : 0.7 * this.volume, this.ctx.currentTime, 0.05);
+  }
+  setVolume(v: number) {
+    this.volume = v;
+    this.fx.setVolume(v);
+    if (this.ctx && !this.muted) this.out.gain.setTargetAtTime(0.7 * v, this.ctx.currentTime, 0.05);
+  }
+  /** pause menu: every sound stops where it is, and goes on from there */
+  pause(on: boolean) {
+    this.fx.pause(on);
+    if (!this.ctx) return;
+    void (on ? this.ctx.suspend() : this.ctx.resume()).catch(() => {});
   }
 
   /**

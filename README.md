@@ -8,13 +8,27 @@ The main mode is **DEADHAND: HEAT**. You rob five banks in one night. After each
 
 1. **Rob.** Drive to the bank. The alarm goes off. Over the radio the police AI says where it thinks you will go: *"Alarm. My projection: the Docks. Roadblock placed."* Its plan is sealed with SHA-256 before you move and checked when you escape.
 2. **Call your shot.** For the first 6.5 seconds of the chase, press **1–4** to bet on the exit you will use. Escape there and the cash pays **×2**.
-3. **Get greedy?** The **hot bag** fills while the chase lasts, faster with every heat star (one more star every 20 s, up to 5; each star adds a police car). Escape to bank it. Get busted or wrecked and you lose the bag.
+3. **Get greedy?** The **hot bag** fills while the chase lasts, faster with every **manhunt level** (one more level every 20 s, I to V; each level adds a police car). Escape to bank it. Get busted or wrecked and you lose the bag.
 4. **Trick the police.** Head for one exit until they commit (**THEY BIT**: slow motion and a nitro refill), then switch. Fooling the sealed prediction (**OUTSMARTED**) and baiting the live units (**BAITED**) each pay ×1.5.
    **Stunt chain:** near misses, drifts, close calls, smashed roadblocks and takedowns landed within 4 s of each other stack a cash multiplier (×1.25 per stunt, up to ×3). A hard crash breaks the chain.
-5. **Break their line of sight.** Police only chase what a unit or the helicopter beam can see. Out of sight for 2.5 s, they drive to where you were last seen, and their live read freezes on your last known move. Out of sight for 8 s, they lose you: one heat star comes off, and the units spread to the exits the AI predicts. The helicopter sweeps for you. Your bag only grows while they can see you.
-   The police hunt as a pack. From 2 stars the nearest car tries a PIT: it lines up on your rear corner and spins you if it connects. The HUD warns you which side, and the car has to hold that spot for 0.7 s before it can spin you, so brake or swerve. After a spin you get 2.5 s in which you cannot be busted. Near you, no police car is faster than yours, so on a straight road skill wins; only cars far behind get a catch-up boost. From 3 stars a second car races to the crossing two blocks ahead and waits across the road.
-6. **Escape all five** without being caught for a **CLEAN NIGHT** and a $25,000 bonus.
+5. **Break their line of sight.** Police only chase what a unit or the helicopter beam can see. Out of sight for 2.5 s, they drive to where you were last seen, and their live read freezes on your last known move. Out of sight for 8 s, they lose you: one manhunt level comes off, and the units spread to the exits the AI predicts. The helicopter sweeps for you. Your bag only grows while they can see you.
+   The police hunt as a pack. From manhunt II the nearest car tries a PIT: it lines up on your rear corner and spins you if it connects. The HUD warns you which side, and the car has to hold that spot for 0.7 s before it can spin you, so brake or swerve. After a spin you get 2.5 s in which you cannot be busted. Near you, no police car is faster than yours, so on a straight road skill wins; only cars far behind get a catch-up boost. From manhunt III a second car races to the crossing two blocks ahead and waits across the road.
+6. **Escape all five** without being caught and the night ends **UNREADABLE**, with a $25,000 bonus. Get caught and the screen says **PREDICTED**: the AI read you. The end screen shows its record against you, for example *"The machine called your exit 1 of 3 times."*
    **One bail-out a night.** The first bust or wreck costs you the bag and a quarter of your banked cash, and you retry that bank (a wreck gets a spare car at 70%). The second one ends the night. Either way the screen says what went wrong and what to try. For example, *"83% of your damage came from walls. Brake into turns and slide with SPACE."* or *"A police car spun you, then they boxed you in..."*. The garage repair between banks (+40%) is shown on the escape screen, and the HUD warns **ENGINE CRITICAL** below 25%. R (reset) does nothing while police are within 25 m, so it can't be used to teleport out of a bust.
+
+**The prediction is the star of the screen.** When the alarm goes off, the AI announces its call in big type (*"IT PREDICTS · THE DOCKS · 62% SURE · PLAN SEALED"*). During the chase, a large panel shows its top exit and how sure it is, in words (GUESSING, LEANING, CONFIDENT, CERTAIN). It flashes **RECALCULATING** when it changes its mind, and shows **FOOLED** when its units are at the wrong exit. Escaping by another exit slams **PREDICTION FAILED**.
+
+**Accessibility.**
+- **Pause and quit.** Esc, P or the on-screen button pauses: resume, restart the night, or quit to title. Switching to another window pauses the game too.
+- **Settings**, on the title screen (O) and in the pause menu, saved between visits:
+  - volume
+  - **calm flashing lights**: police strobes slow from 8 to 1.5 a second, and lightning and impact flashes are off. This is for photosensitive players, and the title screen warns about flashing lights.
+  - **calm camera**: no shake, blur, speed lines or grain
+  - **game speed** 100, 85, 70 or 55%
+  - **text size** 100, 120 or 140%
+  If the system asks for reduced motion, both calm options start on.
+- **Mouse, touch and controllers.** Every screen has real buttons, with a visible focus ring and at least 44 px targets, so mouse, touch and keyboard all work. Controllers work too: stick to steer, RT/LT for throttle and brake, A to drift, X/RB for nitro, Y for ghost, the D-pad to call your shot, and Start to pause.
+- **Fits short windows.** The screens scroll instead of cutting off.
 
 **The voice.** The police AI talks on a filtered radio: 40 lines pre-rendered with ElevenLabs. It names your habits (*"You always run for the Docks."*), reacts when you fool it (*"Not the Docks... Recalculating. All units, turn around!"*) and calls the bust.
 

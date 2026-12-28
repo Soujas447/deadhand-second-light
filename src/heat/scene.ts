@@ -1005,6 +1005,17 @@ export class HeatScene {
   private tailView = { value: new THREE.Vector3(0, -999, 0) };
   private tailTmp = new THREE.Vector3();
   private lodT = 0;
+  /** photosensitivity: slow police strobes, no lightning or impact flashes */
+  calmLights = false;
+  /** light-bar changes per second (8 is a real bar; calm is 1.5) */
+  get strobe(): number {
+    return this.calmLights ? 1.5 : 8;
+  }
+  /** motion comfort: no film grain */
+  setCalmMotion(on: boolean) {
+    this.grade.uniforms.grain!.value = on ? 0 : 0.035;
+    this.grade.uniforms.aberr!.value = on ? 0 : 0.0012;
+  }
   readonly player: CarMesh;
   readonly headlight: THREE.SpotLight;
   private copMeshes: CarMesh[] = [];
@@ -3724,7 +3735,7 @@ export class HeatScene {
   }
 
   setCopLights(near: { x: number; z: number }[]) {
-    const flip = Math.floor(this.time * 8) % 2 === 0;
+    const flip = Math.floor(this.time * this.strobe) % 2 === 0;
     const l = this.copLights[0]!;
     const c = near[0];
     if (!c) {
@@ -3757,7 +3768,7 @@ export class HeatScene {
 
   /** A lightning strike now (also used for dramatic beats). */
   strike(power = 1) {
-    this.flashT = 0.55 * power;
+    this.flashT = this.calmLights ? 0 : 0.55 * power;
     this.bolt = 9 + Math.random() * 14;
     this.onThunder?.(0.3 + Math.random() * 1.2, power);
   }
@@ -3807,7 +3818,7 @@ export class HeatScene {
     this.updateKitLod(dt);
     this.updateCarLod(dt);
     this.time += dt;
-    const flip = Math.floor(this.time * 8) % 2 === 0;
+    const flip = Math.floor(this.time * this.strobe) % 2 === 0;
     for (const cm of this.copMeshes) {
       // close to the lens the bar is dimmed so bloom doesn't flood the frame
       const k = 0.3 + 0.7 * Math.min(1, Math.max(0, (cm.group.position.distanceTo(this.camera.position) - 5) / 30));

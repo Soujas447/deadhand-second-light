@@ -26,6 +26,7 @@ export class ArcadeSound {
   private danger = false;
   private timer: number | null = null;
   muted = false;
+  volume = 1;
 
   async init() {
     if (this.ctx) {
@@ -37,7 +38,7 @@ export class ArcadeSound {
     const ctx = new AC();
     this.ctx = ctx;
     this.master = ctx.createGain();
-    this.master.gain.value = 0.8;
+    this.master.gain.value = this.muted ? 0 : 0.8 * this.volume;
     const comp = ctx.createDynamicsCompressor();
     comp.threshold.value = -14;
     comp.ratio.value = 4;
@@ -60,7 +61,15 @@ export class ArcadeSound {
 
   setMuted(m: boolean) {
     this.muted = m;
-    if (this.ctx) this.master.gain.setTargetAtTime(m ? 0 : 0.8, this.ctx.currentTime, 0.05);
+    if (this.ctx) this.master.gain.setTargetAtTime(m ? 0 : 0.8 * this.volume, this.ctx.currentTime, 0.05);
+  }
+  setVolume(v: number) {
+    this.volume = v;
+    if (this.ctx && !this.muted) this.master.gain.setTargetAtTime(0.8 * v, this.ctx.currentTime, 0.05);
+  }
+  pause(on: boolean) {
+    if (!this.ctx) return;
+    void (on ? this.ctx.suspend() : this.ctx.resume()).catch(() => {});
   }
 
   // ---------------------------------------------------------------- music
