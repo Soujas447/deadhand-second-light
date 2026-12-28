@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { emptyMemory, habitLines, isMemory, learn, liveRead, placeRoadblocks, predict, type Dist4, type HeatMemory } from './brain';
+import { bluffRate, emptyMemory, habitLines, isMemory, learn, learnFeint, liveRead, placeRoadblocks, predict, readBluff, type Dist4, type HeatMemory } from './brain';
 import { collideBoxes, collideCars, forwardSpeed, makeCar, speed, stepCar, type Car, type Drive } from './car';
 import { EXITS, EXIT_NAMES, G, S, SIZE, bankSpots, barrierBox, blocks, escapedVia, nodeOf, exitOrder, onRoad, walls, type Box, type Exit } from './city';
 import { copDrive, lineClear, makeCop, type Cop } from './cop';
@@ -154,6 +154,13 @@ export class Heat {
   private liveT = 0;
   private live: Dist4 = [0.25, 0.25, 0.25, 0.25];
   private interceptors = 0;
+  /** the plain heading read, before the bluff layer */
+  private geoLive: Dist4 = [0.25, 0.25, 0.25, 0.25];
+  /** the exit you looked committed to this chase (-1: not yet), and for how long */
+  private looked: Exit | -1 = -1;
+  private lookT = 0;
+  /** it has called your run a bluff this chase */
+  private bluffCall = false;
   private bust = 0;
   private shake = 0;
   private timeScale = 1;
@@ -509,6 +516,7 @@ export class Heat {
     if (top / n >= 0.5) return RADIO.habitExit[m.tally.indexOf(top)]!;
     if (m.nearestTaken / n >= 0.6) return RADIO.habitNearest;
     if (m.repeatChances >= 3 && m.repeats / m.repeatChances >= 0.6) return RADIO.habitRepeat;
+    if ((m.feintChances ?? 0) >= 2.5 && bluffRate(m) >= 0.5) return RADIO.habitBluff;
     return null;
   }
 
@@ -525,6 +533,10 @@ export class Heat {
     this.liveT = 0;
     this.interceptors = 0;
     this.sent = [];
+    this.looked = -1;
+    this.lookT = 0;
+    this.bluffCall = false;
+    this.geoLive = [0.25, 0.25, 0.25, 0.25];
     this.r.bag += 10000 + 5000 * (job - 1);
     this.stars = Math.min(3, job);
     this.hudJob();
@@ -1265,11 +1277,27 @@ export class Heat {
     const p = this.player;
     // they can only read what they can see: out of sight, the read is of your last known move
     const k = this.lostT > SIGHT_LOST ? this.known : { x: p.x, z: p.z, vx: p.vx, vz: p.vz };
-    const fresh = liveRead(this.prior, k.x, k.z, k.vx, k.vz);
+    const geo = liveRead(this.prior, k.x, k.z, k.vx, k.vz);
+    this.geoLive = this.geoLive.map((v, i) => v * 0.6 + geo[i]! * 0.4) as Dist4;
+    // once you hold a line at one exit for over a second, you "look committed" to it
+    const gTop = this.geoLive.indexOf(Math.max(...this.geoLive)) as Exit;
+    if (this.looked === -1 && this.chaseT >= 3) {
+      this.lookT = this.geoLive[gTop]! > 0.55 ? this.lookT + 0.4 : 0;
+      if (this.lookT >= 1.2) this.looked = gTop;
+    }
+    // second level: if you fake a lot, the exit you look committed to is probably a lie
+    const fresh = readBluff(this.geoLive, this.mem, this.looked);
     // smoothed, so the panel reads like a mind changing, not flicker
     this.live = this.live.map((v, i) => v * 0.6 + fresh[i]! * 0.4) as Dist4;
     if (this.chaseT < 3) return;
     const top = this.live.indexOf(Math.max(...this.live)) as Exit;
+    const L = this.looked;
+    const callsBluff = L !== -1 && top !== L && gTop === L;
+    if (L !== -1 && callsBluff && !this.bluffCall) {
+      this.bluffCall = true;
+      this.radio(RADIO.readBluff[L]!);
+      this.slam(`IT CALLS YOUR BLUFF<small>IT THINKS THE ${EXIT_NAMES[L]} IS A FAKE · ${Math.round(bluffRate(this.mem) * 100)}% OF YOUR RUNS ARE · IT IS WATCHING THE ${EXIT_NAMES[top]}</small>`, 'r');
+    }
     if (!this.bit && this.sent.length > 0 && !this.sent.includes(top) && this.live[top]! > 0.45) {
       // the payoff of the fake: their car is committed to the wrong exit
       this.bit = true;
@@ -1281,7 +1309,8 @@ export class Heat {
       this.sound.fx.success(5);
     }
     const max = this.stars >= 3 ? 2 : 1;
-    if (this.live[top]! > 0.55 && !this.sent.includes(top) && this.interceptors < max) {
+    // no car goes out until you look committed: that is when it decides whether you are bluffing
+    if (this.looked !== -1 && this.live[top]! > 0.5 && !this.sent.includes(top) && this.interceptors < max) {
       const e = EXITS[top]!;
       const gate = { x: e.gx - e.ox * 2, z: e.gz - e.oz * 2 };
       if (Math.hypot(gate.x - p.x, gate.z - p.z) < 45) return; // too late to cut you off
@@ -1290,7 +1319,7 @@ export class Heat {
       this.r.log[this.r.log.length - 1]!.sent.push(top);
       const from = { x: e.ox !== 0 ? e.gx : e.gx + (e.gx > SIZE / 2 ? -2 * S : 2 * S), z: e.oz !== 0 ? e.gz : e.gz + (e.gz > SIZE / 2 ? -2 * S : 2 * S) };
       this.spawnCop(46, 0, 0, from, { x: e.gx + e.ox * 8, z: e.gz + e.oz * 8 });
-      this.radio(RADIO.sent[top]!);
+      if (!callsBluff) this.radio(RADIO.sent[top]!);
       this.sound.fx.glitch();
     }
   }
@@ -1343,6 +1372,8 @@ export class Heat {
     r.bag = 0;
     r.score += payout;
     learn(this.mem, this.order, exit);
+    const doubleBluff = this.bluffCall && exit === this.looked;
+    if (this.looked !== -1) learnFeint(this.mem, this.looked, exit);
     this.persist();
     this.phase = 'escaped';
     this.slowT = 1.2;
@@ -1357,12 +1388,14 @@ export class Heat {
       const tags = [this.blocked.includes(e.id) ? '<em class="t-blk">ROADBLOCK</em>' : '', this.sent.includes(e.id) ? '<em class="t-unit">CAR SENT</em>' : '', e.id === call ? '<em class="t-call">YOUR CALL</em>' : '', e.id === exit ? '<em class="t-you">YOU</em>' : ''].join('');
       return `<div class="bar ${e.id === exit ? 'you' : ''}"><span>${e.name}</span><i><u style="width:${Math.max(2, pct)}%"></u></i><b>${pct}%</b><div class="tags">${tags}</div></div>`;
     }).join('');
-    this.radio(baited ? RADIO.escBaited : outsmart ? RADIO.escSurprise : this.prior[exit]! >= 0.4 ? RADIO.escPredicted : RADIO.escGeneric);
+    this.radio(doubleBluff ? RADIO.escDoubleBluff : baited ? RADIO.escBaited : outsmart ? RADIO.escSurprise : this.prior[exit]! >= 0.4 ? RADIO.escPredicted : RADIO.escGeneric);
     const said = this.prior.indexOf(Math.max(...this.prior)) as Exit;
     this.slamBig = 0;
     if (said !== exit || baited) this.slam(`PREDICTION FAILED<small>IT SAID THE ${EXIT_NAMES[said]} · YOU TOOK THE ${EXIT_NAMES[exit]}</small>`, 'g');
     else this.slam(`IT SAW YOU COMING<small>IT CALLED THE ${EXIT_NAMES[exit]} · YOU GOT THROUGH ANYWAY</small>`, 'g');
-    const verdict = calledIt && this.prior[exit]! < 0.3
+    const verdict = doubleBluff
+      ? `It bet you were faking the ${EXIT_NAMES[exit]}. You went straight through. Double bluff.`
+      : calledIt && this.prior[exit]! < 0.3
       ? `You called the ${EXIT_NAMES[exit]}, and they never saw it coming.`
       : baited
       ? `They sent a car to the ${this.sent.map((e) => EXIT_NAMES[e]).join(' and ')}. You went the other way.`
@@ -1731,7 +1764,9 @@ export class Heat {
           ? 'RECALCULATING…'
           : blind
             ? 'NO VISUAL · WORKING FROM YOUR LAST MOVE'
-            : sure(tp);
+            : this.bluffCall && this.looked !== -1 && top !== this.looked
+              ? `EXPECTS A BLUFF · NOT THE ${EXIT_NAMES[this.looked]}`
+              : sure(tp);
       read.classList.toggle('recalc', this.recalcT > 0);
       this.srT -= dt;
       if (top !== this.srTop && this.srT <= 0) {

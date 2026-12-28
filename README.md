@@ -38,7 +38,7 @@ The main mode is **DEADHAND: HEAT**. You rob five banks in one night. After each
 - **Screen readers, part 2.** Screens that have faded out and the hidden HUD are removed from what screen readers see, and menus take keyboard focus when they open and give it back when they close.
 - **Colour-blind check.** We simulated deuteranopia and protanopia on real screenshots. Key information never relies on colour alone: the prediction has names and percentages, and the seen/hidden status has words and an icon. Police on the minimap were hard to see, so they are now outlined diamonds that stand out by shape and brightness (and stop blinking with calm lights). Big red messages use a brighter red on a dark band.
 
-**The voice.** The police AI talks on a filtered radio: 40 lines pre-rendered with ElevenLabs. It names your habits (*"You always run for the Docks."*), reacts when you fool it (*"Not the Docks... Recalculating. All units, turn around!"*) and calls the bust.
+**The voice.** The police AI talks on a filtered radio: 46 lines pre-rendered with ElevenLabs. It names your habits (*"You always run for the Docks."*), calls your bluff (*"That run at the Tunnel is a fake. I have seen it before."*), reacts when you fool it (*"Not the Docks... Recalculating. All units, turn around!"*) and calls the bust.
 
 **Daily heist.** Press **D** on the title screen: the same city for everyone that day, against a police AI with a fresh file, so scores can be compared. It never touches your own police file.
 
@@ -62,8 +62,8 @@ Built for the **Starfield Labs Ultimate AI Game Hackathon** (deadline 31 Jan 202
 | Where | Tool / model | What it did |
 |---|---|---|
 | Pipeline: engineering | **Claude Code** (Claude Opus 5.5) | Designed and wrote the game logic, police AI, renderer, shaders, audio, UI, tests, simulation harness and docs, and iterated on visuals by inspecting rendered screenshots. |
-| Pipeline: voice | **ElevenLabs** text-to-speech (`scripts/render-voice.ts`) | Pre-rendered every line the game can say: **40 police-radio lines for HEAT** (28 Dec 2026, `--heat`) and **292 lines for the classic duel** (23 Dec 2026). Voice *River*, model `eleven_v4_turbo`, about 8,000 credits in total. Judges hear it with no key and no calls to ElevenLabs. |
-| In the game: the police AI (HEAT) | Original probabilistic model, no runtime LLM (`src/heat/brain.ts`) | Before each chase it weighs five ideas about you (unpredictable, favourite exit, same as last time, nearest exit, a pattern), each scored by how well it predicted you before it saw the answer. It blocks the most likely exits, seals that plan with SHA-256, then reads the direction you drive and sends units live. Units only know what they can see (line of sight). When they lose you, the AI's prediction decides where they search. Its memory is kept between visits (localStorage). |
+| Pipeline: voice | **ElevenLabs** text-to-speech (`scripts/render-voice.ts`) | Pre-rendered every line the game can say: **46 police-radio lines for HEAT** (28 Dec 2026, `--heat`) and **292 lines for the classic duel** (23 Dec 2026). Voice *River*, model `eleven_v4_turbo`, about 8,000 credits in total. Judges hear it with no key and no calls to ElevenLabs. |
+| In the game: the police AI (HEAT) | Original probabilistic model, no runtime LLM (`src/heat/brain.ts`) | Before each chase it weighs five ideas about you (unpredictable, favourite exit, same as last time, nearest exit, a pattern), each scored by how well it predicted you before it saw the answer. It blocks the most likely exits, seals that plan with SHA-256, then reads the direction you drive and sends units live. A second level of reasoning models **bluffing**: it remembers which exit you seemed to head for and which one you really took, learns how often you fake and where you double back to, and once you look committed it weighs "this is a fake" by that rate (it can call your bluff on screen and on the radio, and a double bluff beats it). Units only know what they can see (line of sight). When they lose you, the AI's prediction decides where they search. Its memory is kept between visits (localStorage). |
 | In the game: the adversary (classic) | Original probabilistic AI, no runtime LLM (`src/ai/`) | A 6-model Bayesian belief system, an expected-utility strategy and dialogue built from what you actually did. Details below. |
 
 ### Does the police AI really learn? Measured, not claimed
@@ -81,6 +81,20 @@ Built for the **Starfield Labs Ultimate AI Game Hackathon** (deadline 31 Jan 202
 | Random (control) | 26% | 26% |
 
 Against habits it blocks you far more often than chance; against a random player, where there is nothing to learn, it does no better than random. No human playtests have been run yet.
+
+### Does it really read bluffs? Measured, not claimed
+
+`npx tsx scripts/bluff-eval.ts` plays **SIMULATED** drivers who look committed to one exit and then either go through or double back. The police send one car to the exit their read names. Score: how often that car goes to the exit the driver really took. Plain = the heading read alone (the brain before this layer). From [docs/bluff-eval.md](docs/bluff-eval.md):
+
+| Simulated driver | Plain read | Bluff-aware read | Chases 7–12 |
+|---|---|---|---|
+| Honest (goes where it looks) | 100% | 100% | 100% → 100% |
+| Fakes 70%, always to the opposite exit | 30% | **49%** | 30% → **55%** |
+| Fakes 70%, to a random other exit | 30% | 29% | 29% → 28% |
+| Fakes 40%, to the next exit round | 59% | 58% | 59% → 59% |
+| Double-bluffer (fakes 50%, random other) | 50% | 48% | 49% → 48% |
+
+It learns a fake that has a pattern, and costs honest drivers nothing. Where a fake has no pattern there is nothing to learn, and it stays within 2 points of the plain read. We kept it slow to believe you bluff on purpose: a quicker setting caught pattern fakers sooner (61%) but misread double-bluffers (44%). Unit tests: `tests/bluff.test.ts`.
 
 ## Voice (ElevenLabs)
 
@@ -219,8 +233,9 @@ Libraries: three.js (MIT), Vite, TypeScript, Vitest and tsx. Assets: the CC0 tex
 ## Tests
 
 ```bash
-npm test          # 93 tests: HEAT police brain and scoring, classic rules, fairness, beliefs, determinism, adaptation, ladder, daily, orders
+npm test          # 112 tests: HEAT police brain and scoring, classic rules, fairness, beliefs, determinism, adaptation, ladder, daily, orders
 npm run typecheck
 npx tsx scripts/heat-eval.ts   # regenerates docs/HEAT_EVAL.md
+npx tsx scripts/bluff-eval.ts  # regenerates docs/bluff-eval.md
 npm run eval                   # regenerates docs/EVALUATION.md
 ```

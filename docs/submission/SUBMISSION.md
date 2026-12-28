@@ -30,7 +30,7 @@ Rob five banks in one night. A police AI learns your getaways, seals its roadblo
 ## 4. Technologies used
 
 ```
-TypeScript (strict), three.js / WebGL2 with custom GLSL shaders (interior-mapped windows, photographic grade, bloom), glTF car models, Web Audio API (engine, sirens and radio filter synthesised at runtime), Web Crypto (SHA-256 sealed police plans), Vite, Vitest, ElevenLabs text-to-speech (eleven_v4_turbo, voice "River", 40 police-radio lines + 292 classic-duel lines, all pre-rendered), Claude Code (Claude Opus 5.5), Poly Haven CC0 textures, Sketchfab CC BY 4.0 car models, GitHub Actions + GitHub Pages
+TypeScript (strict), three.js / WebGL2 with custom GLSL shaders (interior-mapped windows, photographic grade, bloom), glTF car models, Web Audio API (engine, sirens and radio filter synthesised at runtime), Web Crypto (SHA-256 sealed police plans), Vite, Vitest, ElevenLabs text-to-speech (eleven_v4_turbo, voice "River", 46 police-radio lines + 292 classic-duel lines, all pre-rendered), Claude Code (Claude Opus 5.5), Poly Haven CC0 textures, Sketchfab CC BY 4.0 car models, GitHub Actions + GitHub Pages
 ```
 
 ## ElevenLabs question (optional)
@@ -38,7 +38,7 @@ TypeScript (strict), three.js / WebGL2 with custom GLSL shaders (interior-mapped
 The form's exact question was not visible when this was written. Adjust the answer to fit it.
 
 ```
-ElevenLabs is the voice of DEADHAND, the police AI you are running from. It can only say lines from a fixed list, so the whole list is pre-rendered once with the premade voice River on eleven_v4_turbo: 40 police-radio lines for HEAT and 292 lines for the classic duel, about 8,000 credits in total. Judges hear it with no API key and no calls to ElevenLabs. The lines play through a radio filter in Web Audio. The voice is how the AI shows what it is thinking: it names its projection at the alarm ("My projection: the Docks. Roadblock placed."), calls out your habits ("You always run for the Docks."), and breaks when you fool it ("Not the Docks... Recalculating. All units, turn around!"). A script (scripts/render-voice.ts --heat) renders only missing lines; the key never reaches the browser.
+ElevenLabs is the voice of DEADHAND, the police AI you are running from. It can only say lines from a fixed list, so the whole list is pre-rendered once with the premade voice River on eleven_v4_turbo: 46 police-radio lines for HEAT and 292 lines for the classic duel, about 8,000 credits in total. Judges hear it with no API key and no calls to ElevenLabs. The lines play through a radio filter in Web Audio. The voice is how the AI shows what it is thinking: it names its projection at the alarm ("My projection: the Docks. Roadblock placed."), calls out your habits ("You always run for the Docks."), calls your bluff when it thinks you are faking ("That run at the Tunnel is a fake. I have seen it before."), and breaks when you fool it ("Not the Docks... Recalculating. All units, turn around!"). A script (scripts/render-voice.ts --heat) renders only missing lines; the key never reaches the browser.
 ```
 
 ## Before you press submit

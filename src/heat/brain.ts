@@ -13,6 +13,14 @@ import { EXITS, EXIT_NAMES, type Exit } from './city';
  *   sequence  - after exit X you tend to go to exit Y (catches rotations)
  *
  * During the chase a second, live read uses the direction you are driving.
+ *
+ * A third layer models bluffing (a second level of reasoning: "it predicts
+ * your fake"). It remembers which exit you SEEMED to head for during each
+ * chase and which one you really took. From that it learns how often you
+ * fake (the bluff rate) and where you double back to. Once you look committed
+ * to an exit, it weighs "this is a bluff" by that rate. Honest drivers keep a
+ * low rate and get the plain read; habitual fakers get read one level deeper,
+ * and a double bluff (going where you look) beats it.
  */
 export type Dist4 = [number, number, number, number];
 
@@ -35,6 +43,14 @@ export interface HeatMemory {
   /** raw counts for the debrief (not decayed) */
   tally: Dist4;
   nearestTaken: number;
+  /** decayed: chases where you looked committed to an exit (bluff model) */
+  feintChances?: number;
+  /** decayed: of those, the ones where you left by another exit */
+  feints?: number;
+  /** decayed counts: swap[looked][took], only when they differ */
+  swap?: number[][];
+  /** decayed counts of the turn, (took - looked) mod 4: 1 = next exit round, 2 = opposite, 3 = previous */
+  offs?: number[];
 }
 
 export const IDEAS = ['UNPREDICTABLE', 'FAVOURITE EXIT', 'SAME AS LAST TIME', 'NEAREST EXIT', 'A PATTERN'] as const;
@@ -162,6 +178,53 @@ export function liveRead(prior: Dist4, x: number, z: number, vx: number, vz: num
   );
 }
 
+// ------------------------------------------------------------------ bluff model
+
+/**
+ * How likely you are to be faking once you look committed. Starts at 0.2 with
+ * no evidence and is slow to believe you bluff: a quicker version caught
+ * pattern fakers sooner but misread honest double-bluffers (scripts/bluff-eval.ts).
+ */
+export function bluffRate(mem: HeatMemory): number {
+  return ((mem.feints ?? 0) + 0.4) / ((mem.feintChances ?? 0) + 2);
+}
+
+/** If you are faking the exit you look committed to, where you will really go. */
+export function doubleBack(mem: HeatMemory, looked: Exit): Dist4 {
+  const row = mem.swap?.[looked] ?? [0, 0, 0, 0];
+  const offs = mem.offs ?? [0, 0, 0, 0];
+  // the exact pair (faked X, took Y) plus the turn pattern (e.g. always the opposite exit), which every chase teaches
+  return norm(row.map((c, i) => (i === looked ? 0 : c + offs[(i - looked + 4) % 4]! + 0.3)));
+}
+
+/**
+ * The live read, one level deeper. geo is the plain heading read; looked is
+ * the exit you looked committed to (-1 before you commit). Mixes in "this is
+ * a bluff" weighted by your bluff rate.
+ */
+export function readBluff(geo: Dist4, mem: HeatMemory, looked: Exit | -1): Dist4 {
+  if (looked === -1) return geo;
+  const b = bluffRate(mem);
+  const back = doubleBack(mem, looked);
+  // "honest" means going where the heading points: sharpen the soft heading read
+  const honest = norm(geo.map((g) => g ** 4));
+  return norm(honest.map((h, i) => (1 - b) * h + b * back[i]!));
+}
+
+/** Learn from a chase: the exit you looked committed to, and the one you took. */
+export function learnFeint(mem: HeatMemory, looked: Exit, took: Exit): void {
+  mem.feintChances = (mem.feintChances ?? 0) * DECAY + 1;
+  mem.feints = (mem.feints ?? 0) * DECAY + (took !== looked ? 1 : 0);
+  if (!mem.swap) mem.swap = [0, 1, 2, 3].map(() => [0, 0, 0, 0]);
+  if (!mem.offs) mem.offs = [0, 0, 0, 0];
+  for (const row of mem.swap) for (let i = 0; i < 4; i++) row[i] *= DECAY;
+  for (let i = 0; i < 4; i++) mem.offs[i] *= DECAY;
+  if (took !== looked) {
+    mem.swap[looked]![took] += 1;
+    mem.offs[(took - looked + 4) % 4] += 1;
+  }
+}
+
 /** Plain-words lines about your habits, only when the evidence is strong. */
 export function habitLines(mem: HeatMemory): string[] {
   const n = mem.tally.reduce((a, b) => a + b, 0);
@@ -172,6 +235,7 @@ export function habitLines(mem: HeatMemory): string[] {
   if (top / n >= 0.5) out.push(`You escaped by the <b>${EXIT_NAMES[fav]}</b> ${top} of ${n} times.`);
   if (mem.nearestTaken / n >= 0.6) out.push(`You take the <b>nearest exit</b> ${Math.round((100 * mem.nearestTaken) / n)}% of the time.`);
   if (mem.repeatChances >= 3 && mem.repeats / mem.repeatChances >= 0.6) out.push(`You repeat your last getaway <b>${Math.round((100 * mem.repeats) / mem.repeatChances)}%</b> of the time.`);
+  if ((mem.feintChances ?? 0) >= 2.5 && bluffRate(mem) >= 0.5) out.push(`You fake one exit and take another <b>${Math.round(100 * bluffRate(mem))}%</b> of the time.`);
   if (!out.length && n >= 5) out.push(`No clear habit yet. It trusts <b>${IDEAS[leadingIdea(mem)]!.toLowerCase()}</b> most.`);
   return out;
 }

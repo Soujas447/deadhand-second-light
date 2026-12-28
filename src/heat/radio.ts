@@ -39,6 +39,11 @@ export const RADIO = {
   habitExit: per((x) => `You always run for the ${x}.`),
   habitNearest: 'You always take the nearest exit.',
   habitRepeat: 'You repeat your last escape. I know.',
+  habitBluff: 'You fake one way and run the other. I have seen it.',
+  /** the bluff read: it thinks the exit you are heading for is a fake */
+  readBluff: per((x) => `That run at the ${x} is a fake. I have seen it before.`),
+  /** you went straight where you looked, and it had bet on a bluff */
+  escDoubleBluff: 'You went where you were looking. I expected a lie.',
 } as const;
 
 /** Every line, for the renderer and for preloading. */
