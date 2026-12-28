@@ -609,7 +609,7 @@ export class Heat {
           if (Math.random() < 0.5) this.sound.honk();
         }
         const rel = collideCars(p, c.car);
-        if (rel > 3) this.dentPair(this.view.player, p, c.car, (rel - 3) / 24, null, 0);
+        if (rel > 3) this.dentPair(this.view.player, p, c.car, (rel - 3) / 24, this.view.civMesh(idx, c.color), (rel - 3) / 18);
         if (rel > 6) {
           p.hp -= (rel - 6) * 0.5;
           this.shake = Math.min(1.2, this.shake + rel / 30);
@@ -926,6 +926,7 @@ export class Heat {
         if (Math.hypot(civ.car.x - c.x, civ.car.z - c.z) < 4) {
           if (!civ.loose) civ.loose = 6;
           const rr = collideCars(c, civ.car);
+          if (rr > 4) this.dentPair(this.view.copMesh(this.cops.indexOf(cop)), c, civ.car, (rr - 4) / 26, this.view.civMesh(this.civs.indexOf(civ), civ.color), (rr - 4) / 20);
           if (rr > 8) c.hp -= (rr - 8) * 1.4;
         }
       }

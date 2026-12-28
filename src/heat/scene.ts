@@ -989,11 +989,14 @@ export class HeatScene {
   private sootPos: Float32Array;
   private sootCol: Float32Array;
   private sootLife: Float32Array;
+  private sootAge: Float32Array;
+  private sootMat: THREE.ShaderMaterial;
   private sootNext = 0;
   private debris: THREE.InstancedMesh;
   private debrisSt: { p: THREE.Vector3; v: THREE.Vector3; q: THREE.Quaternion; w: THREE.Vector3; s: THREE.Vector3; life: number }[];
   private debrisNext = 0;
   private dentAt = new WeakMap<CarMesh, number>();
+  private dentedCivs: CarMesh[] = [];
   private smokeNext = 0;
   private skids: THREE.InstancedMesh;
   private skidNext = 0;
@@ -1207,7 +1210,35 @@ export class HeatScene {
     const sog = new THREE.BufferGeometry();
     sog.setAttribute('position', new THREE.BufferAttribute(this.sootPos, 3));
     sog.setAttribute('color', new THREE.BufferAttribute(this.sootCol, 4));
-    this.soot = new THREE.Points(sog, new THREE.PointsMaterial({ size: 4.2, map: this.glow, vertexColors: true, transparent: true, depthWrite: false }));
+    this.sootAge = new Float32Array(SO);
+    sog.setAttribute('age', new THREE.BufferAttribute(this.sootAge, 1));
+    this.sootMat = new THREE.ShaderMaterial({
+      uniforms: { scale: { value: 500 } },
+      vertexShader: /* glsl */ `
+        attribute vec4 color; attribute float age; uniform float scale;
+        varying vec4 vC; varying float vAge;
+        void main() {
+          vC = color; vAge = age;
+          vec4 mv = modelViewMatrix * vec4(position, 1.0);
+          gl_Position = projectionMatrix * mv;
+          // a puff leaves the bonnet small and swells as it climbs
+          gl_PointSize = (1.2 + age * 3.4) * scale / max(0.5, -mv.z);
+        }`,
+      fragmentShader: /* glsl */ `
+        varying vec4 vC; varying float vAge;
+        void main() {
+          vec2 d = gl_PointCoord - 0.5;
+          float r = length(d) * 2.0;
+          // lumpy edge so puffs read as smoke, not discs
+          float a = atan(d.y, d.x);
+          float edge = 0.78 + 0.12 * sin(a * 5.0 + vAge * 3.0) + 0.08 * sin(a * 9.0 - vAge * 5.0);
+          float m = 1.0 - smoothstep(edge * 0.45, edge, r);
+          gl_FragColor = vec4(vC.rgb * (0.85 + 0.3 * (1.0 - r)), vC.a * m);
+        }`,
+      transparent: true,
+      depthWrite: false,
+    });
+    this.soot = new THREE.Points(sog, this.sootMat);
     this.soot.frustumCulled = false;
     noMirror(this.soot);
     sc.add(this.soot);
@@ -3404,6 +3435,8 @@ export class HeatScene {
     for (const [mat, list] of byMat) {
       const geo = mergeGeometries(list, false);
       if (!geo) continue;
+      geo.setAttribute('dmg', new THREE.BufferAttribute(new Float32Array(geo.getAttribute('position').count), 1));
+      if (!/tire|interior/i.test(mat.name)) scuffable(mat);
       if (mat instanceof THREE.MeshStandardMaterial) {
         mat.envMapIntensity = 1.8;
         // lamps glow in their own colours: white heads, red tails, amber blinkers
@@ -3434,6 +3467,7 @@ export class HeatScene {
         if (!m) {
           m = (p.mat as THREE.MeshStandardMaterial).clone();
           (m as THREE.MeshStandardMaterial).color.setHex(spec.color);
+          scuffable(m);
           this.paintCache.set(ck, m);
         }
         mat = m;
@@ -3442,10 +3476,10 @@ export class HeatScene {
     }
     for (const ch of cm.group.children) if (ch.userData.body && !(ch instanceof THREE.Mesh && ch.material === this.carShadow)) ch.visible = false;
     cm.group.add(model);
+    cm.group.userData.model = model;
     cm.wheels = [];
     if (spec.kind === 'cop') {
       // each cop gets its own copy of the body so dents stay on that car
-      for (const p of parts) if (!/tire|interior/i.test(p.mat.name)) scuffable(p.mat);
       cm.dmg = new CarDamage(model, (m) => !/tire|interior/i.test((m.material as THREE.Material).name), true);
     }
     const top = this.lightTop.get(key);
@@ -3555,6 +3589,16 @@ export class HeatScene {
    * crumple the panel and throw off debris.
    */
   dent(cm: CarMesh, bx: number, bz: number, sev: number) {
+    if (!cm.dmg && sev > 0.05 && this.civs.includes(cm) && cm.group.userData.model) {
+      // traffic gets its own copy of the body only once it is hit; the oldest wrecks are given back
+      cm.dmg = new CarDamage(cm.group.userData.model as THREE.Object3D, (m) => !/tire|interior/i.test((m.material as THREE.Material).name), true);
+      this.dentedCivs.push(cm);
+      if (this.dentedCivs.length > 8) {
+        const old = this.dentedCivs.shift()!;
+        old.dmg?.dispose();
+        old.dmg = undefined;
+      }
+    }
     const d = cm.dmg;
     if (!d?.ready || sev <= 0.02) return;
     const last = this.dentAt.get(cm) ?? -9;
@@ -3606,9 +3650,10 @@ export class HeatScene {
     const i = this.sootNext;
     this.sootNext = (this.sootNext + 1) % this.sootLife.length;
     this.sootPos.set([x + (Math.random() - 0.5) * 0.4, y, z + (Math.random() - 0.5) * 0.4], i * 3);
-    const g = 0.32 * (1 - dark) + 0.015;
-    this.sootCol.set([g, g, g * 1.04, 0.7 + dark * 0.3], i * 4);
+    const g = 0.34 * (1 - dark) + 0.06;
+    this.sootCol.set([g * 1.05, g, g * 0.96, 0.5 + dark * 0.3], i * 4);
     this.sootLife[i] = 1.8 + dark;
+    this.sootAge[i] = 0;
   }
 
   burst(x: number, y: number, z: number, n: number, color: THREE.Color, power = 1) {
@@ -3725,6 +3770,7 @@ export class HeatScene {
     for (let i = 0; i < this.sootLife.length; i++) {
       if (this.sootLife[i]! <= 0) continue;
       this.sootLife[i] -= dt;
+      this.sootAge[i] += dt;
       const o = i * 3;
       this.sootPos[o + 1] += dt * 2.1;
       this.sootPos[o] += dt * 0.6; // a light wind
@@ -3733,6 +3779,8 @@ export class HeatScene {
     }
     this.soot.geometry.attributes.position!.needsUpdate = true;
     this.soot.geometry.attributes.color!.needsUpdate = true;
+    this.soot.geometry.attributes.age!.needsUpdate = true;
+    this.sootMat.uniforms.scale!.value = this.renderer.domElement.height * 0.5;
 
     {
       const m = new THREE.Matrix4();
