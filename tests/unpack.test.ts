@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { unpack } from '../src/heat/scene';
+import { unpack } from '../src/heat/models';
 
 describe('model loading: packed vertices become plain floats', () => {
   it('denormalizes 16-bit positions and leaves float attributes alone', () => {

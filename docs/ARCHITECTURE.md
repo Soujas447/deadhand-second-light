@@ -23,7 +23,8 @@ flowchart LR
     HE[heat.ts<br/>game loop · phases · HUD ·<br/>turns AI events into slams, radio, cars]
     OV[overlay.ts<br/>minimap · high-contrast markers ·<br/>speed lines, from a snapshot]
     MN[menu.ts<br/>menu HTML · setting changes]
-    SC[scene.ts<br/>three.js city · wet-road mirror ·<br/>grade · quality ladder · car LOD]
+    SC[scene.ts<br/>three.js city · wet-road mirror ·<br/>quality ladder · car LOD]
+    SX[textures.ts · carshape.ts ·<br/>geometry.ts · grade.ts · models.ts<br/>procedural art, bodies, grade shader,<br/>compressed model loading]
     SO[sound.ts<br/>engine · siren · radio chain · mix]
     RA[radio.ts<br/>fixed line list → ElevenLabs files]
     AC[access.ts<br/>settings · key remap · controller]
@@ -38,6 +39,7 @@ flowchart LR
   HE -- escape: learn + learnFeint --> BR
   CI --> CA --> CO
   HE --> SC
+  SX --> SC
   HE --> SO
   RA --> HE
   AC --> HE
