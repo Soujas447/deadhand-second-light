@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { bluffRate, emptyMemory, explain, habitLines, isMemory, learn, learnFeint, placeRoadblocks, predict, type Dist4, type HeatMemory } from './brain';
 import { PoliceMind } from './mind';
+import { CREW, mods, offer, type Crew, type CrewId, type Mods } from './crew';
 import { collideBoxes, collideCars, forwardSpeed, makeCar, speed, stepCar, type Car, type Drive } from './car';
 import { EXITS, EXIT_NAMES, G, S, SIZE, bankSpots, barrierBox, blocks, escapedVia, nodeOf, exitOrder, onRoad, walls, type Box, type Exit } from './city';
 import { copDrive, lineClear, makeCop, type Cop } from './cop';
@@ -48,7 +49,6 @@ function mulberry32(seed: number): () => number {
 }
 const BUST_TIME = 1.8;
 /** out of sight this long: the police only have a guess */
-const SIGHT_LOST = 2.5;
 /** seconds to land the next stunt and keep the chain alive */
 const CHAIN_TIME = 4;
 /** out of sight this long: they have lost you, and spread to the exits they predict */
@@ -179,6 +179,11 @@ export class Heat {
   private ghostT = 0;
   /** heat stars this chase: start from the job, climb the longer you stay */
   private stars = 0;
+  /** the crew hired tonight, and what they change */
+  private crew: CrewId[] = [];
+  private mods: Mods = mods([]);
+  /** the three specialists on offer after this escape */
+  private offered: Crew[] = [];
   /** the police mind for this chase: every live decision (src/heat/mind.ts); this class only shows them */
   private mind = PoliceMind.idle(this.mem);
   /** its read on screen, its committed cars, and what it made of your run (read-only views of the mind) */
@@ -266,7 +271,7 @@ export class Heat {
     this.view.onThunder = (d, p) => this.sound.thunder(d, p);
     this.hud.className = 'heat-hud';
     this.hud.innerHTML = `
-      <div class="h-tl"><div class="h-job">JOB 01</div><div class="h-score">$0</div><div class="h-bag"></div><div class="h-chain"><b></b><i><u></u></i></div></div>
+      <div class="h-tl"><div class="h-job">JOB 01</div><div class="h-score">$0</div><div class="h-bag"></div><div class="h-chain"><b></b><i><u></u></i></div><div class="h-crew"></div></div>
       <div class="h-tr"><div class="h-heat">${'<i></i>'.repeat(5)}</div><div class="h-heatl">MANHUNT <b></b></div></div>
       <div class="h-radio"><b>DEADHAND · POLICE AI</b><span></span></div>
       <div class="h-read"><div class="rh">DEADHAND · PREDICTING YOUR EXIT</div><div class="rbig"><b class="rx">—</b><span class="rp">25%</span></div><div class="rc">GUESSING</div>${EXITS.map((e) => `<div class="rr" data-e="${e.id}"><span>${e.name}</span><i><u></u></i><b>25%</b><em></em></div>`).join('')}<div class="rf">Let it commit to one exit. Then take another.</div></div>
@@ -442,6 +447,8 @@ export class Heat {
 
   private startRun(daily = this.daily) {
     this.daily = daily;
+    this.crew = [];
+    this.mods = mods([]);
     if (daily) {
       // everyone gets the same city, banks and police plan today, against a police file that starts empty
       this.mem = emptyMemory();
@@ -575,12 +582,13 @@ export class Heat {
     // The plan is made from memory only, before you move, and sealed.
     this.order = exitOrder(this.bankAt.x, this.bankAt.z);
     this.prior = predict(this.mem, this.order);
-    this.mind = new PoliceMind(this.mem, this.prior);
+    this.mind = new PoliceMind(this.mem, this.prior, { settle: this.mods.settle, blindBluff: this.mods.blindBluff });
     const k = job >= 3 ? 2 : 1;
     this.blocked = placeRoadblocks(this.prior, k, this.rng);
     const nonce = Math.floor(this.rng() * 1e9).toString(36);
     this.seal.text = `${this.blocked.map((e) => EXIT_NAMES[e]).join('+')}|job${job}|${nonce}`;
-    this.barriers = this.blocked.map((e) => ({ exit: e, box: barrierBox(EXITS[e]!), broken: false, seen: false }));
+    this.barriers = this.blocked.map((e) => ({ exit: e, box: barrierBox(EXITS[e]!), broken: false, seen: this.mods.leak }));
+    if (this.mods.leak) setTimeout(() => this.phase === 'chase' && this.feed(`INSIDE MAN<small>ROADBLOCKS AT THE ${this.blocked.map((e) => EXIT_NAMES[e]).join(' + ')}</small>`, 'o'), 3400);
     this.view.setRoadblocks(this.blocked);
     this.called = -1;
     this.callOpen = true;
@@ -740,7 +748,7 @@ export class Heat {
     const drifting = this.slip > 5 && sp > 14;
     if (drifting) {
       this.driftT += dt;
-      this.nitro = Math.min(1, this.nitro + dt * 0.22);
+      this.gainNitro(dt * 0.22);
     } else if (this.driftT > 0) {
       if (this.driftT > 0.8) {
         this.r.drifts++;
@@ -773,7 +781,7 @@ export class Heat {
       if (bar && hit.speed > 19) {
         bar.broken = true;
         this.view.breakBarrier(bar.exit);
-        p.hp -= 28;
+        p.hp -= 28 * this.mods.armor;
         this.r.hurt.block += 28;
         this.view.dent(this.view.player, -Math.sin(p.a), -Math.cos(p.a), 0.75);
         this.r.smashed++;
@@ -789,7 +797,7 @@ export class Heat {
         this.view.dent(this.view.player, hit.nx, hit.nz, (hit.speed - 7) / 26);
       }
       if (!(bar && hit.speed > 19) && hit.speed > 9) {
-        p.hp -= (hit.speed - 9) * 0.9;
+        p.hp -= (hit.speed - 9) * 0.9 * this.mods.armor;
         this.r.hurt.wall += (hit.speed - 9) * 0.9;
         if (this.phase === 'chase') this.wallAt = this.chaseT;
         if (hit.speed > 16) this.breakChain();
@@ -814,7 +822,7 @@ export class Heat {
         const rel = collideCars(p, c.car);
         if (rel > 3) this.dentPair(this.view.player, p, c.car, (rel - 3) / 24, this.view.civMesh(idx, c.color), (rel - 3) / 18);
         if (rel > 6) {
-          p.hp -= (rel - 6) * 0.5;
+          p.hp -= (rel - 6) * 0.5 * this.mods.armor;
           this.r.hurt.civ += (rel - 6) * 0.5;
           this.shake = Math.min(1.2, this.shake + rel / 30);
           this.view.burst((p.x + c.car.x) / 2, 1, (p.z + c.car.z) / 2, 10 + Math.floor(rel), new THREE.Color(3, 1.6, 0.5));
@@ -827,7 +835,7 @@ export class Heat {
         const id = 10000 + idx;
         if ((this.nearCool.get(id) ?? 0) <= 0) {
           this.nearCool.set(id, 3);
-          this.nitro = Math.min(1, this.nitro + 0.1);
+          this.gainNitro(0.1);
           this.stunt(100, 'CLOSE CALL', 'c');
           if (Math.random() < 0.6) this.sound.honk();
         }
@@ -840,7 +848,7 @@ export class Heat {
     } else {
       this.chaseT += dt;
       this.updateVision(dt);
-      const hidden = this.lostT > SIGHT_LOST;
+      const hidden = this.lostT > this.mods.sightLost;
       if (!hidden) this.heatT += dt;
       const was = this.stars;
       this.stars = Math.max(1, Math.min(5, Math.min(3, this.r.job) + Math.floor(this.heatT / STAR_EVERY)));
@@ -851,7 +859,7 @@ export class Heat {
       this.updateDispatch(dt);
       for (const b of this.barriers) {
         const e = EXITS[b.exit]!;
-        if (!b.seen && Math.hypot(e.gx - p.x, e.gz - p.z) < 105) this.spotBarrier(b);
+        if (!b.seen && Math.hypot(e.gx - p.x, e.gz - p.z) < this.mods.spot) this.spotBarrier(b);
       }
       const out = escapedVia(p.x, p.z);
       if (out !== -1) this.escape(out);
@@ -1060,7 +1068,7 @@ export class Heat {
     this.tacT -= dt;
     if (this.tacT > 0) return;
     this.tacT = 0.4;
-    const hidden = this.lostT > SIGHT_LOST || this.ghostT > 0;
+    const hidden = this.lostT > this.mods.sightLost || this.ghostT > 0;
     for (const c of live) {
       if (c.role === 'pit') c.role = 'chase';
       if (c.role !== 'cut') continue;
@@ -1125,12 +1133,12 @@ export class Heat {
       // (far behind, they get a catch-up so the chase does not die)
       c.maxSpeed = d > 140 ? Math.min(52, (cop.goal ? 44 : 39 + this.stars * 1.6) + 5) : Math.min(BASE_SPEED - 1.5, cop.goal ? 44 : 39 + this.stars * 1.6);
       const k = this.known;
-      if (this.searching.has(cop.id) && this.lostT <= SIGHT_LOST) {
+      if (this.searching.has(cop.id) && this.lostT <= this.mods.sightLost) {
         // you were spotted: every searcher drops its exit and comes for you
         this.searching.delete(cop.id);
         cop.goal = null;
       }
-      if (!cop.goal && this.lostT > SIGHT_LOST && Math.hypot(k.x - c.x, k.z - c.z) < 16) {
+      if (!cop.goal && this.lostT > this.mods.sightLost && Math.hypot(k.x - c.x, k.z - c.z) < 16) {
         // reached where you were last seen and you are not there: guess an exit and go there
         cop.goal = this.searchGoal();
         this.searching.add(cop.id);
@@ -1172,7 +1180,7 @@ export class Heat {
         }
       }
       if (rel > 4) {
-        p.hp -= Math.max(0, rel - 6) * 0.7;
+        p.hp -= Math.max(0, rel - 6) * 0.7 * this.mods.armor;
         this.r.hurt.cop += Math.max(0, rel - 6) * 0.7;
         c.hp -= (rel - 4) * 1.6;
         this.shake = Math.min(1.2, this.shake + rel / 25);
@@ -1187,7 +1195,7 @@ export class Heat {
         // written off: the front folds in
         this.view.dent(this.view.copMesh(this.cops.indexOf(cop)), -Math.sin(c.a), -Math.cos(c.a), 1);
         this.r.copsDown++;
-        this.nitro = Math.min(1, this.nitro + 0.3);
+        this.gainNitro(0.3);
         this.stunt(1000, 'COP DOWN', 'b', false);
         this.radio(RADIO.copDown, true);
         this.view.burst(c.x, 1.5, c.z, 50, new THREE.Color(1.5, 1.2, 3), 1.2);
@@ -1199,7 +1207,7 @@ export class Heat {
       if (cool <= 0 && d < 4.6 && rel === 0 && speed(p) > 26) {
         this.nearCool.set(cop.id, 2.5);
         this.r.nearMisses++;
-        this.nitro = Math.min(1, this.nitro + 0.15);
+        this.gainNitro(0.15);
         this.stunt(250, 'NEAR MISS', 'c');
         this.view.burst(p.x, 1, p.z, 30, new THREE.Color(0.8, 1.2, 3), 0.9);
         this.sound.fx.success(Math.min(5, this.r.nearMisses));
@@ -1240,7 +1248,7 @@ export class Heat {
     }
     const was = this.lostT;
     if (seen) {
-      if (was > SIGHT_LOST) {
+      if (was > this.mods.sightLost) {
         this.slam('SPOTTED<small>THEY HAVE YOU AGAIN</small>', 'r', true);
         this.radio(RADIO.spotted, true);
         this.sound.fx.glitch();
@@ -1255,7 +1263,7 @@ export class Heat {
       this.known.x += this.known.vx * dt;
       this.known.z += this.known.vz * dt;
     }
-    if (was <= SIGHT_LOST && this.lostT > SIGHT_LOST) {
+    if (was <= this.mods.sightLost && this.lostT > this.mods.sightLost) {
       this.slam('OUT OF SIGHT<small>THEY ARE GUESSING NOW</small>', 'c', true);
       this.radio(RADIO.lostVisual, true);
     }
@@ -1292,10 +1300,14 @@ export class Heat {
   }
 
   /** Live read: the police mind decides (mind.ts); here its decisions become slams, radio and cars. */
+  private gainNitro(x: number) {
+    this.nitro = Math.min(1, this.nitro + x * this.mods.nitro);
+  }
+
   private updateDispatch(dt: number) {
     const p = this.player;
     // they can only read what they can see: out of sight, the read is of your last known move
-    const sight = this.lostT > SIGHT_LOST ? this.known : { x: p.x, z: p.z, vx: p.vx, vz: p.vz };
+    const sight = this.lostT > this.mods.sightLost ? this.known : { x: p.x, z: p.z, vx: p.vx, vz: p.vz };
     const events = this.mind.update(dt, sight, this.chaseT, this.stars >= 3 ? 2 : 1, p);
     const log = this.r.log[this.r.log.length - 1]!;
     for (const ev of events) {
@@ -1307,7 +1319,7 @@ export class Heat {
         // the payoff of the fake: their car is committed to the wrong exit
         this.slowT = 0.6;
         this.shake = 0.6;
-        this.nitro = Math.min(1, this.nitro + 0.35);
+        this.gainNitro(0.35);
         this.slam(`THEY BIT<small>THEIR CAR IS RACING TO THE ${EXIT_NAMES[ev.exit]} · GO!</small>`, 'g');
         this.radio(RADIO.bit[ev.exit]!);
         this.sound.fx.success(5);
@@ -1328,10 +1340,10 @@ export class Heat {
     const lag = 0.25;
     let ax = p.x - p.vx * lag;
     let az = p.z - p.vz * lag;
-    if (this.lostT > SIGHT_LOST) {
+    if (this.lostT > this.mods.sightLost) {
       // searching: the beam sweeps a widening loop around where you were last seen
       const t = this.chaseT;
-      const r = Math.min(46, 10 + (this.lostT - SIGHT_LOST) * 4.5);
+      const r = Math.min(46, 10 + (this.lostT - this.mods.sightLost) * 4.5);
       ax = this.known.x + Math.cos(t * 0.8) * r;
       az = this.known.z + Math.sin(t * 1.1) * r;
     }
@@ -1354,7 +1366,7 @@ export class Heat {
       r.outsmarted++;
     }
     if (baited) {
-      mult *= 1.5;
+      mult *= this.mods.bait;
       r.baited++;
     }
     const calledIt = this.called === exit;
@@ -1366,7 +1378,7 @@ export class Heat {
     const payout = Math.round(r.bag * mult);
     const bag = r.bag;
     const hpNow = Math.max(0, Math.round(this.player.hp));
-    const hpNext = Math.min(100, hpNow + 40);
+    const hpNext = Math.min(100, hpNow + this.mods.repair);
     r.bag = 0;
     r.score += payout;
     learn(this.mem, this.order, exit);
@@ -1403,20 +1415,40 @@ export class Heat {
         : this.prior[exit]! >= 0.4
           ? "They saw that coming. They'll guess it even harder next time."
           : "One more escape in their file. They're learning you.";
+    // THE CREW: hire one of three for the rest of the night (not after the last bank)
+    this.offered = r.job < JOBS ? offer(this.crew, this.rng) : [];
+    const cards = this.offered.length
+      ? `<div class="crew"><div class="lh">HIRE ONE FOR THE REST OF THE NIGHT · THEN BANK ${r.job + 1} OF ${JOBS}</div><div class="cards">${this.offered
+          .map((c, i) => `<button class="go hire${c.ai ? ' ai' : ''}" data-key="Digit${i + 1}" data-pick="${i}" aria-label="Hire ${c.name}, ${c.role}: ${c.does}${c.ai ? ' Works on the AI.' : ''} Key ${i + 1}."><kbd>${i + 1}</kbd><b>${c.name}</b><small>${c.role}</small><span>${c.does}</span>${c.ai ? '<em>WORKS ON THE AI</em>' : ''}</button>`)
+          .join('')}</div></div>`
+      : '';
     setTimeout(() => {
-      this.panel.innerHTML = `<div class="hjob"><div class="ak">JOB ${pad2(r.job)} · ESCAPED BY THE ${EXIT_NAMES[exit]}</div>
+      this.panel.innerHTML = `<div class="hjob${cards ? ' hiring' : ''}"><div class="ak">JOB ${pad2(r.job)} · ESCAPED BY THE ${EXIT_NAMES[exit]}</div>
         <div class="score">${money(payout)}</div>
-        <div class="row"><span>BAG <b>${money(bag)}</b></span><span>CHASED <b>${Math.round(this.chaseT)}s</b></span><span>MANHUNT <b>${ROMAN[this.stars]}</b></span>${outsmart ? '<span class="hot">SURPRISE EXIT <b>×1.5</b></span>' : ''}${baited ? '<span class="hot">FAKED THEM OUT <b>×1.5</b></span>' : ''}${calledIt ? '<span class="hot">CALLED IT <b>×2</b></span>' : call !== -1 ? `<span>MISSED YOUR CALL <b>${EXIT_NAMES[call]}</b></span>` : ''}</div>
+        <div class="row"><span>BAG <b>${money(bag)}</b></span><span>CHASED <b>${Math.round(this.chaseT)}s</b></span><span>MANHUNT <b>${ROMAN[this.stars]}</b></span>${outsmart ? '<span class="hot">SURPRISE EXIT <b>×1.5</b></span>' : ''}${baited ? `<span class="hot">FAKED THEM OUT <b>×${this.mods.bait}</b></span>` : ''}${calledIt ? '<span class="hot">CALLED IT <b>×2</b></span>' : call !== -1 ? `<span>MISSED YOUR CALL <b>${EXIT_NAMES[call]}</b></span>` : ''}</div>
         ${r.job < JOBS ? `<div class="garage">GARAGE · CAR <b>${hpNow}%</b> → <b>${hpNext}%</b>${hpNext < 60 ? ' · <em>DRIVE CAREFULLY: DAMAGE CARRIES OVER</em>' : ''}</div>` : ''}
         <div class="learned"><div class="lh">WHERE THE POLICE THOUGHT YOU'D GO</div>${bars}
         <div class="lf">${verdict}</div>
         ${this.seal.hash ? `<div class="sealv">Police plan locked before you moved · proof ${this.seal.hash.slice(0, 12)} · “${this.seal.text.split('|')[0]}”</div>` : ''}</div>
-        <button class="go" data-key="Enter">${r.job >= JOBS ? 'ENTER · FINISH THE NIGHT' : `ENTER · BANK ${r.job + 1} OF ${JOBS}`}</button></div>`;
+        ${cards || `<button class="go" data-key="Enter">${r.job >= JOBS ? 'ENTER · FINISH THE NIGHT' : `ENTER · BANK ${r.job + 1} OF ${JOBS}`}</button>`}</div>`;
       this.panel.classList.add('show');
       this.focusPanel();
       this.sound.silence();
       const go = (e: KeyboardEvent) => {
-        if (e.code !== 'Enter' && e.code !== 'Space') return;
+        const dk = /^(Digit|Numpad)([1-3])$/.exec(e.code);
+        if (!dk && e.code !== 'Enter' && e.code !== 'Space') return;
+        if (dk && !this.offered.length) return;
+        if (this.offered.length) {
+          // a number, a click on a card, or Enter on the card that has focus (else the first)
+          const focused = (document.activeElement as HTMLElement | null)?.closest<HTMLElement>('[data-pick]');
+          const i = dk ? Number(dk[2]) - 1 : focused ? Number(focused.dataset.pick) : 0;
+          const c = this.offered[i];
+          if (!c) return;
+          this.crew.push(c.id);
+          this.mods = mods(this.crew);
+          this.offered = [];
+          this.announce(`${c.name} hired. ${c.does}`);
+        }
         removeEventListener('keydown', go);
         this.panel.classList.remove('show');
         if (r.job >= JOBS) {
@@ -1424,7 +1456,7 @@ export class Heat {
           return;
         }
         r.job++;
-        this.player.hp = Math.min(100, this.player.hp + 40);
+        this.player.hp = Math.min(100, this.player.hp + this.mods.repair);
         this.view.player.dmg?.repair(0.45); // the garage knocks the worst of it out
         this.startJob();
       };
@@ -1561,7 +1593,7 @@ export class Heat {
     const right = done.filter((l) => l.prior.indexOf(Math.max(...l.prior)) === l.exit).length;
     // how it read you, bank by bank: its sealed guess, how sure, why, and what you did
     const night = r.log.length
-      ? `<div class="night"><div class="lh">HOW IT READ YOU TONIGHT</div><div class="nb-row">${r.log
+      ? `<div class="night"><div class="lh">HOW IT READ YOU TONIGHT${this.crew.length ? ` · CREW: ${this.crew.map((id) => CREW.find((c) => c.id === id)!.name).join(', ')}` : ''}</div><div class="nb-row">${r.log
           .map((l) => {
             const g = l.prior.indexOf(Math.max(...l.prior)) as Exit;
             const hit = l.exit === g;
@@ -1706,6 +1738,7 @@ export class Heat {
 
   private hudJob() {
     (this.hud.querySelector('.h-job') as HTMLElement).textContent = `BANK ${this.r.job} OF ${JOBS} · BANKED`;
+    (this.hud.querySelector('.h-crew') as HTMLElement).textContent = this.crew.length ? `CREW · ${this.crew.map((id) => CREW.find((c) => c.id === id)!.name).join(' · ')}` : '';
     const lit = this.stars;
     this.hud.querySelectorAll('.h-heat i').forEach((el, i) => el.classList.toggle('on', i < lit));
     (this.hud.querySelector('.h-heatl b') as HTMLElement).textContent = ROMAN[lit] ?? '';
@@ -1763,11 +1796,11 @@ export class Heat {
     if (this.phase === 'chase') {
       const top = this.live.indexOf(Math.max(...this.live));
       const tp = this.live[top]!;
-      if (this.readTop !== -1 && top !== this.readTop && this.lostT <= SIGHT_LOST) this.recalcT = 0.9;
+      if (this.readTop !== -1 && top !== this.readTop && this.lostT <= this.mods.sightLost) this.recalcT = 0.9;
       this.readTop = top;
       this.recalcT -= dt;
       const fooled = this.bit && this.sent.length > 0 && !this.sent.includes(top as Exit);
-      const blind = this.lostT > SIGHT_LOST;
+      const blind = this.lostT > this.mods.sightLost;
       (read.querySelector('.rx') as HTMLElement).textContent = EXIT_NAMES[top]!;
       (read.querySelector('.rp') as HTMLElement).textContent = `${Math.round(tp * 100)}%`;
       (read.querySelector('.rc') as HTMLElement).textContent = fooled
@@ -1804,7 +1837,7 @@ export class Heat {
     const vis = this.hud.querySelector('.h-vis') as HTMLElement;
     vis.classList.toggle('show', this.phase === 'chase');
     if (this.phase === 'chase') {
-      const st = this.pitWarn !== 0 && this.lostT === 0 && this.ghostT <= 0 ? 'pit' : this.ghostT > 0 ? 'ghost' : this.lostT > GONE ? 'gone' : this.lostT > SIGHT_LOST ? 'hid' : this.lostT > 0 ? 'slip' : 'seen';
+      const st = this.pitWarn !== 0 && this.lostT === 0 && this.ghostT <= 0 ? 'pit' : this.ghostT > 0 ? 'ghost' : this.lostT > GONE ? 'gone' : this.lostT > this.mods.sightLost ? 'hid' : this.lostT > 0 ? 'slip' : 'seen';
       vis.className = `h-vis show ${st}`;
       vis.innerHTML =
         st === 'pit'
@@ -1812,14 +1845,14 @@ export class Heat {
           : st === 'seen'
           ? '<i></i>POLICE CAN SEE YOU'
           : st === 'slip'
-            ? `<i></i>BREAKING SIGHT · ${(SIGHT_LOST - this.lostT).toFixed(1)}`
+            ? `<i></i>BREAKING SIGHT · ${(this.mods.sightLost - this.lostT).toFixed(1)}`
             : st === 'hid'
               ? `<i></i>OUT OF SIGHT · LOST IN ${(GONE - this.lostT).toFixed(1)}`
               : st === 'gone'
                 ? '<i></i>THEY LOST YOU · BAG ON HOLD'
                 : '<i></i>GHOST · INVISIBLE';
     }
-    read.classList.toggle('blind', this.phase === 'chase' && this.lostT > SIGHT_LOST);
+    read.classList.toggle('blind', this.phase === 'chase' && this.lostT > this.mods.sightLost);
 
     // speed lines
     const g = this.lines.getContext('2d')!;
@@ -2337,7 +2370,7 @@ export class Heat {
         g.stroke();
       }
     }
-    if (this.phase === 'chase' && this.lostT > SIGHT_LOST) {
+    if (this.phase === 'chase' && this.lostT > this.mods.sightLost) {
       // where the police think you are
       g.strokeStyle = '#ffb070';
       g.lineWidth = 1.5;

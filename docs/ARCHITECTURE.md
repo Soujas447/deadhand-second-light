@@ -25,6 +25,7 @@ flowchart LR
     SO[sound.ts<br/>engine · siren · radio chain · mix]
     RA[radio.ts<br/>fixed line list → ElevenLabs files]
     AC[access.ts<br/>settings · key remap · controller]
+    CR[crew.ts<br/>8 hires · offer 3 · mods]
   end
   BR -- predict: sealed plan before you move --> HE
   HE -- what police can see --> MI
@@ -36,6 +37,8 @@ flowchart LR
   HE --> SO
   RA --> HE
   AC --> HE
+  CR -- mods: sight, armor, nitro, bait --> HE
+  CR -- settle, blindBluff --> MI
   SC --> DM
 ```
 
@@ -49,13 +52,15 @@ flowchart LR
 
 The mind decides on its belief and shows a smoothed copy, so the screen reads like a mind changing while decisions never lag (a regression test covers this: `tests/mind.test.ts`). Before each bank, `brain.explain` gives the idea it trusts most and the evidence in plain words; the game shows it, logs it per bank, and the end screen shows how its read changed over the night.
 
+**The crew.** `crew.ts` is data plus two pure functions: `offer(hired, rng)` gives three unhired specialists (at least one works on the AI) and `mods(crew)` folds the hires into one `Mods` record. The game reads only `Mods`; AI hires reach the mind as constructor options (`settle` delays the live read, `blindBluff` gives it an empty bluff file), so the mind still never knows the crew exists. Tested in `tests/crew.test.ts`, including that STATIC really stops a habitual faker being called.
+
 **Contracts.** `HeatMemory` (brain.ts) is the only thing kept between visits (localStorage, validated on load; new fields are optional so old files still load). `MindEvent` (mind.ts) is the only way live decisions reach the game. `Access` (access.ts) is validated field by field on load.
 
 **Measured, not claimed.** `scripts/heat-eval.ts` (roadblocks vs random police) and `scripts/bluff-eval.ts` (bluff-aware vs plain read) play SIMULATED drivers through the real brain; results in `docs/HEAT_EVAL.md` and `docs/bluff-eval.md`.
 
 **Performance.** `scene.ts` has a 9-step quality ladder (mirror cars and resolution, grade extras, mirror off, then render resolution). `main.ts` runs a two-way frame governor over 1.5 s windows, with a one-minute ceiling after a failed step up so it does not flicker. Far cars drop their detail parts and leave the mirror.
 
-**Tests.** `tests/heat.test.ts`, `bluff.test.ts`, `explain.test.ts`, `mind.test.ts`, `damage.test.ts`, `access.test.ts`.
+**Tests.** `tests/heat.test.ts`, `bluff.test.ts`, `explain.test.ts`, `mind.test.ts`, `crew.test.ts`, `damage.test.ts`, `access.test.ts`.
 
 ## The classic duel
 

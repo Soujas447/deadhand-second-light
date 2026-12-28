@@ -1,4 +1,4 @@
-import { liveRead, readBluff, type Dist4, type HeatMemory } from './brain';
+import { emptyMemory, liveRead, readBluff, type Dist4, type HeatMemory } from './brain';
 import { EXITS, type Exit } from './city';
 
 /**
@@ -52,12 +52,19 @@ export class PoliceMind {
   sent: Exit[] = [];
   private lookT = 0;
   private t = 0;
+  /** seconds after the alarm before it reads you (your crew can delay it) */
+  private readonly settle: number;
+  /** what its bluff read draws on: your file, or nothing when your crew wiped it */
+  private readonly bluffMem: HeatMemory;
 
   constructor(
     readonly mem: HeatMemory,
     readonly prior: Dist4,
+    opts: { settle?: number; blindBluff?: boolean } = {},
   ) {
     this.live = [...prior] as Dist4;
+    this.settle = SETTLE + (opts.settle ?? 0);
+    this.bluffMem = opts.blindBluff ? emptyMemory() : mem;
   }
 
   /** Between chases: no read, nothing sent. */
@@ -78,16 +85,20 @@ export class PoliceMind {
     const geo = liveRead(this.prior, sight.x, sight.z, sight.vx, sight.vz);
     this.geo = this.geo.map((v, i) => v * 0.6 + geo[i]! * 0.4) as Dist4;
     const gTop = this.geo.indexOf(Math.max(...this.geo)) as Exit;
-    if (this.looked === -1 && chaseT >= SETTLE) {
+    if (this.looked === -1 && chaseT >= this.settle) {
       this.lookT = this.geo[gTop]! > COMMIT ? this.lookT + READ_EVERY : 0;
       if (this.lookT >= COMMIT_TIME) this.looked = gTop;
     }
-    const fresh = readBluff(this.geo, this.mem, this.looked);
+    const fresh = readBluff(this.geo, this.bluffMem, this.looked);
     // smoothed for the screen only, so the panel reads like a mind changing, not flicker.
     // Decisions use the belief itself: deciding on the smoothed copy lags a step, and once sent a
     // car to the exit it was about to call a bluff on, then "bit" on its own change of mind.
     this.live = this.live.map((v, i) => v * 0.6 + fresh[i]! * 0.4) as Dist4;
-    if (chaseT < SETTLE) return out;
+    if (chaseT < this.settle) {
+      // not reading you yet: the panel holds its sealed plan
+      this.live = [...this.prior] as Dist4;
+      return out;
+    }
 
     const top = fresh.indexOf(Math.max(...fresh)) as Exit;
     const L = this.looked;

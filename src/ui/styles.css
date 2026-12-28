@@ -699,3 +699,22 @@ body.dh-calm-lights .heat-menu .mkeys button.kb.wait { animation: none; }
 .heat-panel .nb-c.hit i { color: #ff6a6a; }
 .heat-panel .nb-c.miss i { color: var(--gold); }
 .heat-panel .nb-c.caught i { color: var(--steel); }
+/* THE CREW: hire one after each bank */
+.heat-panel .hjob .crew { margin: 1.2em auto 0; max-width: none; width: min(780px, 96vw); margin-left: 50%; transform: translateX(-50%); }
+.heat-panel .crew .lh { font-family: var(--cine); font-size: 11px; letter-spacing: 0.36em; color: var(--gold); margin-bottom: 10px; }
+.heat-panel .crew .cards { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
+.heat-panel .crew .hire { pointer-events: auto; cursor: pointer; position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; width: 236px; min-height: 150px; padding: 14px 16px 16px; text-align: left; background: rgba(255,255,255,0.04); border: 1px solid rgba(233,227,214,0.28); color: var(--bone); font-family: var(--cond); letter-spacing: 0.04em; transition: border-color 0.2s, background 0.2s, transform 0.2s; }
+.heat-panel .crew .hire:hover, .heat-panel .crew .hire:focus-visible { border-color: var(--gold); background: rgba(217,183,121,0.14); outline: 2px solid var(--gold); outline-offset: 2px; transform: translateY(-2px); }
+.heat-panel .crew .hire kbd { position: absolute; top: 10px; right: 12px; font-family: var(--cond); font-size: 12px; border: 1px solid rgba(233,227,214,0.4); padding: 1px 7px; color: var(--gold); }
+.heat-panel .crew .hire b { font-family: var(--cine); font-weight: 800; font-size: 18px; letter-spacing: 0.14em; color: #fff; }
+.heat-panel .crew .hire small { font-size: 10.5px; letter-spacing: 0.3em; text-transform: uppercase; color: var(--steel); }
+.heat-panel .crew .hire span { font-size: 13.5px; line-height: 1.4; color: var(--bone); margin-top: 4px; }
+.heat-panel .crew .hire em { margin-top: auto; padding-top: 8px; font-style: normal; font-size: 10px; letter-spacing: 0.3em; color: #ff6a6a; }
+.heat-panel .crew .hire.ai { border-color: rgba(212,32,46,0.45); }
+.heat-hud .h-crew { margin-top: 6px; font-family: var(--cond); font-size: 10.5px; letter-spacing: 0.26em; color: var(--gold); text-shadow: 0 1px 4px #000; max-width: 360px; }
+.heat-panel .crew .hire.go { animation: none; margin: 0; min-height: 0; padding: 12px 16px 14px; letter-spacing: 0.04em; font-size: 13px; font-weight: 400; align-self: stretch; }
+.heat-panel .hjob.hiring .score { font-size: clamp(38px, 8vh, 72px); margin: 0.1em 0; }
+.heat-panel .hjob.hiring .learned { margin-top: 0.8em; }
+.heat-panel .hjob.hiring .learned .bar { padding: 1px 0; }
+.heat-panel .hjob.hiring .crew { margin-top: 0.8em; }
+@media (max-height: 760px) { .heat-panel .hjob.hiring .sealv { display: none; } .heat-panel .hjob.hiring .garage { margin-top: 0.3em; } .heat-panel .crew .hire span { font-size: 12.5px; } }
