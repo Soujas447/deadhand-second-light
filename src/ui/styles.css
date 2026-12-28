@@ -665,3 +665,9 @@ body.dh-calm-lights .heat-menu .mkeys button.kb.wait { animation: none; }
 .heat-menu .mkeys .alt { margin-left: 8px; font-size: 12px; color: var(--steel); }
 .heat-menu .bindmsg { min-height: 1.4em; margin-top: 10px; font-size: 13px; color: var(--gold); }
 .heat-menu .kreset { margin-top: 8px; font-size: 11px; padding: 8px 16px; min-height: 40px; }
+
+/* faded-out screens are hidden for screen readers too, once the fade ends */
+.arcade-panel { visibility: hidden; transition: opacity 0.5s ease, visibility 0s linear 0.5s; }
+.arcade-panel.show { visibility: visible; transition: opacity 0.5s ease, visibility 0s; }
+.heat-hud { visibility: hidden; transition: opacity 0.6s ease, visibility 0s linear 0.6s; }
+.heat-hud.show { visibility: visible; transition: opacity 0.6s ease, visibility 0s; }

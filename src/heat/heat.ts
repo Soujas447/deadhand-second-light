@@ -223,6 +223,7 @@ export class Heat {
   private acc: Access = loadAccess();
   private paused = false;
   private menu = document.createElement('div');
+  private sr = document.createElement('div');
   private menuOpen = false;
   private menuMode: 'pause' | 'settings' = 'pause';
   private pad = { on: false, steer: 0, throttle: 0, brake: 0 };
@@ -259,8 +260,9 @@ export class Heat {
       <div class="h-vis"></div>
       <div class="h-call"></div>
       <div class="h-seal"></div>
-      <button class="h-pause" data-act="pause" aria-label="Pause and settings (Esc)"><i></i><i></i><span>ESC</span></button>
-      <div class="sr-only" role="status" aria-live="polite" data-sr="polite"></div>
+      <button class="h-pause" data-act="pause" aria-label="Pause and settings (Esc)"><i></i><i></i><span>ESC</span></button>`;
+    // live regions live outside the HUD: the HUD is hidden on the title and end screens, and a hidden region is silent
+    this.sr.innerHTML = `<div class="sr-only" role="status" aria-live="polite" data-sr="polite"></div>
       <div class="sr-only" role="alert" aria-live="assertive" data-sr="urgent"></div>`;
     this.lines.className = 'h-lines';
     this.map.className = 'h-map';
@@ -269,7 +271,9 @@ export class Heat {
     this.hud.append(this.map);
     this.panel.className = 'arcade-panel heat-panel';
     this.menu.className = 'arcade-panel heat-panel heat-menu';
-    root.append(this.hud, this.panel, this.menu);
+    // the other modes' overlay pieces sit in the same root, faded out: keep them away from screen readers
+    for (const c of root.children) c.setAttribute('aria-hidden', 'true');
+    root.append(this.hud, this.panel, this.menu, this.sr);
     // every "ENTER · ..." on a screen is a button too (mouse, touch, controller)
     this.panel.addEventListener('click', (e) => {
       const b = (e.target as HTMLElement).closest<HTMLElement>('[data-key],[data-act]');
@@ -1869,13 +1873,16 @@ export class Heat {
       this.keys.clear();
       this.sound.pause(true);
     }
+    this.menu.classList.add('show'); // first: a hidden button cannot take focus
     this.drawMenu('');
-    this.menu.classList.add('show');
   }
 
   private closeMenu() {
     this.menuOpen = false;
     this.menu.classList.remove('show');
+    // focus goes back to the screen behind (or off the menu, mid-run)
+    if (this.panel.classList.contains('show')) this.focusPanel();
+    else (document.activeElement as HTMLElement | null)?.blur();
     if (this.paused) {
       this.paused = false;
       this.sound.pause(false);
@@ -1938,7 +1945,7 @@ export class Heat {
 
   /** Screen readers: big moments, the radio, prediction changes, and danger. */
   private announce(text: string, urgent = false) {
-    const el = this.hud.querySelector<HTMLElement>(`[data-sr="${urgent ? 'urgent' : 'polite'}"]`);
+    const el = this.sr.querySelector<HTMLElement>(`[data-sr="${urgent ? 'urgent' : 'polite'}"]`);
     if (!el) return;
     const plain = text.replace(/<small>/g, '. ').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
     el.textContent = '';
