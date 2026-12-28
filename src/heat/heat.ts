@@ -1556,7 +1556,16 @@ export class Heat {
     const bust = this.hud.querySelector('.h-bust') as HTMLElement;
     bust.classList.toggle('show', this.bust > 0.05);
     (bust.querySelector('i') as HTMLElement).style.width = `${Math.min(100, (this.bust / BUST_TIME) * 100)}%`;
-    if (this.bust > 0.05) (bust.querySelector('span') as HTMLElement).textContent = `MOVE! · BUSTED IN ${Math.max(0, BUST_TIME - this.bust).toFixed(1)}`;
+    if (this.bust > 0.05) (bust.querySelector('span') as HTMLElement).textContent = `MOVE · ${Math.max(0, BUST_TIME - this.bust).toFixed(1)}s`;
+    // the bust bar is in the corner, but your eyes are on the road: say it where you look
+    const obj = this.hud.querySelector('.h-obj') as HTMLElement;
+    if (this.bust > 0.3 && this.phase === 'chase') {
+      obj.classList.add('alert');
+      obj.textContent = `KEEP MOVING · BUSTED IN ${Math.max(0, BUST_TIME - this.bust).toFixed(1)}`;
+    } else if (obj.classList.contains('alert')) {
+      obj.classList.remove('alert');
+      obj.textContent = this.objText;
+    }
     this.hud.classList.toggle('chase', this.phase === 'chase');
 
     const read = this.hud.querySelector('.h-read') as HTMLElement;
@@ -1685,8 +1694,12 @@ export class Heat {
     }, ms);
   }
 
+  private objText = '';
   private objective(t: string) {
-    (this.hud.querySelector('.h-obj') as HTMLElement).textContent = t;
+    this.objText = t;
+    const el = this.hud.querySelector('.h-obj') as HTMLElement;
+    el.classList.remove('alert');
+    el.textContent = t;
   }
 
   private drawMap() {
