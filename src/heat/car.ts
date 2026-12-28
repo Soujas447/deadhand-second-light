@@ -15,6 +15,8 @@ export interface Car {
   maxSpeed: number;
   accel: number;
   grip: number;
+  /** extra yaw rate (rad/s) from a hit, e.g. a PIT; decays */
+  spin?: number;
 }
 
 export interface Drive {
@@ -59,7 +61,13 @@ export function stepCar(c: Car, d: Drive, dt: number): number {
   const yaw = d.steer * 2.5 * Math.min(1, sp / 7) * (1 / (1 + sp / 55)) * (d.handbrake ? 1.45 : 1);
   c.a += yaw * Math.sign(fwd || 1) * dt;
 
-  const grip = d.handbrake ? 1.3 : c.grip;
+  let grip = d.handbrake ? 1.3 : c.grip;
+  if (c.spin) {
+    c.a += c.spin * dt;
+    c.spin *= Math.exp(-2.4 * dt);
+    if (Math.abs(c.spin) > 0.8) grip = Math.min(grip, 1.6);
+    if (Math.abs(c.spin) < 0.05) c.spin = 0;
+  }
   lat *= Math.exp(-grip * dt);
 
   const nfx = Math.sin(c.a);

@@ -195,3 +195,25 @@ describe('heat police sight', () => {
     expect(lineClear(S, S + 30, S + 30, S, 0.5)).toBe(false);
   });
 });
+
+describe('heat PIT', () => {
+  it('a spin turns the car and dies away', () => {
+    const c = makeCar(0, 0, 0);
+    c.vz = 25;
+    c.spin = -4;
+    for (let i = 0; i < 120; i++) stepCar(c, { throttle: 0, brake: 0, steer: 0, handbrake: false }, 1 / 60);
+    expect(c.a).toBeLessThan(-1.2);
+    expect(Math.abs(c.spin ?? 0)).toBeLessThan(0.5);
+  });
+  it('a PIT car steers for your rear corner, not your centre', () => {
+    const cop = makeCop(1, 2.6, -6, 0, 50);
+    cop.car.vz = 28;
+    cop.role = 'pit';
+    const pit = copDrive(cop, 0, 0, 0, 26, 1 / 60);
+    cop.role = 'chase';
+    const tail = copDrive(cop, 0, 0, 0, 26, 1 / 60);
+    // both steer toward you; the PIT car aims beside your tail so it turns in less
+    expect(Math.sign(pit.steer)).toBe(Math.sign(tail.steer));
+    expect(Math.abs(pit.steer)).toBeLessThan(Math.abs(tail.steer));
+  });
+});

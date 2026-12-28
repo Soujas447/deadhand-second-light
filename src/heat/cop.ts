@@ -20,13 +20,15 @@ export interface Cop {
   /** seconds until it is back in the chase after a wreck; 0 = active */
   wrecked: number;
   parked: boolean;
+  /** pack tactic: chase = tail you, pit = go for your rear corner, cut = block the crossing ahead */
+  role: 'chase' | 'pit' | 'cut';
 }
 
 export function makeCop(id: number, x: number, z: number, a: number, top: number): Cop {
   const car = makeCar(x, z, a, top, 24);
   car.grip = 8;
   const n = nodeOf(x, z);
-  return { id, car, wp: n, prev: n, goal: null, stuck: 0, reverse: 0, wrecked: 0, parked: false };
+  return { id, car, wp: n, prev: n, goal: null, stuck: 0, reverse: 0, wrecked: 0, parked: false, role: 'chase' };
 }
 
 const BLOCKS = blocks();
@@ -103,6 +105,18 @@ export function copDrive(cop: Cop, px: number, pz: number, pvx: number, pvz: num
     const lead = Math.min(0.9, d / 50);
     tx = px + pvx * lead;
     tz = pz + pvz * lead;
+    const ps = Math.hypot(pvx, pvz);
+    if (cop.role === 'pit' && d < 18 && ps > 8) {
+      // PIT: line up on your rear corner (the side it is already on) and steer into it
+      const fx = pvx / ps;
+      const fz = pvz / ps;
+      const lat = (c.x - px) * fz - (c.z - pz) * fx;
+      const side = lat >= 0 ? 1 : -1;
+      const along = (c.x - px) * fx + (c.z - pz) * fz;
+      const inward = along > -3 ? 0.6 : 1.7; // alongside: tuck in; behind: line up first
+      tx = px + pvx * 0.25 - fx * 1.6 + fz * side * inward;
+      tz = pz + pvz * 0.25 - fz * 1.6 - fx * side * inward;
+    }
     cop.wp = nodeOf(c.x, c.z);
   } else {
     const gx = cop.goal ? cop.goal.x : px;

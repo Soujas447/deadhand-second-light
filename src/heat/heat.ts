@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { emptyMemory, habitLines, isMemory, learn, liveRead, placeRoadblocks, predict, type Dist4, type HeatMemory } from './brain';
 import { collideBoxes, collideCars, forwardSpeed, makeCar, speed, stepCar, type Car, type Drive } from './car';
-import { EXITS, EXIT_NAMES, G, S, SIZE, bankSpots, barrierBox, blocks, escapedVia, exitOrder, onRoad, walls, type Box, type Exit } from './city';
+import { EXITS, EXIT_NAMES, G, S, SIZE, bankSpots, barrierBox, blocks, escapedVia, nodeOf, exitOrder, onRoad, walls, type Box, type Exit } from './city';
 import { copDrive, lineClear, makeCop, type Cop } from './cop';
 import { HeatScene } from './scene';
 import { HeatSound } from './sound';
@@ -96,6 +96,7 @@ interface Run {
   score: number;
   bag: number;
   copsDown: number;
+  pits: number;
   smashed: number;
   nearMisses: number;
   outsmarted: number;
@@ -168,6 +169,11 @@ export class Heat {
   private chain = 0;
   private chainT = 0;
   private chainBest = 0;
+  /** PACK TACTICS: roles are re-dealt a few times a second */
+  private tacT = 0;
+  private pitCool = 0;
+  /** a PIT car is lined up on your rear corner: -1 left, 1 right, 0 none */
+  private pitWarn = 0;
   /** What the police believe: your last seen position and speed. They chase this, not you. */
   private known = { x: 0, z: 0, vx: 0, vz: 0 };
   /** seconds since any unit (or the helicopter) saw you */
@@ -232,7 +238,7 @@ export class Heat {
   }
 
   private freshRun(): Run {
-    return { job: 1, score: 0, bag: 0, copsDown: 0, smashed: 0, nearMisses: 0, outsmarted: 0, baited: 0, drifts: 0, calls: 0, log: [] };
+    return { job: 1, score: 0, bag: 0, copsDown: 0, pits: 0, smashed: 0, nearMisses: 0, outsmarted: 0, baited: 0, drifts: 0, calls: 0, log: [] };
   }
 
   setResolutionScale(s: number) {
@@ -769,9 +775,79 @@ export class Heat {
     this.sound.fx.read();
   }
 
+  /**
+   * Pack tactics. From two stars the nearest car that can see you goes for a
+   * PIT on your rear corner. From three stars a second car races to the
+   * crossing two blocks ahead of you and waits there across the road.
+   * Hidden or ghosted, nobody is given a tactic.
+   */
+  private updateTactics(dt: number) {
+    const p = this.player;
+    this.pitCool -= dt;
+    this.pitWarn = 0;
+    const ps = speed(p);
+    const live = this.cops.filter((c) => c.wrecked <= 0 && !c.parked);
+    if (ps > 8) {
+      const fx = p.vx / ps;
+      const fz = p.vz / ps;
+      for (const c of live) {
+        if (c.role !== 'pit') continue;
+        const dx = c.car.x - p.x;
+        const dz = c.car.z - p.z;
+        const along = dx * fx + dz * fz;
+        const lat = dx * fz - dz * fx;
+        if (along < 1 && along > -9 && Math.abs(lat) > 0.8 && Math.abs(lat) < 6) this.pitWarn = lat > 0 ? 1 : -1;
+      }
+    }
+    this.tacT -= dt;
+    if (this.tacT > 0) return;
+    this.tacT = 0.4;
+    const hidden = this.lostT > SIGHT_LOST || this.ghostT > 0;
+    for (const c of live) {
+      if (c.role === 'pit') c.role = 'chase';
+      if (c.role !== 'cut') continue;
+      const g = c.goal;
+      const ahead = g && ps > 6 && ((g.x - p.x) * p.vx + (g.z - p.z) * p.vz) / ps > 12;
+      if (!g || hidden || !ahead) {
+        c.role = 'chase';
+        if (!this.searching.has(c.id)) c.goal = null;
+      }
+    }
+    if (hidden) return;
+    const dist = (c: Cop) => Math.hypot(c.car.x - p.x, c.car.z - p.z);
+    const chasers = live.filter((c) => !c.goal).sort((a, b) => dist(a) - dist(b));
+    const lead = chasers[0];
+    if (this.stars >= 2 && this.pitCool <= 0 && lead && dist(lead) < 30) lead.role = 'pit';
+    if (this.stars >= 3 && ps > 12 && chasers.length >= 3 && !live.some((c) => c.role === 'cut')) {
+      const xAxis = Math.abs(p.vx) > Math.abs(p.vz);
+      const [i, j] = nodeOf(p.x, p.z);
+      const ni = xAxis ? i + 2 * Math.sign(p.vx) : i;
+      const nj = xAxis ? j : j + 2 * Math.sign(p.vz);
+      if (ni < 0 || nj < 0 || ni > G || nj > G) return;
+      const gx = ni * S;
+      const gz = nj * S;
+      const mine = Math.hypot(gx - p.x, gz - p.z);
+      let best: Cop | null = null;
+      let bd = mine * 1.25;
+      for (const c of chasers.slice(1)) {
+        const d = Math.hypot(gx - c.car.x, gz - c.car.z);
+        if (d < bd) {
+          bd = d;
+          best = c;
+        }
+      }
+      if (best) {
+        best.role = 'cut';
+        best.goal = { x: gx, z: gz };
+        this.slam('CUT-OFF AHEAD<small>A UNIT IS RACING TO THE NEXT CROSSING</small>', 'r', true);
+      }
+    }
+  }
+
   private updateCops(dt: number) {
     const p = this.player;
     let nearest = Infinity;
+    this.updateTactics(dt);
     for (const cop of this.cops) {
       const c = cop.car;
       if (cop.wrecked > 0) {
@@ -813,6 +889,22 @@ export class Heat {
         }
       }
       const rel = this.ghostT > 0 ? 0 : collideCars(p, c);
+      if (rel > 1.5 && cop.role === 'pit' && this.pitCool <= 0 && speed(p) > 14) {
+        // a clean hit on your rear corner turns you round
+        const fx = Math.sin(p.a);
+        const fz = Math.cos(p.a);
+        const along = (c.x - p.x) * fx + (c.z - p.z) * fz;
+        const lat = (c.x - p.x) * fz - (c.z - p.z) * fx;
+        if (along < 0.6 && Math.abs(lat) > 0.6) {
+          p.spin = -Math.sign(lat) * (3.4 + this.stars * 0.35);
+          this.pitCool = 7;
+          cop.role = 'chase';
+          this.r.pits++;
+          this.breakChain();
+          this.shake = Math.min(1.4, this.shake + 0.7);
+          this.slam('PIT!<small>THEY SPUN YOU · DON\'T LET A CAR SIT ON YOUR REAR CORNER</small>', 'r');
+        }
+      }
       if (rel > 4) {
         p.hp -= Math.max(0, rel - 6) * 0.7;
         c.hp -= (rel - 4) * 1.6;
@@ -1293,10 +1385,12 @@ export class Heat {
     const vis = this.hud.querySelector('.h-vis') as HTMLElement;
     vis.classList.toggle('show', this.phase === 'chase');
     if (this.phase === 'chase') {
-      const st = this.ghostT > 0 ? 'ghost' : this.lostT > GONE ? 'gone' : this.lostT > SIGHT_LOST ? 'hid' : this.lostT > 0 ? 'slip' : 'seen';
+      const st = this.pitWarn !== 0 && this.lostT === 0 && this.ghostT <= 0 ? 'pit' : this.ghostT > 0 ? 'ghost' : this.lostT > GONE ? 'gone' : this.lostT > SIGHT_LOST ? 'hid' : this.lostT > 0 ? 'slip' : 'seen';
       vis.className = `h-vis show ${st}`;
       vis.innerHTML =
-        st === 'seen'
+        st === 'pit'
+          ? `<i></i>PIT ${this.pitWarn > 0 ? 'RIGHT ▶' : '◀ LEFT'} · BRAKE OR SWERVE`
+          : st === 'seen'
           ? '<i></i>POLICE CAN SEE YOU'
           : st === 'slip'
             ? `<i></i>BREAKING SIGHT · ${(SIGHT_LOST - this.lostT).toFixed(1)}`
