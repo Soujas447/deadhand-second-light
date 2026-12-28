@@ -47,6 +47,8 @@ function mulberry32(seed: number): () => number {
 const BUST_TIME = 1.8;
 /** out of sight this long: the police only have a guess */
 const SIGHT_LOST = 2.5;
+/** seconds to land the next stunt and keep the chain alive */
+const CHAIN_TIME = 4;
 /** out of sight this long: they have lost you, and spread to the exits they predict */
 const GONE = 8;
 const CIVS = 22;
@@ -162,6 +164,10 @@ export class Heat {
   private callOpen = false;
   /** daily heist: same seed for everyone today, a fresh police file, its own best */
   private daily = false;
+  /** STUNT CHAIN: stunts within CHAIN_TIME of each other stack a cash multiplier; a hard crash breaks it */
+  private chain = 0;
+  private chainT = 0;
+  private chainBest = 0;
   /** What the police believe: your last seen position and speed. They chase this, not you. */
   private known = { x: 0, z: 0, vx: 0, vz: 0 };
   /** seconds since any unit (or the helicopter) saw you */
@@ -180,7 +186,7 @@ export class Heat {
     this.view.onThunder = (d, p) => this.sound.thunder(d, p);
     this.hud.className = 'heat-hud';
     this.hud.innerHTML = `
-      <div class="h-tl"><div class="h-job">JOB 01</div><div class="h-score">$0</div><div class="h-bag"></div></div>
+      <div class="h-tl"><div class="h-job">JOB 01</div><div class="h-score">$0</div><div class="h-bag"></div><div class="h-chain"><b></b><i><u></u></i></div></div>
       <div class="h-tr"><div class="h-heat">${'<i></i>'.repeat(5)}</div><div class="h-heatl">HEAT</div></div>
       <div class="h-radio"><b>DEADHAND · POLICE AI</b><span></span></div>
       <div class="h-read"><div class="rh">POLICE GUESS · YOUR EXIT</div>${EXITS.map((e) => `<div class="rr" data-e="${e.id}"><span>${e.name}</span><i><u></u></i><b>25%</b><em></em></div>`).join('')}<div class="rf">Trick them: drive toward one exit, then escape by another.</div></div>
@@ -258,7 +264,7 @@ export class Heat {
     const dailyBest = db.day === dayNo() && db.best > 0 ? `<div class="ab">DAILY HEIST #${dayNo()} · YOUR BEST TODAY <b>${money(db.best)}</b></div>` : '';
     this.panel.innerHTML = `<div class="atitle cine"><div class="ak">A DEADHAND STORY</div><h1>HEAT</h1>
       <p class="tag">The city's AI predicts every getaway. Make it wrong.</p>
-      <div class="rules"><div><b>1 · ROB</b><span>Follow the arrow to the bank.</span></div><div><b>2 · ESCAPE</b><span>Drive off the map by one of 4 exits: <em>Bridge</em>, <em>Tunnel</em>, <em>Docks</em> or <em>Highway</em>.</span></div><div><b>3 · TRICK THE POLICE</b><span>They only chase what they can see. Break their line of sight and they have to guess. Their guess is on your screen, so go the other way. They remember your habits.</span></div><div><b>4 · CALL YOUR SHOT</b><span>When the alarm goes off, press 1-4 to bet on your exit. Escape there and your cash doubles.</span></div><div><b>5 · GET GREEDY?</b><span>The bag grows while they chase you, and so do the police. Escape to keep it. Get caught and you lose it.</span></div></div>
+      <div class="rules"><div><b>1 · ROB</b><span>Follow the arrow to the bank.</span></div><div><b>2 · ESCAPE</b><span>Drive off the map by one of 4 exits: <em>Bridge</em>, <em>Tunnel</em>, <em>Docks</em> or <em>Highway</em>.</span></div><div><b>3 · TRICK THE POLICE</b><span>They only chase what they can see. Break their line of sight and they have to guess. Their guess is on your screen, so go the other way. They remember your habits.</span></div><div><b>4 · CALL YOUR SHOT</b><span>When the alarm goes off, press 1-4 to bet on your exit. Escape there and your cash doubles.</span></div><div><b>5 · GET GREEDY?</b><span>The bag grows while they chase you, and so do the police. Escape to keep it. Get caught and you lose it. Chain near misses, drifts and takedowns for up to ×3.</span></div></div>
       <div class="small">5 banks make a night. Rob all 5 without getting caught for a CLEAN NIGHT.</div>
       <div class="keys"><span>W A S D</span><span>SPACE</span><span>SHIFT</span><span>E</span></div><div class="small">drive · drift · nitro (full bar: tap for a shockwave) · GHOST: drive through anything for 3 s, once per job · R reset · M mute</div>
       ${studied}${dailyBest}<div class="go">ENTER · PLAY &nbsp; &nbsp; D · DAILY HEIST #${dayNo()}</div><div class="alt"><a href="?lanes">lane arcade</a> · <a href="?classic">classic duel</a></div>
@@ -294,6 +300,7 @@ export class Heat {
     this.mem.runs++;
     this.persist();
     this.r = this.freshRun();
+    this.chainBest = 0;
     this.shownScore = 0;
     this.player.hp = 100;
     this.view.sat = 0.85;
@@ -334,6 +341,8 @@ export class Heat {
     this.bust = 0;
     this.nitro = 0.6;
     this.r.bag = 0;
+    this.chain = 0;
+    this.chainT = 0;
     this.stars = 0;
     this.bit = false;
     this.phase = 'drive';
@@ -515,6 +524,10 @@ export class Heat {
     this.slip = stepCar(p, ctl, dt);
     const sp = speed(p);
 
+    if (this.chainT > 0) {
+      this.chainT -= dt;
+      if (this.chainT <= 0) this.chain = 0;
+    }
     // drift: slide + skid marks + smoke; cash and nitro for holding it
     const drifting = this.slip > 5 && sp > 14;
     if (drifting) {
@@ -522,10 +535,8 @@ export class Heat {
       this.nitro = Math.min(1, this.nitro + dt * 0.22);
     } else if (this.driftT > 0) {
       if (this.driftT > 0.8) {
-        const cash = Math.round(this.driftT * 350);
-        this.r.bag += cash;
         this.r.drifts++;
-        this.slam(`DRIFT ${this.driftT.toFixed(1)}s<small>+${money(cash)}</small>`, 'c', true);
+        this.stunt(this.driftT * 350, `DRIFT ${this.driftT.toFixed(1)}s`, 'c');
         this.view.burst(p.x, 0.8, p.z, 24 + Math.floor(this.driftT * 10), new THREE.Color(2.6, 0.5, 0.6), 0.8);
       }
       this.driftT = 0;
@@ -556,9 +567,8 @@ export class Heat {
         this.view.breakBarrier(bar.exit);
         p.hp -= 28;
         this.r.smashed++;
-        this.r.bag += 2000;
         this.view.burst(p.x, 1.2, p.z, 80, new THREE.Color(3, 1.6, 0.4), 1.5);
-        this.slam(`SMASHED THROUGH<small>+${money(2000)}</small>`, 'o');
+        this.stunt(2000, 'SMASHED THROUGH', 'o', false);
         this.shake = 1.2;
         this.slowT = 0.4;
         this.sound.fx.boom();
@@ -566,6 +576,7 @@ export class Heat {
         p.vz -= hit.nz * hit.speed * 1.2;
       } else if (hit.speed > 9) {
         p.hp -= (hit.speed - 9) * 0.9;
+        if (hit.speed > 16) this.breakChain();
         this.shake = Math.min(1.2, this.shake + hit.speed / 30);
         this.view.burst(hit.x, 1, hit.z, Math.min(40, 6 + Math.floor(hit.speed)), new THREE.Color(3, 1.8, 0.6));
         if (this.hitCool <= 0) {
@@ -598,9 +609,8 @@ export class Heat {
         const id = 10000 + idx;
         if ((this.nearCool.get(id) ?? 0) <= 0) {
           this.nearCool.set(id, 3);
-          this.r.bag += 100;
           this.nitro = Math.min(1, this.nitro + 0.1);
-          this.slam(`CLOSE CALL<small>+${money(100)}</small>`, 'c', true);
+          this.stunt(100, 'CLOSE CALL', 'c');
           if (Math.random() < 0.6) this.sound.honk();
         }
       }
@@ -663,6 +673,26 @@ export class Heat {
     this.radio(this.stars >= 5 ? RADIO.heat[2] : RADIO.heat[this.stars % 2]!);
     this.sound.fx.setWave(Math.min(6, this.stars + 1));
     this.sound.fx.glitch();
+  }
+
+  /** A stunt: pays base cash times the chain multiplier, and keeps the chain going. */
+  private stunt(base: number, title: string, cls: string, small = true): number {
+    this.chain++;
+    this.chainT = CHAIN_TIME;
+    this.chainBest = Math.max(this.chainBest, this.chain);
+    const mult = this.chainMult();
+    const cash = Math.round(base * mult);
+    this.r.bag += cash;
+    this.slam(`${title}<small>+${money(cash)}${mult > 1 ? ` · CHAIN ×${+mult.toFixed(2)}` : ''}</small>`, cls, small);
+    return cash;
+  }
+  private chainMult(): number {
+    return Math.min(3, 1 + 0.25 * Math.max(0, this.chain - 1));
+  }
+  private breakChain() {
+    if (this.chain >= 3) this.slam(`CHAIN BROKEN<small>×${+this.chainMult().toFixed(2)} LOST</small>`, 'r', true);
+    this.chain = 0;
+    this.chainT = 0;
   }
 
   /** E, once per job: for a few seconds you pass through cars and roadblocks and cannot be boxed in. */
@@ -796,9 +826,8 @@ export class Heat {
       if (c.hp <= 0 && cop.wrecked <= 0) {
         cop.wrecked = 9;
         this.r.copsDown++;
-        this.r.bag += 1000;
         this.nitro = Math.min(1, this.nitro + 0.3);
-        this.slam(`COP DOWN<small>+${money(1000)}</small>`, 'b');
+        this.stunt(1000, 'COP DOWN', 'b', false);
         this.radio(RADIO.copDown, true);
         this.view.burst(c.x, 1.5, c.z, 50, new THREE.Color(1.5, 1.2, 3), 1.2);
         this.sound.fx.boom();
@@ -809,9 +838,8 @@ export class Heat {
       if (cool <= 0 && d < 4.6 && rel === 0 && speed(p) > 26) {
         this.nearCool.set(cop.id, 2.5);
         this.r.nearMisses++;
-        this.r.bag += 250;
         this.nitro = Math.min(1, this.nitro + 0.15);
-        this.slam(`NEAR MISS<small>+${money(250)}</small>`, 'c', true);
+        this.stunt(250, 'NEAR MISS', 'c');
         this.view.burst(p.x, 1, p.z, 30, new THREE.Color(0.8, 1.2, 3), 0.9);
         this.sound.fx.success(Math.min(5, this.r.nearMisses));
       }
@@ -1087,7 +1115,7 @@ export class Heat {
       this.panel.innerHTML = `<div class="aover"><div class="ak">${this.daily ? `DAILY HEIST #${dayNo()} · ` : ''}${clean ? `ALL ${JOBS} BANKS. NEVER CAUGHT.` : why === 'BUSTED' ? 'THE POLICE GOT YOU' : 'YOUR CAR IS FINISHED'}</div><h2 class="why ${clean ? 'win' : ''}">${clean ? 'CLEAN NIGHT' : why}</h2>
         <div class="score" data-to="${r.score}">$0</div>${isBest ? '<div class="nb">NEW BEST</div>' : `<div class="ab">BEST <b>${money(bestNow)}</b></div>`}
         ${lost > 0 ? `<div class="lost">YOU LOST THE BAG · <b>${money(lost)}</b></div>` : ''}${clean ? `<div class="lost win">CLEAN NIGHT BONUS · <b>${money(25000)}</b></div>` : ''}
-        <div class="row"><span>BANKS <b>${escaped} / ${JOBS}</b></span><span>FAKED OUT <b>${r.baited}</b></span><span>SURPRISES <b>${r.outsmarted}</b></span><span>COPS DOWN <b>${r.copsDown}</b></span></div>
+        <div class="row"><span>BANKS <b>${escaped} / ${JOBS}</b></span><span>FAKED OUT <b>${r.baited}</b></span><span>SURPRISES <b>${r.outsmarted}</b></span><span>COPS DOWN <b>${r.copsDown}</b></span><span>BEST CHAIN <b>${this.chainBest}</b></span></div>
         <div class="learned"><div class="lh">THE POLICE FILE ON YOU</div>${lines.length ? lines.map((l) => `<div>${l}</div>`).join('') : '<div>Not enough escapes to read you yet. Every one goes in the file.</div>'}<div class="lf">${this.daily ? 'The daily heist starts every player with an empty file.' : 'They keep this file. Next run, they start where they left off.'}</div></div>
         <div class="bottom"><ol class="board">${board}</ol><button class="copy">Copy result</button></div>
         <div class="go">ENTER · RUN AGAIN</div><div class="alt"><a href="?lanes">lane arcade</a> · <a href="?classic">classic duel</a></div></div>`;
@@ -1223,6 +1251,12 @@ export class Heat {
     const bag = this.hud.querySelector('.h-bag') as HTMLElement;
     bag.classList.toggle('hot', this.phase === 'chase');
     bag.innerHTML = this.phase === 'chase' ? `<b>${money(this.r.bag)}</b> IN THE BAG · ESCAPE TO KEEP IT` : this.r.bag > 0 ? `${money(this.r.bag)} IN THE BAG` : '';
+    const ch = this.hud.querySelector('.h-chain') as HTMLElement;
+    ch.classList.toggle('show', this.chain >= 2 && (this.phase === 'chase' || this.phase === 'drive'));
+    if (this.chain >= 2) {
+      (ch.querySelector('b') as HTMLElement).textContent = `CHAIN ×${+this.chainMult().toFixed(2)} · ${this.chain} STUNTS`;
+      (ch.querySelector('u') as HTMLElement).style.width = `${(this.chainT / CHAIN_TIME) * 100}%`;
+    }
     (this.hud.querySelector('.h-spd') as HTMLElement).textContent = String(Math.round(speed(p) * 3.6));
     const hp = this.hud.querySelector('.h-hp i') as HTMLElement;
     hp.style.width = `${Math.max(0, p.hp)}%`;

@@ -565,3 +565,10 @@ body.arcade-on { cursor: crosshair; }
 @keyframes hvis { 50% { opacity: 0.35; } }
 .heat-hud .h-read.blind .rr { opacity: 0.55; }
 .heat-hud .h-read.blind .rh::after { content: ' · NO VISUAL'; color: #ffb070; }
+
+/* HEAT: stunt chain */
+.heat-hud .h-chain { margin-top: 10px; opacity: 0; transform: translateX(-8px); transition: opacity 0.25s, transform 0.25s; }
+.heat-hud .h-chain.show { opacity: 1; transform: none; }
+.heat-hud .h-chain b { display: block; font-family: var(--cine); font-size: 11px; letter-spacing: 0.3em; color: #8fd0ff; text-shadow: 0 0 12px rgba(80,160,255,0.6); }
+.heat-hud .h-chain i { display: block; width: 180px; height: 2px; margin-top: 6px; background: rgba(143,208,255,0.15); }
+.heat-hud .h-chain u { display: block; height: 100%; background: #8fd0ff; box-shadow: 0 0 8px #8fd0ff; }

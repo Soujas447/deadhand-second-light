@@ -10,6 +10,7 @@ The main mode is **DEADHAND: HEAT**. You rob five banks in one night. After each
 2. **Call your shot.** For the first 6.5 seconds of the chase, press **1–4** to bet on the exit you will use. Escape there and the cash pays **×2**.
 3. **Get greedy?** The **hot bag** fills while the chase lasts, faster with every heat star (one more star every 20 s, up to 5; each star adds a police car). Escape to bank it. Get busted or wrecked and you lose the bag.
 4. **Trick the police.** Head for one exit until they commit (**THEY BIT**: slow motion and a nitro refill), then switch. Fooling the sealed prediction (**OUTSMARTED**) and baiting the live units (**BAITED**) each pay ×1.5.
+   **Stunt chain:** near misses, drifts, close calls, smashed roadblocks and takedowns landed within 4 s of each other stack a cash multiplier (×1.25 per stunt, up to ×3). A hard crash breaks the chain.
 5. **Break their line of sight.** Police only chase what a unit or the helicopter beam can see. Out of sight for 2.5 s, they drive to where you were last seen, and their live read freezes on your last known move. Out of sight for 8 s, they lose you: one heat star comes off, and the units spread to the exits the AI predicts. The helicopter sweeps for you. Your bag only grows while they can see you.
 6. **Escape all five** for a **CLEAN NIGHT** and a $25,000 bonus.
 
