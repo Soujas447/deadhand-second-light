@@ -718,3 +718,33 @@ body.dh-calm-lights .heat-menu .mkeys button.kb.wait { animation: none; }
 .heat-panel .hjob.hiring .learned .bar { padding: 1px 0; }
 .heat-panel .hjob.hiring .crew { margin-top: 0.8em; }
 @media (max-height: 760px) { .heat-panel .hjob.hiring .sealv { display: none; } .heat-panel .hjob.hiring .garage { margin-top: 0.3em; } .heat-panel .crew .hire span { font-size: 12.5px; } }
+/* TOUCH: phones and tablets (shown once the screen is touched, or on touch-first devices) */
+.heat-touch { display: none; }
+.touch .heat-touch { display: block; position: fixed; inset: auto 0 0 0; height: 0; z-index: 30; pointer-events: none; touch-action: none; user-select: none; -webkit-user-select: none; }
+.touch .heat-touch.active > * { opacity: 1; pointer-events: auto; }
+.heat-touch > * { opacity: 0; transition: opacity 0.3s; pointer-events: none; position: fixed; bottom: max(18px, env(safe-area-inset-bottom)); touch-action: none; }
+.heat-touch .tsteer { left: max(18px, env(safe-area-inset-left)); width: min(42vw, 270px); height: 118px; display: flex; justify-content: space-between; align-items: center; padding: 0 22px; border-radius: 60px; background: rgba(5,6,8,0.38); border: 1px solid rgba(244,239,228,0.28); }
+.heat-touch .tsteer i { font-style: normal; font-size: 34px; color: rgba(244,239,228,0.75); transition: color 0.1s, transform 0.1s; }
+.heat-touch .tsteer[data-dir="l"] i:first-child, .heat-touch .tsteer[data-dir="r"] i:last-child { color: var(--gold); transform: scale(1.25); }
+.heat-touch .tbtns { right: max(18px, env(safe-area-inset-right)); display: grid; grid-template-columns: repeat(3, 72px); grid-template-rows: 56px 72px; gap: 10px; }
+.heat-touch .tb { pointer-events: auto; border-radius: 14px; background: rgba(5,6,8,0.42); border: 1px solid rgba(244,239,228,0.32); color: #f4efe4; font-family: var(--cine); font-weight: 700; font-size: 11px; letter-spacing: 0.18em; touch-action: none; }
+.heat-touch .tb.down { background: rgba(217,183,121,0.35); border-color: var(--gold); }
+.heat-touch .tb.gas { grid-column: 3; grid-row: 2; border-color: rgba(120,220,140,0.5); }
+.heat-touch .tb.reset { grid-column: 3; grid-row: 1; font-size: 9.5px; color: var(--bone); }
+.heat-touch .tb.brake { grid-column: 2; grid-row: 2; }
+.heat-touch .tb.drift { grid-column: 1; grid-row: 2; }
+.heat-touch .tb.nos { grid-column: 1; grid-row: 1; border-color: rgba(90,140,255,0.55); }
+.heat-touch .tb.gh { grid-column: 2; grid-row: 1; }
+/* make room for the thumbs: the map and meters move up and shrink */
+.touch .heat-hud .h-map { width: 120px; height: 120px; bottom: 150px; left: 18px; }
+.touch .heat-hud .h-br { bottom: 166px; right: 18px; transform: scale(0.72); transform-origin: right bottom; }
+.touch .heat-hud .h-read { right: auto; left: 18px; top: 42%; scale: 0.8; transform-origin: left center; }
+@media (max-height: 520px) {
+  .touch .heat-hud .h-read { scale: 0.62; top: 40%; }
+  .touch .heat-hud .h-map { width: 96px; height: 96px; bottom: 138px; }
+  .touch .heat-hud .h-br { transform: scale(0.6); bottom: 150px; }
+  .heat-touch .tsteer { height: 96px; }
+  .heat-touch .tbtns { grid-template-columns: repeat(3, 62px); grid-template-rows: 48px 62px; gap: 8px; }
+}
+.heat-hud .h-call.open span { pointer-events: auto; cursor: pointer; padding: 6px 2px; }
+.touch .heat-hud .h-call.open span { padding: 10px 6px; }

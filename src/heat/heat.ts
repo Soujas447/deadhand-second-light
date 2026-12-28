@@ -13,6 +13,7 @@ import { lineId } from '../audio/voice';
 import { driveCiv, spawnCiv, type Civ } from './traffic';
 import { drawLines, drawMap, drawMarks } from './overlay';
 import { changeSetting, menuHtml } from './menu';
+import { TOUCH_NAME, makeTouch, type TouchPad } from './touch';
 
 /**
  * DEADHAND: HEAT. The city runs DEADHAND, a predictive-policing AI.
@@ -256,6 +257,7 @@ export class Heat {
   private menuOpen = false;
   private menuMode: 'pause' | 'settings' = 'pause';
   private pad = { on: false, steer: 0, throttle: 0, brake: 0 };
+  private touch!: TouchPad;
   private padCode: (string | null)[] = [];
   /** waiting for a key to bind to this action (settings menu) */
   private binding: Action | null = null;
@@ -307,6 +309,7 @@ export class Heat {
     // the other modes' overlay pieces sit in the same root, faded out: keep them away from screen readers
     for (const c of root.children) c.setAttribute('aria-hidden', 'true');
     root.append(this.hud, this.panel, this.menu, this.sr);
+    this.touch = makeTouch(root);
     // every "ENTER · ..." on a screen is a button too (mouse, touch, controller)
     this.panel.addEventListener('click', (e) => {
       const b = (e.target as HTMLElement).closest<HTMLElement>('[data-key],[data-act]');
@@ -315,6 +318,13 @@ export class Heat {
       else if (b.dataset.key) dispatchEvent(new KeyboardEvent('keydown', { code: b.dataset.key }));
     });
     this.hud.addEventListener('click', (e) => {
+      const k = (e.target as HTMLElement).closest<HTMLElement>('[data-key]')?.dataset.key;
+      if (k) {
+        // the exit bet can be tapped or clicked, not only typed
+        dispatchEvent(new KeyboardEvent('keydown', { code: k }));
+        dispatchEvent(new KeyboardEvent('keyup', { code: k }));
+        return;
+      }
       if ((e.target as HTMLElement).closest('[data-act="pause"]') && (this.phase === 'drive' || this.phase === 'chase')) this.openMenu('pause');
     });
     this.menu.addEventListener('click', (e) => {
@@ -676,6 +686,7 @@ export class Heat {
   // ------------------------------------------------------------------ frame
   frame(rawDt: number) {
     this.pollPad();
+    this.touch.setActive(!this.paused && !this.menuOpen && (this.phase === 'drive' || this.phase === 'chase'));
     if (this.paused) {
       this.view.render();
       return;
@@ -925,7 +936,7 @@ export class Heat {
     el.classList.toggle('open', this.callOpen);
     el.classList.toggle('show', this.callOpen || this.called !== -1);
     el.innerHTML = this.callOpen
-      ? `<div class="ch">CALL YOUR SHOT · CASH ×2</div>${EXITS.map((x) => `<span><kbd>${x.id + 1}</kbd>${x.name}</span>`).join('')}`
+      ? `<div class="ch">CALL YOUR SHOT · CASH ×2</div>${EXITS.map((x) => `<span data-key="Digit${x.id + 1}"><kbd>${x.id + 1}</kbd>${x.name}</span>`).join('')}`
       : this.called !== -1
         ? `YOUR CALL · <b>${EXIT_NAMES[this.called]}</b> · ×2`
         : '';
@@ -1975,6 +1986,7 @@ export class Heat {
   }
 
   private kl(a: Action): string {
+    if (this.touch?.on && TOUCH_NAME[a]) return TOUCH_NAME[a]!;
     return keyLabel(this.acc.binds[a]);
   }
 
