@@ -11,9 +11,9 @@ The main mode is **DEADHAND: HEAT**. You rob five banks in one night. After each
 3. **Get greedy?** The **hot bag** fills while the chase lasts, faster with every heat star (one more star every 20 s, up to 5; each star adds a police car). Escape to bank it. Get busted or wrecked and you lose the bag.
 4. **Trick the police.** Head for one exit until they commit (**THEY BIT**: slow motion and a nitro refill), then switch. Fooling the sealed prediction (**OUTSMARTED**) and baiting the live units (**BAITED**) each pay ×1.5.
 5. **Break their line of sight.** Police only chase what a unit or the helicopter beam can see. Out of sight for 2.5 s, they drive to where you were last seen, and their live read freezes on your last known move. Out of sight for 8 s, they lose you: one heat star comes off, and the units spread to the exits the AI predicts. The helicopter sweeps for you. Your bag only grows while they can see you.
-5. **Escape all five** for a **CLEAN NIGHT** and a $25,000 bonus.
+6. **Escape all five** for a **CLEAN NIGHT** and a $25,000 bonus.
 
-**The voice.** The police AI talks on a filtered radio: 34 lines pre-rendered with ElevenLabs. It names your habits (*"You always run for the Docks."*), reacts when you fool it (*"Not the Docks... Recalculating. All units, turn around!"*) and calls the bust.
+**The voice.** The police AI talks on a filtered radio: 40 lines pre-rendered with ElevenLabs. It names your habits (*"You always run for the Docks."*), reacts when you fool it (*"Not the Docks... Recalculating. All units, turn around!"*) and calls the bust.
 
 **Daily heist.** Press **D** on the title screen: the same city for everyone that day, against a police AI with a fresh file, so scores can be compared. It never touches your own police file.
 
@@ -37,7 +37,7 @@ Built for the **Starfield Labs Ultimate AI Game Hackathon** (deadline 31 Jan 202
 | Where | Tool / model | What it did |
 |---|---|---|
 | Pipeline: engineering | **Claude Code** (Claude Opus 5.5) | Designed and wrote the game logic, police AI, renderer, shaders, audio, UI, tests, simulation harness and docs, and iterated on visuals by inspecting rendered screenshots. |
-| Pipeline: voice | **ElevenLabs** text-to-speech (`scripts/render-voice.ts`) | Pre-rendered every line the game can say: **34 police-radio lines for HEAT** (28 Dec 2026, `--heat`) and **292 lines for the classic duel** (23 Dec 2026). Voice *River*, model `eleven_v4_turbo`, about 8,000 credits in total. Judges hear it with no key and no calls to ElevenLabs. |
+| Pipeline: voice | **ElevenLabs** text-to-speech (`scripts/render-voice.ts`) | Pre-rendered every line the game can say: **40 police-radio lines for HEAT** (28 Dec 2026, `--heat`) and **292 lines for the classic duel** (23 Dec 2026). Voice *River*, model `eleven_v4_turbo`, about 8,000 credits in total. Judges hear it with no key and no calls to ElevenLabs. |
 | In the game: the police AI (HEAT) | Original probabilistic model, no runtime LLM (`src/heat/brain.ts`) | Before each chase it weighs five ideas about you (unpredictable, favourite exit, same as last time, nearest exit, a pattern), each scored by how well it predicted you before it saw the answer. It blocks the most likely exits, seals that plan with SHA-256, then reads the direction you drive and sends units live. Units only know what they can see (line of sight). When they lose you, the AI's prediction decides where they search. Its memory is kept between visits (localStorage). |
 | In the game: the adversary (classic) | Original probabilistic AI, no runtime LLM (`src/ai/`) | A 6-model Bayesian belief system, an expected-utility strategy and dialogue built from what you actually did. Details below. |
 
