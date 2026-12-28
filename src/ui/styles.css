@@ -594,6 +594,7 @@ body.arcade-on { cursor: crosshair; }
 .heat-hud .h-vis.gone, .heat-hud .h-vis.ghost { color: #7ee0b0; }
 @keyframes hvis { 50% { opacity: 0.35; } }
 .heat-hud .h-read.blind .rr { opacity: 0.55; }
+.heat-hud .h-read.blind .rh { white-space: normal; }
 .heat-hud .h-read.blind .rh::after { content: ' · NO VISUAL'; color: #ffb070; }
 
 /* HEAT: stunt chain */
@@ -687,7 +688,7 @@ body.dh-calm-lights .heat-menu .mkeys button.kb.wait { animation: none; }
 .heat-hud .h-file .fl { font-size: 11px; color: var(--steel); margin-top: 8px; }
 @media (max-height: 760px) { .heat-hud .h-file { padding: 10px 14px; } .heat-hud .h-file .fk { margin-top: 6px; } }
 /* end of night: how it read you, bank by bank */
-.heat-panel .night { margin: 1.1em auto 0; max-width: 760px; }
+.heat-panel .night { margin: 1.1em 0 0 50%; width: min(780px, 96vw); transform: translateX(-50%); }
 .heat-panel .night .lh { font-family: var(--cine); font-size: 11px; letter-spacing: 0.4em; color: var(--gold); margin-bottom: 8px; }
 .heat-panel .nb-row { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
 .heat-panel .nb-c { display: flex; flex-direction: column; gap: 1px; min-width: 128px; padding: 8px 10px; border: 1px solid rgba(233,227,214,0.16); background: rgba(255,255,255,0.03); font-family: var(--cond); font-size: 11px; letter-spacing: 0.12em; color: var(--steel); text-align: left; }

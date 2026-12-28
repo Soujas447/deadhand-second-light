@@ -10,25 +10,27 @@ The judges score four things: **Gameplay, Use of AI, Technical execution, Archit
 4. Record the voice-over separately with your own voice, or put the lines below on screen as captions. Both work. Do **not** make it look as if the game's voice says the voice-over lines.
 5. Upload to YouTube as *Unlisted* or *Public*. Paste the link in the form.
 
-Useful keys while recording (HEAT): **Enter** starts a night, **D** the daily heist, **1–4** calls your shot, **E** GHOST, **Shift** shockwave, **M** mutes. Play a few nights before recording, always using the same exit, so the police AI has a habit to call out on camera.
+Useful keys while recording (HEAT): **Enter** starts a night, **D** the daily heist, **1–4** calls your shot, **E** GHOST, **Shift** shockwave, **M** mutes. Play a few nights before recording, always using the same exit, so the police AI has a habit to call out on camera. For the bluff shot, play a few nights where you drive at one exit and switch to the opposite one at the last moment; after 3–4 of those it starts calling your bluff.
 
 ## Shot list
 
 | Time | On screen (real footage) | Voice-over / caption |
 |---|---|---|
 | 0:00–0:12 | The city at night, the crimson car rolling up to a bank. The alarm. The radio: *"Alarm. My projection: the Docks. Roadblock placed."* | *(no voice-over; let the game's radio play)* |
-| 0:12–0:35 | The title screen rules (rob, escape, trick the police, call your shot, get greedy), then the first chase starting. | "Deadhand: Heat. Rob five banks in one night. After every job a police AI predicts which of four exits you will use and blocks it. It learns only from how you really drive." |
-| 0:35–1:05 | The CALL YOUR SHOT box: press a number. The chase, the heat stars climbing, the hot bag growing. An escape with **CALLED IT ×2**. | "Bet on your exit in the first seconds and the cash doubles. The longer you stay, the bigger the bag and the more police. Escape to keep it. Get caught and it is gone." |
-| 1:05–1:35 | A fake-out: drive at one exit, **THEY BIT** in slow motion, the radio *"Not the Docks... Recalculating."*, then escape another way. **OUTSMARTED**. | "Its plan is sealed with SHA-256 before you move, and checked when you escape. Make it commit, then switch." |
-| 1:35–2:10 | A new night: the radio says *"You always run for the Docks."* and the roadblock is waiting there. Then the table from `docs/HEAT_EVAL.md`. | "Be predictable and it catches on. Measured against simulated players: it blocks a player with a favourite exit 61% of the time, against 25% for random roadblocks. Against a random player it does no better than chance, because there is nothing to learn." |
-| 2:10–2:35 | A few radio lines in a row, with the radio text box visible. | "Every line the police AI can say comes from a fixed list, so we rendered all of it once with ElevenLabs and run it through a radio filter. No key in the browser, nothing to pay while judges play." |
-| 2:35–2:55 | Close shots: the hero car, a police cruiser with its lightbar, lit rooms behind office windows, the street at night. | "The city is built in code, with interior-mapped windows and a photographic grade. Textures from Poly Haven, car models from Sketchfab creators under CC BY, credited in the game." |
-| 2:55–3:10 | Code in the editor (`src/heat/brain.ts`), `npm test` passing (93 tests). | "Built with Claude Code. The police brain is a small probabilistic model, not a live language model. 93 tests, plus a simulation harness." |
+| 0:12–0:35 | The police file panel before a bank (IT TRUSTS · FOR THIS BANK IT LEANS · YOUR BLUFF RATE), then the chase starting. | "Deadhand: Heat. Rob five banks in one night. A police AI keeps a file on how you escape, and before every bank it shows you what it thinks it knows." |
+| 0:35–1:00 | CALL YOUR SHOT: press a number. The live prediction panel moving as you drive. A fake-out: **THEY BIT** in slow motion, *"Not the Docks... Recalculating."*, escape another way. | "Its roadblock plan is sealed with SHA-256 before you move. During the chase it reads your heading live. Make it commit, then switch." |
+| 1:00–1:30 | After a few nights of faking: **IT CALLS YOUR BLUFF**, the radio *"That run at the Bridge is a fake. I have seen it before."*, its car waiting where you double back. Then a double bluff: go straight and escape. | "Fake too often and it learns that too. It calls your bluff and waits where you usually double back. So you go straight, and that is a bluff as well." |
+| 1:30–1:50 | The escape screen with three crew cards; hire one (key 1–3). The crew line in the HUD. | "After each bank you hire one specialist for the night. Most of them work on the AI: blind its live read, leak its roadblocks, wipe its bluff file." |
+| 1:50–2:15 | The end-of-night report: what it said, what you did, bank by bank. Then the tables from `docs/HEAT_EVAL.md` and `docs/bluff-eval.md`. | "Measured against simulated players: it blocks a player with a favourite exit 61% of the time, against 25% for random roadblocks, and it catches drivers who always fake to the opposite exit 55% of the time instead of 30%. Against random players it does no better than chance, because there is nothing to learn." |
+| 2:15–2:35 | A few radio lines in a row, with the radio text box visible. | "Every line it can say comes from a fixed list, so all 46 were rendered once with ElevenLabs and run through a radio filter. No key in the browser, nothing to pay while judges play." |
+| 2:35–2:55 | Close shots: the hero car, a police cruiser with its lightbar, lit rooms behind office windows, crash damage. Quickly: the settings menu (high contrast, sound guide) and touch controls on a phone if you have one. | "The city is built in code. It plays on keyboard, controller or touch, with high contrast, a sound guide, remappable keys and screen-reader support." |
+| 2:55–3:10 | Code in the editor (`src/heat/mind.ts`), `npm test` passing (132 tests). | "Built with Claude Code. The police mind is small, pure and tested headless, not a live language model." |
 | 3:10–3:20 | A CLEAN NIGHT screen if you get one, else the escape panel. A card with the title and link. | "Deadhand: Heat. Free in your browser. Built with Claude Code and ElevenLabs." |
 
 ## Honesty rules for the video
 
 - Show only real gameplay; do not stage outcomes in an editor.
+- If you test on a phone, say so; touch has only been tested with simulated touches so far.
 - Say "measured against simulated players" for the evaluation numbers, not "against players". No human playtest numbers exist yet.
 - Show the car-model credits (title screen) at least once.
 - Do not say a live AI model is talking. The voice is pre-rendered ElevenLabs audio, and the decisions come from a local probabilistic model.

@@ -1621,7 +1621,7 @@ export class Heat {
       const board = this.daily
         ? `<li class="me"><span>#${dayNo()}</span>DAILY BEST ${money(bestNow)}</li>`
         : this.scores.map((x, i) => `<li class="${x === r.score ? 'me' : ''}"><span>${i + 1}</span>${money(x)}</li>`).join('');
-      this.panel.innerHTML = `<div class="aover"><div class="ak">${this.daily ? `DAILY HEIST #${dayNo()} · ` : ''}${spotless ? `ALL ${JOBS} BANKS · IT NEVER READ YOU` : clean ? `ALL ${JOBS} BANKS · CAUGHT ONCE` : KICKER[why]}</div>${bigTitle(spotless ? 'UNREADABLE' : clean ? 'SURVIVED' : TITLE[why], clean ? 'win' : '')}
+      this.panel.innerHTML = `<div class="aover"><div class="ak">${this.daily ? `DAILY HEIST #${dayNo()} · ` : ''}${spotless ? `ALL ${JOBS} BANKS · NEVER CAUGHT` : clean ? `ALL ${JOBS} BANKS · CAUGHT ONCE` : KICKER[why]}</div>${bigTitle(spotless ? (calls > 0 && right / calls > 0.25 ? 'UNTOUCHABLE' : 'UNREADABLE') : clean ? 'SURVIVED' : TITLE[why], clean ? 'win' : '')}
         ${calls > 0 ? `<div class="record">THE MACHINE CALLED YOUR EXIT <b>${right} OF ${calls}</b> TIMES${right === 0 ? ' · IT NEVER ONCE READ YOU' : right === calls ? ' · IT READ YOU EVERY TIME' : ''}</div>` : ''}
         <div class="score" data-to="${r.score}">$0</div>${isBest ? '<div class="nb">NEW BEST</div>' : `<div class="ab">BEST <b>${money(bestNow)}</b></div>`}
         ${lost > 0 ? `<div class="lost">YOU LOST THE BAG · <b>${money(lost)}</b></div>` : ''}${clean ? '' : `<div class="tip"><b>WHAT HAPPENED</b>${this.tip(why as 'BUSTED' | 'WRECKED')}</div>`}${spotless ? `<div class="lost win">CLEAN NIGHT BONUS · <b>${money(25000)}</b></div>` : ''}

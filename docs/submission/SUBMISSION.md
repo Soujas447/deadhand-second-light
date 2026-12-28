@@ -24,7 +24,7 @@ DEADHAND: SECOND LIGHT
 ## 2. Summary
 
 ```
-Rob five banks in one night. A police AI learns your getaways, seals its roadblock plan with SHA-256 and taunts you over a radio voiced with ElevenLabs. Call your shot, fake it out, get greedy. Be predictable and it will be waiting. Free in the browser.
+Rob five banks in one night. A police AI learns your getaways, seals its roadblock plan with SHA-256 and taunts you over a radio voiced with ElevenLabs. Fake it out, hire a crew, get greedy. Be predictable and it will be waiting. Free in the browser.
 ```
 
 ## 4. Technologies used
@@ -48,4 +48,4 @@ ElevenLabs is the voice of DEADHAND, the police AI you are running from. It can 
 - [ ] Delete the ElevenLabs API key "deadhand-voice" in your ElevenLabs account. The voice is already rendered, so the key is no longer needed.
 - [ ] Push the latest local commits so the live site has the current HEAT build (the cover and deck were captured from the local build).
 - The classic-duel cover and deck are kept as `cover-classic.png` and `DEADHAND-deck-classic.pdf`.
-- [ ] Optional but strong for "Gameplay": have 3–5 people play it, and write down what they said and whether they pressed "Try again".
+- [ ] Strong for "Gameplay": have 3–5 people play it, following [docs/PLAYTEST_GUIDE.md](../PLAYTEST_GUIDE.md), and put the real results in the README.
