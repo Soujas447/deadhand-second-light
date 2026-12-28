@@ -223,6 +223,7 @@ The developer overlay (**`**) shows live beliefs with uncertainty, model weights
 
 - [docs/HEAT_EVAL.md](docs/HEAT_EVAL.md): police AI evaluation (simulated players)
 - [docs/GAME_RULES.md](docs/GAME_RULES.md): formal rules of the classic duel
+- [docs/PLAYTEST_GUIDE.md](docs/PLAYTEST_GUIDE.md): how to run a 15-minute playtest with a new player and what to record
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): subsystems, contracts, rendering pipeline, design decisions
 - [docs/EVALUATION.md](docs/EVALUATION.md): classic adversary adaptation report
 - [ASSETS_AND_AI_LOG.md](ASSETS_AND_AI_LOG.md): every asset and AI tool, with licence notes
