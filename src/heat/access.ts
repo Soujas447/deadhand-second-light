@@ -51,6 +51,16 @@ export function bindKey(binds: Record<Action, string>, action: Action, code: str
 export interface Access {
   binds: Record<Action, string>;
   volume: number;
+  /** music, effects and the police radio voice, each 0..1 under the main volume */
+  music: number;
+  effects: number;
+  voice: number;
+  /** a soft ping, panned toward where to drive: the bank, then the nearest open exit */
+  guide: boolean;
+  /** high contrast: the city greys out, police, roadblocks and the goal get bold markers */
+  contrast: boolean;
+  /** the car drives itself forward; you only steer (brake still works) */
+  autoGas: boolean;
   calmLights: boolean;
   calmMotion: boolean;
   speed: number;
@@ -62,7 +72,17 @@ export const SPEEDS = [1, 0.85, 0.7, 0.55] as const;
 export const TEXTS = [1, 1.2, 1.4] as const;
 
 export function defaultAccess(reduceMotion: boolean): Access {
-  return { binds: { ...CANON }, volume: 0.8, calmLights: reduceMotion, calmMotion: reduceMotion, speed: 1, text: 1 };
+  return { binds: { ...CANON }, volume: 0.8, music: 1, effects: 1, voice: 1, guide: false, contrast: false, autoGas: false, calmLights: reduceMotion, calmMotion: reduceMotion, speed: 1, text: 1 };
+}
+
+/** a saved 0..1 level, rounded to tenths; anything else falls back */
+function level(v: unknown, fallback: number): number {
+  return typeof v === 'number' && Number.isFinite(v) ? Math.round(Math.max(0, Math.min(1, v)) * 10) / 10 : fallback;
+}
+
+/** one step of a 0..1 level, in tenths */
+export function stepLevel(v: number, dir: number): number {
+  return Math.round(Math.max(0, Math.min(1, v + dir * 0.1)) * 10) / 10;
 }
 
 export function loadAccess(): Access {
@@ -75,7 +95,13 @@ export function loadAccess(): Access {
     if (v.binds && typeof v.binds === 'object') for (const a of ACTIONS) if (typeof (v.binds as Record<string, unknown>)[a] === 'string') binds[a] = (v.binds as Record<string, string>)[a]!;
     return {
       binds,
-      volume: typeof v.volume === 'number' ? Math.max(0, Math.min(1, v.volume)) : base.volume,
+      volume: level(v.volume, base.volume),
+      music: level(v.music, 1),
+      effects: level(v.effects, 1),
+      voice: level(v.voice, 1),
+      guide: typeof v.guide === 'boolean' ? v.guide : false,
+      contrast: typeof v.contrast === 'boolean' ? v.contrast : false,
+      autoGas: typeof v.autoGas === 'boolean' ? v.autoGas : false,
       calmLights: typeof v.calmLights === 'boolean' ? v.calmLights : base.calmLights,
       calmMotion: typeof v.calmMotion === 'boolean' ? v.calmMotion : base.calmMotion,
       speed: (SPEEDS as readonly number[]).includes(v.speed as number) ? (v.speed as number) : 1,

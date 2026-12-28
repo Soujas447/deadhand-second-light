@@ -9,7 +9,14 @@ import { ArcadeSound } from '../arcade/sound';
 export class HeatSound {
   readonly fx = new ArcadeSound();
   private ctx: AudioContext | null = null;
+  /** main volume and mute */
+  private master!: GainNode;
+  /** car sounds and effects */
   private out!: GainNode;
+  /** the police radio: voice and squelch */
+  private voiceBus!: GainNode;
+  private fxLevel = 1;
+  private voiceLevel = 1;
   private engA!: OscillatorNode;
   private engB!: OscillatorNode;
   private engGain!: GainNode;
@@ -36,9 +43,15 @@ export class HeatSound {
     if (!AC) return;
     const ctx = new AC();
     this.ctx = ctx;
+    this.master = ctx.createGain();
+    this.master.gain.value = this.muted ? 0 : 0.7 * this.volume;
+    this.master.connect(ctx.destination);
     this.out = ctx.createGain();
-    this.out.gain.value = this.muted ? 0 : 0.7 * this.volume;
-    this.out.connect(ctx.destination);
+    this.out.gain.value = this.fxLevel;
+    this.out.connect(this.master);
+    this.voiceBus = ctx.createGain();
+    this.voiceBus.gain.value = this.voiceLevel;
+    this.voiceBus.connect(this.master);
 
     this.engLp = ctx.createBiquadFilter();
     this.engLp.type = 'lowpass';
@@ -119,13 +132,45 @@ export class HeatSound {
   setMuted(m: boolean) {
     this.muted = m;
     this.fx.setMuted(m);
-    if (this.ctx) this.out.gain.setTargetAtTime(m ? 0 : 0.7 * this.volume, this.ctx.currentTime, 0.05);
+    if (this.ctx) this.master.gain.setTargetAtTime(m ? 0 : 0.7 * this.volume, this.ctx.currentTime, 0.05);
   }
   setVolume(v: number) {
     this.volume = v;
     this.fx.setVolume(v);
-    if (this.ctx && !this.muted) this.out.gain.setTargetAtTime(0.7 * v, this.ctx.currentTime, 0.05);
+    if (this.ctx && !this.muted) this.master.gain.setTargetAtTime(0.7 * v, this.ctx.currentTime, 0.05);
   }
+  /** music, effects and the radio voice, 0..1 each */
+  setMix(music: number, fx: number, voice: number) {
+    this.fx.setMix(music, fx);
+    this.fxLevel = fx;
+    this.voiceLevel = voice;
+    if (!this.ctx) return;
+    this.out.gain.setTargetAtTime(fx, this.ctx.currentTime, 0.05);
+    this.voiceBus.gain.setTargetAtTime(voice, this.ctx.currentTime, 0.05);
+  }
+
+  /**
+   * Sound guide: one soft ping from where you should drive. pan -1 left .. 1 right;
+   * ahead pings high and bright, behind pings low, so the ear can steer.
+   */
+  ping(pan: number, ahead: boolean) {
+    if (!this.ctx || this.ctx.state !== 'running') return;
+    const ctx = this.ctx;
+    const t = ctx.currentTime;
+    const o = ctx.createOscillator();
+    o.type = 'sine';
+    o.frequency.value = ahead ? 880 : 440;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.16, t + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.22);
+    const p = ctx.createStereoPanner();
+    p.pan.value = Math.max(-1, Math.min(1, pan));
+    o.connect(g).connect(p).connect(this.out);
+    o.start(t);
+    o.stop(t + 0.25);
+  }
+
   /** pause menu: every sound stops where it is, and goes on from there */
   pause(on: boolean) {
     this.fx.pause(on);
@@ -268,7 +313,7 @@ export class HeatSound {
     grit.curve = curve;
     const g = ctx.createGain();
     g.gain.value = 1.25;
-    hp.connect(lp).connect(grit).connect(g).connect(this.out);
+    hp.connect(lp).connect(grit).connect(g).connect(this.voiceBus);
     this.voiceIn = hp;
     return hp;
   }
@@ -284,7 +329,7 @@ export class HeatSound {
     const bp = ctx.createBiquadFilter();
     bp.type = 'bandpass';
     bp.frequency.value = 2400;
-    n.connect(bp).connect(g).connect(this.out);
+    n.connect(bp).connect(g).connect(this.voiceBus);
     n.start(at, Math.random() * 0.5, len + 0.02);
   }
 

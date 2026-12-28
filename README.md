@@ -21,7 +21,10 @@ The main mode is **DEADHAND: HEAT**. You rob five banks in one night. After each
 **Accessibility.**
 - **Pause and quit.** Esc, P or the on-screen button pauses: resume, restart the night, or quit to title. Switching to another window pauses the game too.
 - **Settings**, on the title screen (O) and in the pause menu, saved between visits:
-  - volume
+  - **sound**: main volume, plus separate music, effects and police voice levels. The radio's words are always on screen too.
+  - **sound guide**: a soft ping from where to drive (the bank, then the nearest exit not known to be blocked). It pans left or right, pings high when the goal is ahead and low when it is behind, and gets faster as you get close.
+  - **high contrast**: the city turns grey and dim. Bold markers go on top: yellow diamonds for police (also on the bottom edge when one is close behind you), white crosses for roadblocks you have seen, and a cyan ring with the name and distance of your goal.
+  - **auto throttle**: the car drives forward by itself, so you only steer, for one hand or a weak grip. Braking still works.
   - **calm flashing lights**: police strobes slow from 8 to 1.5 a second, and lightning and impact flashes are off. This is for photosensitive players, and the title screen warns about flashing lights.
   - **calm camera**: no shake, blur, speed lines or grain
   - **game speed** 100, 85, 70 or 55%
@@ -31,6 +34,8 @@ The main mode is **DEADHAND: HEAT**. You rob five banks in one night. After each
 - **Fits short windows.** The screens scroll instead of cutting off.
 - **Your own keys.** In settings, click an action and press a key. If another action had that key, the two swap. On-screen hints show your keys. Menu keys (Esc, Enter, P, O, arrows, 1–4) can't be taken.
 - **Screen readers.** Two hidden live regions read out what matters while you drive: the big messages (warnings are urgent), the police radio, the first "keep moving" bust warning, and the AI's prediction when it changes (at most once every 4 s). Every menu button has a spoken label.
+- **Where the ideas come from.** We studied how professional games handle accessibility and rebuilt the ideas for this game: slower game speed and driving assists (as in Forza Horizon 5), a high-contrast view and sound-based navigation (as in The Last of Us Part II), and separate volume levels and text size (the Xbox Accessibility Guidelines). No code or assets came from them.
+- **Screen readers, part 2.** Screens that have faded out and the hidden HUD are removed from what screen readers see, and menus take keyboard focus when they open and give it back when they close.
 - **Colour-blind check.** We simulated deuteranopia and protanopia on real screenshots. Key information never relies on colour alone: the prediction has names and percentages, and the seen/hidden status has words and an icon. Police on the minimap were hard to see, so they are now outlined diamonds that stand out by shape and brightness (and stop blinking with calm lights). Big red messages use a brighter red on a dark band.
 
 **The voice.** The police AI talks on a filtered radio: 40 lines pre-rendered with ElevenLabs. It names your habits (*"You always run for the Docks."*), reacts when you fool it (*"Not the Docks... Recalculating. All units, turn around!"*) and calls the bust.

@@ -5,7 +5,7 @@ import { EXITS, EXIT_NAMES, G, S, SIZE, bankSpots, barrierBox, blocks, escapedVi
 import { copDrive, lineClear, makeCop, type Cop } from './cop';
 import { HeatScene, type CarMesh } from './scene';
 import { HeatSound } from './sound';
-import { ACTIONS, ACTION_NAME, CANON, RESERVED, bindKey, keyLabel, loadAccess, mapKey, saveAccess, cycle, padKey, SPEEDS, TEXTS, type Access, type Action } from './access';
+import { ACTIONS, ACTION_NAME, CANON, RESERVED, bindKey, keyLabel, loadAccess, mapKey, saveAccess, cycle, padKey, SPEEDS, TEXTS, type Access, type Action, stepLevel } from './access';
 import { RADIO, allRadioLines } from './radio';
 import { lineId } from '../audio/voice';
 import { driveCiv, spawnCiv, type Civ } from './traffic';
@@ -128,6 +128,9 @@ export class Heat {
   private hud = document.createElement('div');
   private panel = document.createElement('div');
   private map = document.createElement('canvas');
+  /** high contrast: bold markers drawn over the picture, outside the colour grade */
+  private marks = document.createElement('canvas');
+  private guideT = 0;
   private lines = document.createElement('canvas');
   private mem: HeatMemory = load(MEM_KEY, emptyMemory(), isMemory);
   private scores = load<number[]>(SCORES_KEY, [], Array.isArray);
@@ -269,6 +272,9 @@ export class Heat {
     this.map.width = this.map.height = 220;
     this.hud.prepend(this.lines);
     this.hud.append(this.map);
+    this.marks.className = 'h-marks';
+    this.marks.setAttribute('aria-hidden', 'true');
+    this.hud.prepend(this.marks);
     this.panel.className = 'arcade-panel heat-panel';
     this.menu.className = 'arcade-panel heat-panel heat-menu';
     // the other modes' overlay pieces sit in the same root, faded out: keep them away from screen readers
@@ -643,6 +649,8 @@ export class Heat {
     this.camera(rawDt);
     this.view.update(dt);
     this.drawMap();
+    this.drawMarks();
+    this.guide(rawDt);
     this.hudTick(rawDt);
     this.view.render();
   }
@@ -654,9 +662,10 @@ export class Heat {
     const right = k.has('ArrowRight') || k.has('KeyD') ? 1 : 0;
     const want = this.pad.on && this.pad.steer !== 0 ? this.pad.steer : left - right;
     this.steer += (want - this.steer) * Math.min(1, (want === 0 ? 10 : 7) * (1 / 60));
+    const brake = Math.max(k.has('ArrowDown') || k.has('KeyS') ? 1 : 0, this.pad.brake);
     return {
-      throttle: Math.max(k.has('ArrowUp') || k.has('KeyW') ? 1 : 0, this.pad.throttle),
-      brake: Math.max(k.has('ArrowDown') || k.has('KeyS') ? 1 : 0, this.pad.brake),
+      throttle: Math.max(k.has('ArrowUp') || k.has('KeyW') || (this.acc.autoGas && !brake) ? 1 : 0, this.pad.throttle),
+      brake,
       steer: this.steer,
       handbrake: k.has('Space'),
     };
@@ -1859,6 +1868,9 @@ export class Heat {
   private applyAccess() {
     const a = this.acc;
     this.sound.setVolume(a.volume);
+    this.sound.setMix(a.music, a.effects, a.voice);
+    this.view.setContrast(a.contrast);
+    this.marks.style.display = a.contrast ? '' : 'none';
     this.view.calmLights = a.calmLights;
     this.view.setCalmMotion(a.calmMotion);
     document.documentElement.style.setProperty('--dh-text', String(a.text));
@@ -1891,13 +1903,29 @@ export class Heat {
 
   private drawMenu(focus: string) {
     const a = this.acc;
-    const rows: [string, string, string, string][] = [
-      ['volume', 'VOLUME', `${Math.round(a.volume * 100)}%`, 'music, effects and the police voice'],
-      ['lights', 'FLASHING LIGHTS', a.calmLights ? 'CALM' : 'FULL', 'calm: slow police strobes, no lightning or impact flashes'],
-      ['motion', 'CAMERA MOTION', a.calmMotion ? 'CALM' : 'FULL', 'calm: no shake, speed blur, speed lines or grain'],
-      ['speed', 'GAME SPEED', `${Math.round(a.speed * 100)}%`, 'slows cars, police and timers, for more time to react'],
-      ['text', 'TEXT SIZE', `${Math.round(a.text * 100)}%`, 'HUD and menus'],
+    const pc = (v: number) => `${Math.round(v * 100)}%`;
+    const onOff = (v: boolean) => (v ? 'ON' : 'OFF');
+    const groups: [string, [string, string, string, string][]][] = [
+      ['SOUND', [
+        ['volume', 'VOLUME', pc(a.volume), 'everything'],
+        ['music', 'MUSIC', pc(a.music), ''],
+        ['effects', 'EFFECTS', pc(a.effects), 'engine, sirens, crashes'],
+        ['voice', 'POLICE VOICE', pc(a.voice), 'the radio (its words are always on screen too)'],
+        ['guide', 'SOUND GUIDE', onOff(a.guide), 'a ping from where to drive: high ahead, low behind, left or right'],
+      ]],
+      ['SEEING', [
+        ['contrast', 'HIGH CONTRAST', onOff(a.contrast), 'grey city, bold markers on police, roadblocks and your goal'],
+        ['lights', 'FLASHING LIGHTS', a.calmLights ? 'CALM' : 'FULL', 'calm: slow police strobes, no lightning or impact flashes'],
+        ['motion', 'CAMERA MOTION', a.calmMotion ? 'CALM' : 'FULL', 'calm: no shake, speed blur, speed lines or grain'],
+        ['text', 'TEXT SIZE', pc(a.text), 'HUD and menus'],
+      ]],
+      ['PLAYING', [
+        ['speed', 'GAME SPEED', pc(a.speed), 'slows cars, police and timers, for more time to react'],
+        ['autogas', 'AUTO THROTTLE', onOff(a.autoGas), 'the car goes by itself, you only steer (brake still works)'],
+      ]],
     ];
+    const row = ([k, l, v, d]: [string, string, string, string]) =>
+      `<button class="srow" data-act="set:${k}" aria-label="${l}: ${v}.${d ? ` ${d}.` : ''} Left or right to change."><span>${l}${d ? `<small>${d}</small>` : ''}</span><b><i>‹</i>${v}<i>›</i></b></button>`;
     const top: [string, string][] = this.menuMode === 'pause' ? [['resume', 'RESUME'], ['restart', 'RESTART THE NIGHT'], ['quit', 'QUIT TO TITLE']] : [['back', 'BACK']];
     const PAD: Record<Action, string> = { left: 'left stick', right: 'left stick', up: 'RT', down: 'LT', drift: 'A', nitro: 'X or RB', ghost: 'Y', reset: 'B', mute: '' };
     const ARROW: Partial<Record<Action, string>> = { left: '←', right: '→', up: '↑', down: '↓', nitro: 'R-SHIFT' };
@@ -1910,7 +1938,7 @@ export class Heat {
     this.menu.innerHTML = `<div class="hmenu" role="dialog" aria-modal="true" aria-label="${this.menuMode === 'pause' ? 'Paused' : 'Settings'}">
       <div class="ak">${this.menuMode === 'pause' ? 'PAUSED · THE CITY WAITS' : 'SETTINGS'}</div>
       <div class="mbtns">${top.map(([k, l]) => `<button data-act="${k}">${l}</button>`).join('')}</div>
-      <div class="mcols"><div class="mset"><div class="lh">ACCESSIBILITY</div>${rows.map(([k, l, v, d]) => `<button class="srow" data-act="set:${k}" aria-label="${l}: ${v}. ${d}. Left or right to change."><span>${l}<small>${d}</small></span><b><i>‹</i>${v}<i>›</i></b></button>`).join('')}</div>
+      <div class="mcols"><div class="mset">${groups.map(([h, rs]) => `<div class="lh">${h}</div>${rs.map(row).join('')}`).join('')}</div>
       <div class="mkeys"><div class="lh">CONTROLS · CLICK A KEY TO CHANGE IT</div><table>${keyRows}${fixedRows}</table>
         <div class="bindmsg" aria-live="polite">${this.binding ? `Press the new key for ${ACTION_NAME[this.binding]} · ESC to cancel` : this.bindMsg}</div>
         <button class="kreset" data-act="keys:reset">RESET KEYS</button></div></div>
@@ -1982,7 +2010,13 @@ export class Heat {
     }
     if (!act.startsWith('set:')) return;
     const k = act.slice(4);
-    if (k === 'volume') a.volume = Math.round(Math.max(0, Math.min(1, a.volume + dir * 0.1)) * 10) / 10;
+    if (k === 'volume') a.volume = stepLevel(a.volume, dir);
+    if (k === 'music') a.music = stepLevel(a.music, dir);
+    if (k === 'effects') a.effects = stepLevel(a.effects, dir);
+    if (k === 'voice') a.voice = stepLevel(a.voice, dir);
+    if (k === 'guide') a.guide = !a.guide;
+    if (k === 'contrast') a.contrast = !a.contrast;
+    if (k === 'autogas') a.autoGas = !a.autoGas;
     if (k === 'lights') a.calmLights = !a.calmLights;
     if (k === 'motion') a.calmMotion = !a.calmMotion;
     if (k === 'speed') a.speed = cycle(SPEEDS, a.speed as (typeof SPEEDS)[number], dir);
@@ -2064,6 +2098,137 @@ export class Heat {
     const el = this.hud.querySelector('.h-obj') as HTMLElement;
     el.classList.remove('alert');
     el.textContent = t;
+  }
+
+  /** Where the player should drive now: the bank, then the nearest exit not known to be blocked. */
+  private goal(): { x: number; z: number; name: string } | null {
+    if (this.phase === 'drive') return { x: this.bankAt.x, z: this.bankAt.z, name: 'BANK' };
+    if (this.phase !== 'chase') return null;
+    const p = this.player;
+    let best: { x: number; z: number; name: string } | null = null;
+    let bd = Infinity;
+    for (const e of EXITS) {
+      if (this.barriers.some((b) => b.exit === e.id && b.seen && !b.broken)) continue;
+      const d = Math.hypot(e.gx - p.x, e.gz - p.z);
+      if (d < bd) {
+        bd = d;
+        best = { x: e.gx, z: e.gz, name: e.name };
+      }
+    }
+    return best;
+  }
+
+  /** Sound guide: a ping from the goal's direction, faster as you get close. */
+  private guide(dt: number) {
+    if (!this.acc.guide) return;
+    const g = this.goal();
+    if (!g) return;
+    this.guideT -= dt;
+    if (this.guideT > 0) return;
+    const p = this.player;
+    const dx = g.x - p.x, dz = g.z - p.z;
+    const d = Math.hypot(dx, dz) || 1;
+    // forward is (sin a, cos a); right is (-cos a, sin a)
+    const ahead = (dx * Math.sin(p.a) + dz * Math.cos(p.a)) / d;
+    const side = (-dx * Math.cos(p.a) + dz * Math.sin(p.a)) / d;
+    this.sound.ping(side, ahead > 0.5);
+    this.guideT = 0.45 + Math.min(1, d / 600) * 1.1;
+  }
+
+  /** High contrast: bold markers over the picture for police, known roadblocks and the goal. */
+  private drawMarks() {
+    const cv = this.marks;
+    if (!this.acc.contrast) return;
+    const W = innerWidth, H = innerHeight;
+    if (cv.width !== W || cv.height !== H) {
+      cv.width = W;
+      cv.height = H;
+    }
+    const g = cv.getContext('2d')!;
+    g.clearRect(0, 0, W, H);
+    if (this.phase !== 'drive' && this.phase !== 'chase') return;
+    const cam = this.view.camera;
+    cam.updateMatrixWorld();
+    const v = new THREE.Vector3();
+    const toScreen = (x: number, y: number, z: number) => {
+      v.set(x, y, z).project(cam);
+      return { x: (v.x + 1) * 0.5 * W, y: (1 - v.y) * 0.5 * H, front: v.z < 1 };
+    };
+    const p = this.player;
+    g.lineJoin = 'round';
+    // police: thick yellow diamonds with a black rim (yellow reads for every kind of colour blindness)
+    for (const c of this.cops) {
+      if (c.wrecked > 0) continue;
+      const d = Math.hypot(c.car.x - p.x, c.car.z - p.z);
+      if (d > 320) continue;
+      const s = toScreen(c.car.x, 2.6, c.car.z);
+      let r = Math.max(7, Math.min(16, 900 / d));
+      if (!s.front) {
+        // close behind you: a diamond on the bottom edge, on the side it is coming from
+        if (d > 120) continue;
+        s.x = Math.max(24, Math.min(W - 24, W - s.x));
+        s.y = H - 24;
+        r = 11;
+      }
+      g.beginPath();
+      g.moveTo(s.x, s.y - r);
+      g.lineTo(s.x + r, s.y);
+      g.lineTo(s.x, s.y + r);
+      g.lineTo(s.x - r, s.y);
+      g.closePath();
+      g.fillStyle = '#ffd400';
+      g.strokeStyle = '#000';
+      g.lineWidth = 3;
+      g.stroke();
+      g.fill();
+    }
+    // roadblocks you have seen: a white X in a black box
+    for (const b of this.barriers) {
+      if (!b.seen || b.broken) continue;
+      const s = toScreen((b.box.x0 + b.box.x1) / 2, 2, (b.box.z0 + b.box.z1) / 2);
+      if (!s.front) continue;
+      g.fillStyle = '#000';
+      g.fillRect(s.x - 14, s.y - 14, 28, 28);
+      g.strokeStyle = '#fff';
+      g.lineWidth = 4;
+      g.beginPath();
+      g.moveTo(s.x - 8, s.y - 8);
+      g.lineTo(s.x + 8, s.y + 8);
+      g.moveTo(s.x + 8, s.y - 8);
+      g.lineTo(s.x - 8, s.y + 8);
+      g.stroke();
+    }
+    // the goal: a cyan ring with its name and distance; held at the screen edge when off screen
+    const goal = this.goal();
+    if (goal) {
+      const s = toScreen(goal.x, 3, goal.z);
+      let { x, y } = s;
+      const m = 40;
+      if (!s.front) {
+        x = W - x;
+        y = H - m;
+      }
+      x = Math.max(m, Math.min(W - m, x));
+      y = Math.max(m, Math.min(H - m - 60, y));
+      g.lineWidth = 5;
+      g.strokeStyle = '#000';
+      g.beginPath();
+      g.arc(x, y, 15, 0, Math.PI * 2);
+      g.stroke();
+      g.lineWidth = 3;
+      g.strokeStyle = '#3ff0ff';
+      g.stroke();
+      const label = `${goal.name} · ${Math.round(Math.hypot(goal.x - p.x, goal.z - p.z))} M`;
+      g.font = '600 14px Oswald, "Arial Narrow", sans-serif';
+      g.textAlign = 'center';
+      const half = g.measureText(label).width / 2 + 8;
+      const lx = Math.max(half, Math.min(W - half, x));
+      g.lineWidth = 4;
+      g.strokeStyle = '#000';
+      g.strokeText(label, lx, y + 34);
+      g.fillStyle = '#3ff0ff';
+      g.fillText(label, lx, y + 34);
+    }
   }
 
   private drawMap() {

@@ -15,6 +15,8 @@ export class ArcadeSound {
   private ctx: AudioContext | null = null;
   private master!: GainNode;
   private music!: GainNode;
+  /** the player's music level, under the beat's own swells */
+  private musicVol!: GainNode;
   private sfx!: GainNode;
   private lp!: BiquadFilterNode;
   private noise!: AudioBuffer;
@@ -27,6 +29,8 @@ export class ArcadeSound {
   private timer: number | null = null;
   muted = false;
   volume = 1;
+  private musicLevel = 1;
+  private sfxLevel = 1;
 
   async init() {
     if (this.ctx) {
@@ -48,9 +52,11 @@ export class ArcadeSound {
     this.lp.frequency.value = 900;
     this.music = ctx.createGain();
     this.music.gain.value = 0;
-    this.music.connect(this.lp).connect(this.master);
+    this.musicVol = ctx.createGain();
+    this.musicVol.gain.value = this.musicLevel;
+    this.music.connect(this.musicVol).connect(this.lp).connect(this.master);
     this.sfx = ctx.createGain();
-    this.sfx.gain.value = 0.9;
+    this.sfx.gain.value = 0.9 * this.sfxLevel;
     this.sfx.connect(this.master);
     const len = ctx.sampleRate;
     this.noise = ctx.createBuffer(1, len, ctx.sampleRate);
@@ -66,6 +72,14 @@ export class ArcadeSound {
   setVolume(v: number) {
     this.volume = v;
     if (this.ctx && !this.muted) this.master.gain.setTargetAtTime(0.8 * v, this.ctx.currentTime, 0.05);
+  }
+  /** music and effects levels, 0..1 each (accessibility settings) */
+  setMix(music: number, sfx: number) {
+    this.musicLevel = music;
+    this.sfxLevel = sfx;
+    if (!this.ctx) return;
+    this.musicVol.gain.setTargetAtTime(music, this.ctx.currentTime, 0.05);
+    this.sfx.gain.setTargetAtTime(0.9 * sfx, this.ctx.currentTime, 0.05);
   }
   pause(on: boolean) {
     if (!this.ctx) return;

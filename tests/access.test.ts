@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bindKey, CANON, cycle, defaultAccess, keyLabel, mapKey, padKey, SPEEDS, TEXTS } from '../src/heat/access';
+import { bindKey, CANON, cycle, defaultAccess, keyLabel, mapKey, padKey, SPEEDS, stepLevel, TEXTS } from '../src/heat/access';
 
 describe('heat accessibility', () => {
   it('starts calm when the system asks for reduced motion', () => {
@@ -40,5 +40,15 @@ describe('heat accessibility', () => {
     expect(keyLabel('ShiftLeft')).toBe('L-SHIFT');
     expect(keyLabel('Digit7')).toBe('7');
     expect(keyLabel('Numpad5')).toBe('NUM 5');
+  });
+  it('starts with every sound at full, the extra aids off', () => {
+    expect(defaultAccess(false)).toMatchObject({ music: 1, effects: 1, voice: 1, guide: false, contrast: false, autoGas: false });
+  });
+  it('steps sound levels in tenths and stops at the ends', () => {
+    expect(stepLevel(0.8, 1)).toBe(0.9);
+    expect(stepLevel(1, 1)).toBe(1);
+    expect(stepLevel(0.1, -1)).toBe(0);
+    expect(stepLevel(0, -1)).toBe(0);
+    expect(stepLevel(0.3, -1)).toBe(0.2);
   });
 });

@@ -629,7 +629,7 @@ body.arcade-on { cursor: crosshair; }
 .heat-menu button:hover, .heat-menu button:focus-visible { border-color: var(--gold); background: rgba(217,183,121,0.16); outline: 2px solid var(--gold); outline-offset: 2px; }
 .heat-menu .mcols { display: grid; grid-template-columns: 1.1fr 1fr; gap: 28px; text-align: left; }
 .heat-menu .lh { font-family: var(--cine); font-size: 10.5px; letter-spacing: 0.45em; color: var(--crimson); margin-bottom: 10px; }
-.heat-menu .srow { display: flex; width: 100%; justify-content: space-between; align-items: center; gap: 16px; margin: 0 0 8px; font-size: 12px; text-align: left; }
+.heat-menu .srow { display: flex; width: 100%; justify-content: space-between; align-items: center; gap: 16px; margin: 0 0 6px; padding: 8px 20px; min-height: 44px; font-size: 12px; text-align: left; }
 .heat-menu .srow b { font-family: var(--cond); font-weight: 400; letter-spacing: 0.08em; font-size: 14px; color: #fff; text-transform: none; }
 .heat-menu .srow b i { font-style: normal; color: var(--gold); margin: 0 10px; }
 .heat-menu .mkeys table { width: 100%; border-collapse: collapse; font-size: 14px; }
@@ -671,3 +671,7 @@ body.dh-calm-lights .heat-menu .mkeys button.kb.wait { animation: none; }
 .arcade-panel.show { visibility: visible; transition: opacity 0.5s ease, visibility 0s; }
 .heat-hud { visibility: hidden; transition: opacity 0.6s ease, visibility 0s linear 0.6s; }
 .heat-hud.show { visibility: visible; transition: opacity 0.6s ease, visibility 0s; }
+.heat-hud .h-marks { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.heat-menu .mset .lh + .srow { margin-top: 2px; }
+.heat-menu .mset .lh:not(:first-child) { margin-top: 14px; }
+.heat-menu .alt { white-space: nowrap; }

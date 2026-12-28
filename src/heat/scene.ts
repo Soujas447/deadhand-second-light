@@ -896,6 +896,7 @@ const GRADE = {
     time: { value: 0 },
     flash: { value: 0 },
     sat: { value: 0.85 },
+    hc: { value: 0 },
     letterbox: { value: 0 },
     aberr: { value: 0.0012 },
     grain: { value: 0.035 },
@@ -910,7 +911,7 @@ const GRADE = {
   },
   vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
   fragmentShader: /* glsl */ `
-    uniform sampler2D tDiffuse; uniform float time, flash, sat, letterbox, aberr, grain, fade, red, aspect, blur, rich, exposure;
+    uniform sampler2D tDiffuse; uniform float time, flash, sat, hc, letterbox, aberr, grain, fade, red, aspect, blur, rich, exposure;
     varying vec2 vUv;
     float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898,78.233)) + time*7.0) * 43758.5453); }
     // three.js ACES filmic + sRGB, the same maths its OutputPass ran as a pass of its own
@@ -966,6 +967,8 @@ const GRADE = {
       l = dot(c, vec3(0.2126, 0.7152, 0.0722));
       float beacon = smoothstep(0.08, 0.3, c.r - max(c.g, c.b));
       c = mix(vec3(l), c, mix(sat, 1.15, beacon));
+      // high contrast: the city goes grey and dim so the bold markers on top stand out (police lights stay red)
+      c = mix(c, vec3(l) * 0.62, hc * 0.9 * (1.0 - beacon));
       c = mix(c, vec3(l, l * 0.25, l * 0.2) * 1.4, red);
       c += flash * (0.25 + l) * vec3(0.75, 0.82, 1.0);
       vec2 vd = d * vec2(aspect / 1.6, 1.0);
@@ -1012,6 +1015,10 @@ export class HeatScene {
     return this.calmLights ? 1.5 : 8;
   }
   /** motion comfort: no film grain */
+  /** accessibility: grey, dimmer city under the HUD's bold markers */
+  setContrast(on: boolean) {
+    this.grade.uniforms.hc!.value = on ? 1 : 0;
+  }
   setCalmMotion(on: boolean) {
     this.grade.uniforms.grain!.value = on ? 0 : 0.035;
     this.grade.uniforms.aberr!.value = on ? 0 : 0.0012;
