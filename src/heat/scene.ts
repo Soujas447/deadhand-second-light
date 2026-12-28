@@ -1,7 +1,6 @@
 import * as THREE from 'three';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
-import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
@@ -906,12 +905,24 @@ const GRADE = {
     blur: { value: 0 },
     /** 0 on the cheaper tiers: skips the 14-tap light streaks and the colour fringe */
     rich: { value: 1 },
+    /** the grade does the tone mapping itself (it used to be a separate full-screen pass) */
+    exposure: { value: 1.45 },
   },
   vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
   fragmentShader: /* glsl */ `
-    uniform sampler2D tDiffuse; uniform float time, flash, sat, letterbox, aberr, grain, fade, red, aspect, blur, rich;
+    uniform sampler2D tDiffuse; uniform float time, flash, sat, letterbox, aberr, grain, fade, red, aspect, blur, rich, exposure;
     varying vec2 vUv;
     float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898,78.233)) + time*7.0) * 43758.5453); }
+    // three.js ACES filmic + sRGB, the same maths its OutputPass ran as a pass of its own
+    vec3 dhFit(vec3 v){ vec3 a = v * (v + 0.0245786) - 0.000090537; vec3 b = v * (0.983729 * v + 0.4329510) + 0.238081; return a / b; }
+    vec3 dhDisplay(vec3 c){
+      const mat3 inM = mat3(vec3(0.59719, 0.07600, 0.02840), vec3(0.35458, 0.90834, 0.13383), vec3(0.04823, 0.01566, 0.83777));
+      const mat3 outM = mat3(vec3(1.60475, -0.10208, -0.00327), vec3(-0.53108, 1.10813, -0.07276), vec3(-0.07367, -0.00605, 1.07602));
+      c = clamp(outM * dhFit(inM * (c * exposure / 0.6)), 0.0, 1.0);
+      return mix(pow(c, vec3(0.41666)) * 1.055 - 0.055, c * 12.92, vec3(lessThanEqual(c, vec3(0.0031308))));
+    }
+    // a cheap one-channel version, only to find the brightest pixels for the streaks
+    float dhDisplay1(float x){ x *= exposure / 0.6; float t = clamp((x * (x + 0.0245786) - 0.000090537) / (x * (0.983729 * x + 0.4329510) + 0.238081), 0.0, 1.0); return pow(t, 0.41666) * 1.055 - 0.055; }
     void main(){
       vec2 d = vUv - 0.5;
       float r2 = dot(d, d);
@@ -927,13 +938,14 @@ const GRADE = {
         }
         c = acc / 9.0;
       }
+      c = dhDisplay(c);
       // anamorphic streaks from the brightest pixels
       vec3 streak = vec3(0.0);
       if (rich > 0.5) for (int i = 1; i <= 7; i++) {
         float o = float(i * i) * 0.0044;
-        vec3 a = texture2D(tDiffuse, vUv + vec2(o, 0.0)).rgb;
-        vec3 b = texture2D(tDiffuse, vUv - vec2(o, 0.0)).rgb;
-        vec3 br = max(a - 0.82, 0.0) + max(b - 0.82, 0.0);
+        float a = dhDisplay1(dot(texture2D(tDiffuse, vUv + vec2(o, 0.0)).rgb, vec3(0.3333)));
+        float b = dhDisplay1(dot(texture2D(tDiffuse, vUv - vec2(o, 0.0)).rgb, vec3(0.3333)));
+        vec3 br = vec3(max(a - 0.82, 0.0) + max(b - 0.82, 0.0));
         streak += br * (1.0 - float(i) / 8.0) * 2.0;
       }
       c += dot(streak, vec3(0.33)) * vec3(0.35, 0.62, 1.0) * 0.08;
@@ -989,6 +1001,9 @@ export class HeatScene {
   /** where on the quality ladder we are (see TIERS) */
   private tier = 0;
   private reflStrength: { value: number } | null = null;
+  /** the hero's tail lamp in view space, for the road shader */
+  private tailView = { value: new THREE.Vector3(0, -999, 0) };
+  private tailTmp = new THREE.Vector3();
   private lodT = 0;
   readonly player: CarMesh;
   readonly headlight: THREE.SpotLight;
@@ -1101,17 +1116,17 @@ export class HeatScene {
     this.headlight.position.set(0, 0.9, 2.0);
     this.headlight.target.position.set(0, 0, 24);
     this.player.group.add(this.headlight, this.headlight.target);
-    const tail = new THREE.PointLight(0xff1020, 3, 7, 2);
-    tail.position.set(0, 0.45, -3.7);
-    this.player.group.add(tail);
+    // The tail light's red shine on the wet road is lit in the road shader only
+    // (see buildGround): as a scene light, every building pixel paid for a 7 m lamp.
 
     const ag = new THREE.ConeGeometry(0.26, 0.8, 3);
     ag.rotateX(Math.PI / 2);
     this.arrow = new THREE.Mesh(ag, new THREE.MeshBasicMaterial({ color: 0xffe2b0, transparent: true, opacity: 0.55 }));
     sc.add(this.arrow);
 
-    for (let i = 0; i < 2; i++) {
-      const l = new THREE.PointLight(i ? 0x2a5bff : 0xff1a2a, 0, 40, 1.6);
+    // one light for the police bar, switching red/blue with it (two lights cost every lit pixel twice)
+    {
+      const l = new THREE.PointLight(0xff1a2a, 0, 40, 1.6);
       sc.add(l);
       this.copLights.push(l);
     }
@@ -1300,7 +1315,6 @@ export class HeatScene {
     this.composer.addPass(new RenderPass(sc, this.camera));
     this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.42, 0.22, 0.9);
     this.composer.addPass(this.bloom);
-    this.composer.addPass(new OutputPass());
     this.grade = new ShaderPass(GRADE);
     this.composer.addPass(this.grade);
     this.resize();
@@ -1427,14 +1441,24 @@ export class HeatScene {
     };
     this.scene.add(refl);
     this.reflector = refl;
-    const reflUniforms = { reflMap: { value: refl.getRenderTarget().texture }, reflMatrix: rm.uniforms.textureMatrix!, reflStrength: { value: 1.0 } };
+    const reflUniforms = { reflMap: { value: refl.getRenderTarget().texture }, reflMatrix: rm.uniforms.textureMatrix!, reflStrength: { value: 1.0 }, tailView: this.tailView, tailCol: { value: new THREE.Color(0xff1020).multiplyScalar(3) } };
     this.reflStrength = reflUniforms.reflStrength;
     asphalt.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, reflUniforms);
       sh.vertexShader = 'uniform mat4 reflMatrix;\nvarying vec4 vReflUv;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vReflUv = reflMatrix * vec4(position, 1.0);');
-      sh.fragmentShader = 'uniform sampler2D reflMap;\nuniform float reflStrength;\nvarying vec4 vReflUv;\n' + sh.fragmentShader.replace(
+      sh.fragmentShader = 'uniform sampler2D reflMap;\nuniform float reflStrength;\nuniform vec3 tailView, tailCol;\nvarying vec4 vReflUv;\n' + sh.fragmentShader.replace(
         '#include <opaque_fragment>',
-        `if (reflStrength > 0.0) {
+        `{
+          // the hero's tail light, on the road only (same maths as a three.js point light)
+          vec3 lv = tailView - geometryPosition;
+          float ld = length(lv);
+          if (ld < 7.0) {
+            vec3 ldir = lv / ld;
+            vec3 irr = saturate(dot(normal, ldir)) * tailCol * getDistanceAttenuation(ld, 7.0, 2.0);
+            outgoingLight += irr * (BRDF_Lambert(material.diffuseColor) + BRDF_GGX(ldir, geometryViewDir, normal, material));
+          }
+        }
+        if (reflStrength > 0.0) {
           vec2 ruv = vReflUv.xy / vReflUv.w + normal.xy * 0.035;
           float wet = 1.0 - smoothstep(0.18, 0.75, roughnessFactor);
           float spread = mix(0.012, 0.0025, wet);
@@ -3701,15 +3725,15 @@ export class HeatScene {
 
   setCopLights(near: { x: number; z: number }[]) {
     const flip = Math.floor(this.time * 8) % 2 === 0;
-    this.copLights.forEach((l, i) => {
-      const c = near[i] ?? near[0];
-      if (!c) {
-        l.intensity = 0;
-        return;
-      }
-      l.position.set(c.x + (i ? 1 : -1), 2.4, c.z);
-      l.intensity = (i === 0) === flip ? 110 : 12;
-    });
+    const l = this.copLights[0]!;
+    const c = near[0];
+    if (!c) {
+      l.intensity = 0;
+      return;
+    }
+    l.position.set(c.x + (flip ? -1 : 1), 2.4, c.z);
+    l.color.setHex(flip ? 0xff1a2a : 0x2a5bff);
+    l.intensity = 110;
   }
 
   /** An expanding ground ring (shockwave, big moments). */
@@ -3912,6 +3936,11 @@ export class HeatScene {
   }
 
   render() {
+    this.camera.updateMatrixWorld();
+    this.player.group.updateMatrixWorld();
+    this.tailTmp.set(0, 0.45, -3.7);
+    this.player.group.localToWorld(this.tailTmp);
+    this.tailView.value.copy(this.tailTmp).applyMatrix4(this.camera.matrixWorldInverse);
     this.composer.render();
   }
 
