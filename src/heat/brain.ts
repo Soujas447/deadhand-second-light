@@ -225,6 +225,33 @@ export function learnFeint(mem: HeatMemory, looked: Exit, took: Exit): void {
   }
 }
 
+/**
+ * Why it thinks what it thinks: the idea it trusts most, how much, and the
+ * evidence for it in plain words. Shown before each bank and kept in the
+ * night's log, so the player can watch its reasoning change.
+ */
+export function explain(mem: HeatMemory): { idea: string; trust: number; evidence: string } {
+  const w = weights(mem);
+  const i = leadingIdea(mem);
+  const n = mem.tally.reduce((a, b) => a + b, 0);
+  // the distance idea learns WHICH rank you take (nearest, 2nd, 3rd...), so say which
+  const rank = mem.ranks.indexOf(Math.max(...mem.ranks));
+  const ORD = ['NEAREST', '2ND-NEAREST', '3RD-NEAREST', 'FARTHEST'];
+  const idea = i === 3 ? `${ORD[rank]} EXIT` : IDEAS[i]!;
+  const trust = w[i]!;
+  if (n === 0) return { idea: 'NO FILE YET', trust: 0, evidence: 'It has never seen you escape. This getaway starts your file.' };
+  const top = Math.max(...mem.tally);
+  const fav = mem.tally.indexOf(top);
+  const ev = [
+    'None of its ideas has beaten a coin toss on you yet.',
+    `You escaped by the ${EXIT_NAMES[fav]} ${top} of ${n} times.`,
+    `You repeated your last exit ${mem.repeats} of ${mem.repeatChances} times.`,
+    rank === 0 ? `You took the nearest exit ${mem.nearestTaken} of ${n} times.` : `You keep taking the ${ORD[rank]!.toLowerCase()} exit from the bank.`,
+    mem.last !== -1 ? `It has seen where you go after the ${EXIT_NAMES[mem.last]}.` : 'It is looking for a pattern.',
+  ];
+  return { idea, trust, evidence: ev[i]! };
+}
+
 /** Plain-words lines about your habits, only when the evidence is strong. */
 export function habitLines(mem: HeatMemory): string[] {
   const n = mem.tally.reduce((a, b) => a + b, 0);

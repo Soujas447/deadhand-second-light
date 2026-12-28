@@ -1,5 +1,64 @@
 # Architecture
 
+This file covers both modes. **DEADHAND: HEAT** (the default, `src/heat/`) comes first; the classic duel (`?classic`) follows from *The classic duel* below.
+
+## DEADHAND: HEAT
+
+A getaway against a police AI that learns how you escape. Every module has one job; the AI modules have no rendering, sound or DOM in them, so the whole decision loop runs headless in tests and simulations.
+
+```mermaid
+flowchart LR
+  subgraph AI["Police AI: pure TypeScript, no three.js, no DOM"]
+    BR[brain.ts<br/>memory · 5 habit ideas, each weighted by<br/>how well it predicted you · bluff model ·<br/>explain]
+    MI[mind.ts<br/>one chase: heading read → commit →<br/>bluff call → send cars · returns events]
+  end
+  subgraph World["Simulation"]
+    CI[city.ts<br/>grid, exits, walls, barriers]
+    CA[car.ts<br/>arcade car physics]
+    CO[cop.ts<br/>police driving: chase · PIT · cut-off]
+    TR[traffic.ts<br/>civilian cars]
+    DM[damage.ts<br/>crash damage by severity]
+  end
+  subgraph Show["Presentation"]
+    HE[heat.ts<br/>game loop · phases · HUD · menus ·<br/>turns AI events into slams, radio, cars]
+    SC[scene.ts<br/>three.js city · wet-road mirror ·<br/>grade · quality ladder · car LOD]
+    SO[sound.ts<br/>engine · siren · radio chain · mix]
+    RA[radio.ts<br/>fixed line list → ElevenLabs files]
+    AC[access.ts<br/>settings · key remap · controller]
+  end
+  BR -- predict: sealed plan before you move --> HE
+  HE -- what police can see --> MI
+  BR --> MI
+  MI -- callBluff / send / bit events --> HE
+  HE -- escape: learn + learnFeint --> BR
+  CI --> CA --> CO
+  HE --> SC
+  HE --> SO
+  RA --> HE
+  AC --> HE
+  SC --> DM
+```
+
+**The AI, level by level.**
+
+| Level | Where | What it decides | Evidence it uses |
+|---|---|---|---|
+| 1. Prior | `brain.predict` | Where you will escape, before you move. Places roadblocks; the plan is sealed with SHA-256 and shown as a hash. | Your past escapes only (5 ideas: unpredictable, favourite exit, same as last time, distance rank, sequence), each weighted by its own prediction score. |
+| 2. Heading | `brain.liveRead` via `mind.ts` | Which exit you are driving at, live. | What a police unit or helicopter can see: position and velocity. Out of sight, your last known move. |
+| 3. Bluff | `brain.readBluff` via `mind.ts` | Whether the exit you look committed to is a fake, and where you will double back. | How often you faked before (bluff rate) and where you went (exact pairs plus turn pattern). |
+
+The mind decides on its belief and shows a smoothed copy, so the screen reads like a mind changing while decisions never lag (a regression test covers this: `tests/mind.test.ts`). Before each bank, `brain.explain` gives the idea it trusts most and the evidence in plain words; the game shows it, logs it per bank, and the end screen shows how its read changed over the night.
+
+**Contracts.** `HeatMemory` (brain.ts) is the only thing kept between visits (localStorage, validated on load; new fields are optional so old files still load). `MindEvent` (mind.ts) is the only way live decisions reach the game. `Access` (access.ts) is validated field by field on load.
+
+**Measured, not claimed.** `scripts/heat-eval.ts` (roadblocks vs random police) and `scripts/bluff-eval.ts` (bluff-aware vs plain read) play SIMULATED drivers through the real brain; results in `docs/HEAT_EVAL.md` and `docs/bluff-eval.md`.
+
+**Performance.** `scene.ts` has a 9-step quality ladder (mirror cars and resolution, grade extras, mirror off, then render resolution). `main.ts` runs a two-way frame governor over 1.5 s windows, with a one-minute ceiling after a failed step up so it does not flicker. Far cars drop their detail parts and leave the mirror.
+
+**Tests.** `tests/heat.test.ts`, `bluff.test.ts`, `explain.test.ts`, `mind.test.ts`, `damage.test.ts`, `access.test.ts`.
+
+## The classic duel
+
 DEADHAND: SECOND LIGHT is a static web app: Vite, TypeScript (strict) and three.js on WebGL2. No server is required to play. Every subsystem has one job and a typed contract, and **the engine is the only authority** over moves, inventory and outcomes.
 
 ```mermaid

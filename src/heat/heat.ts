@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { bluffRate, emptyMemory, habitLines, isMemory, learn, learnFeint, liveRead, placeRoadblocks, predict, readBluff, type Dist4, type HeatMemory } from './brain';
+import { bluffRate, emptyMemory, explain, habitLines, isMemory, learn, learnFeint, placeRoadblocks, predict, type Dist4, type HeatMemory } from './brain';
+import { PoliceMind } from './mind';
 import { collideBoxes, collideCars, forwardSpeed, makeCar, speed, stepCar, type Car, type Drive } from './car';
 import { EXITS, EXIT_NAMES, G, S, SIZE, bankSpots, barrierBox, blocks, escapedVia, nodeOf, exitOrder, onRoad, walls, type Box, type Exit } from './city';
 import { copDrive, lineClear, makeCop, type Cop } from './cop';
@@ -104,6 +105,11 @@ interface JobLog {
   blocks: Exit[];
   sent: Exit[];
   exit: Exit | -1;
+  /** the idea it trusted most going in, and how much */
+  idea: string;
+  trust: number;
+  /** it called your run a bluff this chase */
+  bluff: boolean;
 }
 interface Run {
   job: number;
@@ -148,19 +154,8 @@ export class Heat {
   private prior: Dist4 = [0.25, 0.25, 0.25, 0.25];
   private order: Exit[] = [0, 1, 2, 3];
   private blocked: Exit[] = [];
-  private sent: Exit[] = [];
   private seal = { hash: '', text: '' };
   private chaseT = 0;
-  private liveT = 0;
-  private live: Dist4 = [0.25, 0.25, 0.25, 0.25];
-  private interceptors = 0;
-  /** the plain heading read, before the bluff layer */
-  private geoLive: Dist4 = [0.25, 0.25, 0.25, 0.25];
-  /** the exit you looked committed to this chase (-1: not yet), and for how long */
-  private looked: Exit | -1 = -1;
-  private lookT = 0;
-  /** it has called your run a bluff this chase */
-  private bluffCall = false;
   private bust = 0;
   private shake = 0;
   private timeScale = 1;
@@ -184,8 +179,25 @@ export class Heat {
   private ghostT = 0;
   /** heat stars this chase: start from the job, climb the longer you stay */
   private stars = 0;
+  /** the police mind for this chase: every live decision (src/heat/mind.ts); this class only shows them */
+  private mind = PoliceMind.idle(this.mem);
+  /** its read on screen, its committed cars, and what it made of your run (read-only views of the mind) */
+  private get live() {
+    return this.mind.live;
+  }
+  private get sent() {
+    return this.mind.sent;
+  }
+  private get looked() {
+    return this.mind.looked;
+  }
+  private get bluffCall() {
+    return this.mind.bluffCall;
+  }
   /** the police fell for your fake this job */
-  private bit = false;
+  private get bit() {
+    return this.mind.bit;
+  }
   /** CALL YOUR SHOT: the exit you bet on when the vault cracks (x2 if you make it) */
   private called: Exit | -1 = -1;
   private callOpen = false;
@@ -258,6 +270,7 @@ export class Heat {
       <div class="h-tr"><div class="h-heat">${'<i></i>'.repeat(5)}</div><div class="h-heatl">MANHUNT <b></b></div></div>
       <div class="h-radio"><b>DEADHAND · POLICE AI</b><span></span></div>
       <div class="h-read"><div class="rh">DEADHAND · PREDICTING YOUR EXIT</div><div class="rbig"><b class="rx">—</b><span class="rp">25%</span></div><div class="rc">GUESSING</div>${EXITS.map((e) => `<div class="rr" data-e="${e.id}"><span>${e.name}</span><i><u></u></i><b>25%</b><em></em></div>`).join('')}<div class="rf">Let it commit to one exit. Then take another.</div></div>
+      <div class="h-file"><div class="rh">DEADHAND · ITS FILE ON YOU</div><div class="fb"></div></div>
       <div class="h-slam"></div>
       <div class="h-feed"></div>
       <div class="h-card"></div>
@@ -479,7 +492,7 @@ export class Heat {
     this.view.hideCops(0);
     this.barriers = [];
     this.blocked = [];
-    this.sent = [];
+    this.mind = PoliceMind.idle(this.mem);
     this.view.setRoadblocks([]);
     this.view.setBank(this.bankAt.x, this.bankAt.z, true);
     this.view.setExitBeams(false);
@@ -489,7 +502,6 @@ export class Heat {
     this.chain = 0;
     this.chainT = 0;
     this.stars = 0;
-    this.bit = false;
     this.phase = 'drive';
     this.timeScale = 1;
     this.sound.fx.setWave(1);
@@ -499,6 +511,7 @@ export class Heat {
     this.view.letterbox = 1;
     this.card(`<small>${this.daily ? `DAILY HEIST #${dayNo()} · ` : ''}BANK ${this.r.job} OF ${JOBS}</small>FIRST HARBOR BANK<em>${this.r.job === 1 ? 'Follow the arrow to the bank' : this.r.job === JOBS ? 'Last bank of the night' : 'The police remember your last escape'}</em>`, 3200, () => (this.view.letterbox = 0));
     this.radio(this.mem.getaways === 0 ? RADIO.newDriver : (this.habitTaunt() ?? RADIO.returning));
+    this.brief();
     this.ghost = 1;
     this.ghostT = 0;
     this.view.setGhost(false);
@@ -508,6 +521,21 @@ export class Heat {
   }
 
   /** The AI calls out your strongest habit, using the same evidence bar as the end-screen file. */
+  /** Before each bank: what it believes about you, why, and where it leans for this bank. */
+  private brief() {
+    const why = explain(this.mem);
+    const lean = predict(this.mem, exitOrder(this.bankAt.x, this.bankAt.z));
+    const top = lean.indexOf(Math.max(...lean)) as Exit;
+    const br = Math.round(bluffRate(this.mem) * 100);
+    const box = this.hud.querySelector('.h-file .fb') as HTMLElement;
+    box.innerHTML = this.mem.getaways === 0
+      ? `<div class="fi">NO FILE YET</div><div class="fe">${why.evidence}</div><div class="fl">It starts guessing. Every escape teaches it.</div>`
+      : `<div class="fk">IT TRUSTS</div><div class="fi">${why.idea} <span>${Math.round(why.trust * 100)}%</span></div><div class="fe">${why.evidence}</div>
+        <div class="fk">FOR THIS BANK IT LEANS</div><div class="fi">THE ${EXIT_NAMES[top]} <span>${Math.round(lean[top]! * 100)}%</span></div>
+        <div class="fk">YOUR BLUFF RATE</div><div class="fi">${br}% <span>${br >= 45 ? 'IT EXPECTS YOU TO FAKE' : 'IT TRUSTS YOUR HEADING'}</span></div>`;
+    this.announce(this.mem.getaways === 0 ? 'Police file: none yet.' : `Police file. It trusts ${why.idea.toLowerCase()}, ${Math.round(why.trust * 100)} percent. ${why.evidence} For this bank it leans the ${EXIT_NAMES[top]}.`);
+  }
+
   private habitTaunt(): string | null {
     const m = this.mem;
     const n = m.tally.reduce((a, b) => a + b, 0);
@@ -530,13 +558,6 @@ export class Heat {
     this.pitAt = this.wallAt = -99;
     const pp = this.player;
     this.known = { x: pp.x, z: pp.z, vx: pp.vx, vz: pp.vz };
-    this.liveT = 0;
-    this.interceptors = 0;
-    this.sent = [];
-    this.looked = -1;
-    this.lookT = 0;
-    this.bluffCall = false;
-    this.geoLive = [0.25, 0.25, 0.25, 0.25];
     this.r.bag += 10000 + 5000 * (job - 1);
     this.stars = Math.min(3, job);
     this.hudJob();
@@ -554,7 +575,7 @@ export class Heat {
     // The plan is made from memory only, before you move, and sealed.
     this.order = exitOrder(this.bankAt.x, this.bankAt.z);
     this.prior = predict(this.mem, this.order);
-    this.live = [...this.prior] as Dist4;
+    this.mind = new PoliceMind(this.mem, this.prior);
     const k = job >= 3 ? 2 : 1;
     this.blocked = placeRoadblocks(this.prior, k, this.rng);
     const nonce = Math.floor(this.rng() * 1e9).toString(36);
@@ -570,7 +591,8 @@ export class Heat {
         this.showCall();
       }
     }, 6500);
-    this.r.log.push({ job, prior: [...this.prior] as Dist4, blocks: [...this.blocked], sent: [], exit: -1 });
+    const why = explain(this.mem);
+    this.r.log.push({ job, prior: [...this.prior] as Dist4, blocks: [...this.blocked], sent: [], exit: -1, idea: why.idea, trust: why.trust, bluff: false });
 
     const n = Math.min(7, 1 + this.stars);
     const top = 39 + this.stars * 1.6;
@@ -1269,58 +1291,34 @@ export class Heat {
     return { x: x.gx - x.ox * S * 0.5, z: x.gz - x.oz * S * 0.5 };
   }
 
-  /** Live read: where are you heading? Send a unit to cut you off. */
+  /** Live read: the police mind decides (mind.ts); here its decisions become slams, radio and cars. */
   private updateDispatch(dt: number) {
-    this.liveT -= dt;
-    if (this.liveT > 0) return;
-    this.liveT = 0.4;
     const p = this.player;
     // they can only read what they can see: out of sight, the read is of your last known move
-    const k = this.lostT > SIGHT_LOST ? this.known : { x: p.x, z: p.z, vx: p.vx, vz: p.vz };
-    const geo = liveRead(this.prior, k.x, k.z, k.vx, k.vz);
-    this.geoLive = this.geoLive.map((v, i) => v * 0.6 + geo[i]! * 0.4) as Dist4;
-    // once you hold a line at one exit for over a second, you "look committed" to it
-    const gTop = this.geoLive.indexOf(Math.max(...this.geoLive)) as Exit;
-    if (this.looked === -1 && this.chaseT >= 3) {
-      this.lookT = this.geoLive[gTop]! > 0.55 ? this.lookT + 0.4 : 0;
-      if (this.lookT >= 1.2) this.looked = gTop;
-    }
-    // second level: if you fake a lot, the exit you look committed to is probably a lie
-    const fresh = readBluff(this.geoLive, this.mem, this.looked);
-    // smoothed, so the panel reads like a mind changing, not flicker
-    this.live = this.live.map((v, i) => v * 0.6 + fresh[i]! * 0.4) as Dist4;
-    if (this.chaseT < 3) return;
-    const top = this.live.indexOf(Math.max(...this.live)) as Exit;
-    const L = this.looked;
-    const callsBluff = L !== -1 && top !== L && gTop === L;
-    if (L !== -1 && callsBluff && !this.bluffCall) {
-      this.bluffCall = true;
-      this.radio(RADIO.readBluff[L]!);
-      this.slam(`IT CALLS YOUR BLUFF<small>IT THINKS THE ${EXIT_NAMES[L]} IS A FAKE · ${Math.round(bluffRate(this.mem) * 100)}% OF YOUR RUNS ARE · IT IS WATCHING THE ${EXIT_NAMES[top]}</small>`, 'r');
-    }
-    if (!this.bit && this.sent.length > 0 && !this.sent.includes(top) && this.live[top]! > 0.45) {
-      // the payoff of the fake: their car is committed to the wrong exit
-      this.bit = true;
-      this.slowT = 0.6;
-      this.shake = 0.6;
-      this.nitro = Math.min(1, this.nitro + 0.35);
-      this.slam(`THEY BIT<small>THEIR CAR IS RACING TO THE ${EXIT_NAMES[this.sent[0]!]} · GO!</small>`, 'g');
-      this.radio(RADIO.bit[this.sent[0]!]!);
-      this.sound.fx.success(5);
-    }
-    const max = this.stars >= 3 ? 2 : 1;
-    // no car goes out until you look committed: that is when it decides whether you are bluffing
-    if (this.looked !== -1 && this.live[top]! > 0.5 && !this.sent.includes(top) && this.interceptors < max) {
-      const e = EXITS[top]!;
-      const gate = { x: e.gx - e.ox * 2, z: e.gz - e.oz * 2 };
-      if (Math.hypot(gate.x - p.x, gate.z - p.z) < 45) return; // too late to cut you off
-      this.interceptors++;
-      this.sent.push(top);
-      this.r.log[this.r.log.length - 1]!.sent.push(top);
-      const from = { x: e.ox !== 0 ? e.gx : e.gx + (e.gx > SIZE / 2 ? -2 * S : 2 * S), z: e.oz !== 0 ? e.gz : e.gz + (e.gz > SIZE / 2 ? -2 * S : 2 * S) };
-      this.spawnCop(46, 0, 0, from, { x: e.gx + e.ox * 8, z: e.gz + e.oz * 8 });
-      if (!callsBluff) this.radio(RADIO.sent[top]!);
-      this.sound.fx.glitch();
+    const sight = this.lostT > SIGHT_LOST ? this.known : { x: p.x, z: p.z, vx: p.vx, vz: p.vz };
+    const events = this.mind.update(dt, sight, this.chaseT, this.stars >= 3 ? 2 : 1, p);
+    const log = this.r.log[this.r.log.length - 1]!;
+    for (const ev of events) {
+      if (ev.kind === 'callBluff') {
+        log.bluff = true;
+        this.radio(RADIO.readBluff[ev.looked]!);
+        this.slam(`IT CALLS YOUR BLUFF<small>IT THINKS THE ${EXIT_NAMES[ev.looked]} IS A FAKE · ${Math.round(bluffRate(this.mem) * 100)}% OF YOUR RUNS ARE · IT IS WATCHING THE ${EXIT_NAMES[ev.watch]}</small>`, 'r');
+      } else if (ev.kind === 'bit') {
+        // the payoff of the fake: their car is committed to the wrong exit
+        this.slowT = 0.6;
+        this.shake = 0.6;
+        this.nitro = Math.min(1, this.nitro + 0.35);
+        this.slam(`THEY BIT<small>THEIR CAR IS RACING TO THE ${EXIT_NAMES[ev.exit]} · GO!</small>`, 'g');
+        this.radio(RADIO.bit[ev.exit]!);
+        this.sound.fx.success(5);
+      } else {
+        const e = EXITS[ev.exit]!;
+        log.sent.push(ev.exit);
+        const from = { x: e.ox !== 0 ? e.gx : e.gx + (e.gx > SIZE / 2 ? -2 * S : 2 * S), z: e.oz !== 0 ? e.gz : e.gz + (e.gz > SIZE / 2 ? -2 * S : 2 * S) };
+        this.spawnCop(46, 0, 0, from, { x: e.gx + e.ox * 8, z: e.gz + e.oz * 8 });
+        if (!ev.bluff) this.radio(RADIO.sent[ev.exit]!);
+        this.sound.fx.glitch();
+      }
     }
   }
 
@@ -1373,6 +1371,7 @@ export class Heat {
     r.score += payout;
     learn(this.mem, this.order, exit);
     const doubleBluff = this.bluffCall && exit === this.looked;
+    log.bluff = this.bluffCall;
     if (this.looked !== -1) learnFeint(this.mem, this.looked, exit);
     this.persist();
     this.phase = 'escaped';
@@ -1560,6 +1559,17 @@ export class Heat {
     const done = r.log.filter((l) => l.exit >= 0);
     const calls = done.length;
     const right = done.filter((l) => l.prior.indexOf(Math.max(...l.prior)) === l.exit).length;
+    // how it read you, bank by bank: its sealed guess, how sure, why, and what you did
+    const night = r.log.length
+      ? `<div class="night"><div class="lh">HOW IT READ YOU TONIGHT</div><div class="nb-row">${r.log
+          .map((l) => {
+            const g = l.prior.indexOf(Math.max(...l.prior)) as Exit;
+            const hit = l.exit === g;
+            const you = l.exit === -1 ? 'CAUGHT' : EXIT_NAMES[l.exit];
+            return `<div class="nb-c ${l.exit === -1 ? 'caught' : hit ? 'hit' : 'miss'}"><b>BANK ${l.job}</b><span>IT SAID</span><em>${EXIT_NAMES[g]} ${Math.round(l.prior[g]! * 100)}%</em><small>${l.idea}</small><span>YOU</span><em>${you}</em><i>${l.exit === -1 ? '—' : hit ? '✓ READ YOU' : '✗ WRONG'}</i>${l.bluff ? '<small class="bl">CALLED YOUR BLUFF</small>' : ''}</div>`;
+          })
+          .join('')}</div></div>`
+      : '';
     setTimeout(() => {
       this.hud.classList.remove('show');
       this.view.fade = 0.35;
@@ -1571,6 +1581,7 @@ export class Heat {
         <div class="score" data-to="${r.score}">$0</div>${isBest ? '<div class="nb">NEW BEST</div>' : `<div class="ab">BEST <b>${money(bestNow)}</b></div>`}
         ${lost > 0 ? `<div class="lost">YOU LOST THE BAG · <b>${money(lost)}</b></div>` : ''}${clean ? '' : `<div class="tip"><b>WHAT HAPPENED</b>${this.tip(why as 'BUSTED' | 'WRECKED')}</div>`}${spotless ? `<div class="lost win">CLEAN NIGHT BONUS · <b>${money(25000)}</b></div>` : ''}
         <div class="row"><span>BANKS <b>${escaped} / ${JOBS}</b></span><span>FAKED OUT <b>${r.baited}</b></span><span>SURPRISES <b>${r.outsmarted}</b></span><span>COPS DOWN <b>${r.copsDown}</b></span><span>BEST CHAIN <b>${this.chainBest}</b></span>${this.acc.speed < 1 ? `<span>GAME SPEED <b>${Math.round(this.acc.speed * 100)}%</b></span>` : ''}</div>
+        ${night}
         <div class="learned"><div class="lh">THE POLICE FILE ON YOU</div>${lines.length ? lines.map((l) => `<div>${l}</div>`).join('') : '<div>Not enough escapes to read you yet. Every one goes in the file.</div>'}<div class="lf">${this.daily ? 'The daily heist starts every player with an empty file.' : 'They keep this file. Next run, they start where they left off.'}</div></div>
         <div class="bottom"><ol class="board">${board}</ol><button class="copy">Copy result</button></div>
         <button class="go" data-key="Enter">ENTER · RUN AGAIN</button><div class="alt"><a href="?lanes">lane arcade</a> · <a href="?classic">classic duel</a></div></div>`;
@@ -1748,6 +1759,7 @@ export class Heat {
 
     const read = this.hud.querySelector('.h-read') as HTMLElement;
     read.classList.toggle('show', this.phase === 'chase');
+    this.hud.querySelector('.h-file')!.classList.toggle('show', this.phase === 'drive');
     if (this.phase === 'chase') {
       const top = this.live.indexOf(Math.max(...this.live));
       const tp = this.live[top]!;
@@ -1775,6 +1787,9 @@ export class Heat {
         this.announce(`Prediction: ${EXIT_NAMES[top]}, ${Math.round(tp * 100)} percent, ${sure(tp).toLowerCase()}.`);
       }
       read.classList.toggle('fooled', fooled);
+      const hint = bluffRate(this.mem) >= 0.45 ? 'It expects you to fake. Going straight is a bluff too.' : 'Let it commit to one exit. Then take another.';
+      const rf = read.querySelector('.rf') as HTMLElement;
+      if (rf.textContent !== hint) rf.textContent = hint;
       read.querySelectorAll<HTMLElement>('.rr').forEach((row) => {
         const e = Number(row.dataset.e) as Exit;
         const pct = Math.round(this.live[e]! * 100);
