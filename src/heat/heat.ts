@@ -1167,9 +1167,15 @@ export class Heat {
 
     if (this.phase === 'title') {
       const t = performance.now() / 1000;
-      cam.position.set(SIZE / 2 + Math.cos(t * 0.04) * 230, 70 + Math.sin(t * 0.1) * 12, SIZE / 2 + Math.sin(t * 0.04) * 230);
-      cam.lookAt(SIZE / 2, 40, SIZE / 2);
-      cam.fov = 50;
+      // a slow glide down a wet avenue past the shopfronts, a new street every pass
+      const pass = Math.floor(t / 70);
+      const u = (t % 70) / 70;
+      const road = (2 + (pass % 5)) * S;
+      const zz = 30 + u * (SIZE - 60);
+      const sway = Math.sin(t * 0.21) * 2.2;
+      cam.position.set(road + sway, 3.2 + Math.sin(t * 0.33) * 0.4, zz);
+      cam.lookAt(road + sway * 0.4 + Math.sin(t * 0.13) * 3, 5.5, zz + 30);
+      cam.fov = 52;
       cam.updateProjectionMatrix();
       this.view.blur = 0;
       return;
