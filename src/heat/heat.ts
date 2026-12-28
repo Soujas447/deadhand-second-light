@@ -14,6 +14,7 @@ import { driveCiv, spawnCiv, type Civ } from './traffic';
 import { drawLines, drawMap, drawMarks } from './overlay';
 import { changeSetting, menuHtml } from './menu';
 import { TOUCH_NAME, makeTouch, type TouchPad } from './touch';
+import { done as orderDone, newlyDone, order, pickOrders, progress, type EscapeFact, type OrderId } from './orders';
 
 /**
  * DEADHAND: HEAT. The city runs DEADHAND, a predictive-policing AI.
@@ -129,6 +130,9 @@ interface Run {
   /** damage taken this night, by source: the wreck screen names the biggest */
   hurt: { wall: number; cop: number; civ: number; block: number };
   log: JobLog[];
+  /** tonight's three optional goals, and the facts of each escape they are checked against */
+  orders: OrderId[];
+  facts: EscapeFact[];
 }
 
 export class Heat {
@@ -275,7 +279,7 @@ export class Heat {
     this.view.onThunder = (d, p) => this.sound.thunder(d, p);
     this.hud.className = 'heat-hud';
     this.hud.innerHTML = `
-      <div class="h-tl"><div class="h-job">JOB 01</div><div class="h-score">$0</div><div class="h-bag"></div><div class="h-chain"><b></b><i><u></u></i></div><div class="h-crew"></div></div>
+      <div class="h-tl"><div class="h-job">JOB 01</div><div class="h-score">$0</div><div class="h-bag"></div><div class="h-chain"><b></b><i><u></u></i></div><div class="h-crew"></div><div class="h-orders" aria-hidden="true"></div></div>
       <div class="h-tr"><div class="h-heat">${'<i></i>'.repeat(5)}</div><div class="h-heatl">MANHUNT <b></b></div></div>
       <div class="h-radio"><b>DEADHAND · POLICE AI</b><span></span></div>
       <div class="h-read"><div class="rh">DEADHAND · PREDICTING YOUR EXIT</div><div class="rbig"><b class="rx">—</b><span class="rp">25%</span></div><div class="rc">GUESSING</div>${EXITS.map((e) => `<div class="rr" data-e="${e.id}"><span>${e.name}</span><i><u></u></i><b>25%</b><em></em></div>`).join('')}<div class="rf">Let it commit to one exit. Then take another.</div></div>
@@ -390,7 +394,7 @@ export class Heat {
   }
 
   private freshRun(): Run {
-    return { job: 1, score: 0, bag: 0, copsDown: 0, pits: 0, smashed: 0, nearMisses: 0, outsmarted: 0, baited: 0, drifts: 0, calls: 0, hurt: { wall: 0, cop: 0, civ: 0, block: 0 }, log: [] };
+    return { job: 1, score: 0, bag: 0, copsDown: 0, pits: 0, smashed: 0, nearMisses: 0, outsmarted: 0, baited: 0, drifts: 0, calls: 0, hurt: { wall: 0, cop: 0, civ: 0, block: 0 }, log: [], orders: [], facts: [] };
   }
 
   setResolutionScale(s: number) {
@@ -473,6 +477,9 @@ export class Heat {
     this.mem.runs++;
     this.persist();
     this.r = this.freshRun();
+    // the bluff orders only come up once its file shows you faking
+    this.r.orders = pickOrders(this.rng, (this.mem.feintChances ?? 0) >= 2 && bluffRate(this.mem) >= 0.3);
+    setTimeout(() => this.r.job === 1 && this.phase === 'drive' && this.announce(`Tonight's orders: ${this.r.orders.map((id) => order(id).text).join('. ')}.`), 2500);
     this.chainBest = 0;
     this.pitTaught = false;
     this.bail = 1;
@@ -1397,6 +1404,16 @@ export class Heat {
     learn(this.mem, this.order, exit);
     const doubleBluff = this.bluffCall && exit === this.looked;
     log.bluff = this.bluffCall;
+    // tonight's orders: anything this escape just finished pays now
+    const before = [...r.facts];
+    r.facts.push({ exit, prior: this.prior[exit]!, baited, calledIt, bluffCalled: this.bluffCall, doubleBluff, chaseT: this.chaseT, hp: hpNow });
+    const finished = newlyDone(r.orders, before, r.facts);
+    const bonus = finished.reduce((a, o) => a + o.reward, 0);
+    r.score += bonus;
+    if (finished.length) {
+      setTimeout(() => finished.forEach((o, i) => setTimeout(() => this.feed(`ORDER DONE<small>${o.text.toUpperCase()} · +${money(o.reward)}</small>`, 'g'), i * 900)), 600);
+      this.announce(`Order done: ${finished.map((o) => o.text).join(', ')}. Plus ${money(bonus)}.`);
+    }
     if (this.looked !== -1) learnFeint(this.mem, this.looked, exit);
     this.persist();
     this.phase = 'escaped';
@@ -1438,7 +1455,7 @@ export class Heat {
     setTimeout(() => {
       this.panel.innerHTML = `<div class="hjob${cards ? ' hiring' : ''}"><div class="ak">JOB ${pad2(r.job)} · ESCAPED BY THE ${EXIT_NAMES[exit]}</div>
         <div class="score">${money(payout)}</div>
-        <div class="row"><span>BAG <b>${money(bag)}</b></span><span>CHASED <b>${Math.round(this.chaseT)}s</b></span><span>MANHUNT <b>${ROMAN[this.stars]}</b></span>${outsmart ? '<span class="hot">SURPRISE EXIT <b>×1.5</b></span>' : ''}${baited ? `<span class="hot">FAKED THEM OUT <b>×${this.mods.bait}</b></span>` : ''}${calledIt ? '<span class="hot">CALLED IT <b>×2</b></span>' : call !== -1 ? `<span>MISSED YOUR CALL <b>${EXIT_NAMES[call]}</b></span>` : ''}</div>
+        <div class="row"><span>BAG <b>${money(bag)}</b></span><span>CHASED <b>${Math.round(this.chaseT)}s</b></span><span>MANHUNT <b>${ROMAN[this.stars]}</b></span>${outsmart ? '<span class="hot">SURPRISE EXIT <b>×1.5</b></span>' : ''}${baited ? `<span class="hot">FAKED THEM OUT <b>×${this.mods.bait}</b></span>` : ''}${calledIt ? '<span class="hot">CALLED IT <b>×2</b></span>' : call !== -1 ? `<span>MISSED YOUR CALL <b>${EXIT_NAMES[call]}</b></span>` : ''}${finished.map((o) => `<span class="hot">ORDER DONE <b>+${money(o.reward)}</b></span>`).join('')}</div>
         ${r.job < JOBS ? `<div class="garage">GARAGE · CAR <b>${hpNow}%</b> → <b>${hpNext}%</b>${hpNext < 60 ? ' · <em>DRIVE CAREFULLY: DAMAGE CARRIES OVER</em>' : ''}</div>` : ''}
         <div class="learned"><div class="lh">WHERE THE POLICE THOUGHT YOU'D GO</div>${bars}
         <div class="lf">${verdict}</div>
@@ -1604,6 +1621,10 @@ export class Heat {
     const done = r.log.filter((l) => l.exit >= 0);
     const calls = done.length;
     const right = done.filter((l) => l.prior.indexOf(Math.max(...l.prior)) === l.exit).length;
+    const ordersDone = r.orders.filter((id) => orderDone(order(id), r.facts));
+    const ordersLine = r.orders.length
+      ? `<div class="ords">ORDERS <b>${ordersDone.length}/${r.orders.length}</b>${r.orders.map((id) => `<span class="${ordersDone.includes(id) ? 'ok' : ''}">${ordersDone.includes(id) ? '✓' : '✗'} ${order(id).text}</span>`).join('')}</div>`
+      : '';
     // how it read you, bank by bank: its sealed guess, how sure, why, and what you did
     const night = r.log.length
       ? `<div class="night"><div class="lh">HOW IT READ YOU TONIGHT${this.crew.length ? ` · CREW: ${this.crew.map((id) => CREW.find((c) => c.id === id)!.name).join(', ')}` : ''}</div><div class="nb-row">${r.log
@@ -1613,7 +1634,7 @@ export class Heat {
             const you = l.exit === -1 ? 'CAUGHT' : EXIT_NAMES[l.exit];
             return `<div class="nb-c ${l.exit === -1 ? 'caught' : hit ? 'hit' : 'miss'}"><b>BANK ${l.job}</b><span>IT SAID</span><em>${EXIT_NAMES[g]} ${Math.round(l.prior[g]! * 100)}%</em><small>${l.idea}</small><span>YOU</span><em>${you}</em><i>${l.exit === -1 ? '—' : hit ? '✓ READ YOU' : '✗ WRONG'}</i>${l.bluff ? '<small class="bl">CALLED YOUR BLUFF</small>' : ''}</div>`;
           })
-          .join('')}</div></div>`
+          .join('')}</div>${ordersLine}</div>`
       : '';
     setTimeout(() => {
       this.hud.classList.remove('show');
@@ -1752,9 +1773,30 @@ export class Heat {
   private hudJob() {
     (this.hud.querySelector('.h-job') as HTMLElement).textContent = `BANK ${this.r.job} OF ${JOBS} · BANKED`;
     (this.hud.querySelector('.h-crew') as HTMLElement).textContent = this.crew.length ? `CREW · ${this.crew.map((id) => CREW.find((c) => c.id === id)!.name).join(' · ')}` : '';
+    this.hudOrders();
     const lit = this.stars;
     this.hud.querySelectorAll('.h-heat i').forEach((el, i) => el.classList.toggle('on', i < lit));
     (this.hud.querySelector('.h-heatl b') as HTMLElement).textContent = ROMAN[lit] ?? '';
+  }
+
+  /** Tonight's orders: the full list while you drive to the bank, a count during the chase. */
+  private hudOrders() {
+    const el = this.hud.querySelector('.h-orders') as HTMLElement;
+    const r = this.r;
+    const os = r.orders.map(order);
+    const n = os.filter((o) => orderDone(o, r.facts)).length;
+    el.classList.toggle('compact', this.phase === 'chase');
+    el.innerHTML = !os.length
+      ? ''
+      : this.phase === 'chase'
+        ? `ORDERS <b>${n}/${os.length}</b>`
+        : `<div class="oh">TONIGHT'S ORDERS · ${n}/${os.length}</div>${os
+            .map((o) => {
+              const ok = orderDone(o, r.facts);
+              const pr = o.need > 1 && !ok ? ` (${progress(o, r.facts)}/${o.need})` : '';
+              return `<div class="${ok ? 'ok' : ''}${o.ai ? ' ai' : ''}"><i>${ok ? '✓' : '○'}</i>${o.text}${pr}<b>+${money(o.reward)}</b></div>`;
+            })
+            .join('')}`;
   }
 
   private hudTick(dt: number) {

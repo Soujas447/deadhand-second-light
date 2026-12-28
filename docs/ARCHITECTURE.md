@@ -29,6 +29,7 @@ flowchart LR
     AC[access.ts<br/>settings · key remap · controller]
     TO[touch.ts<br/>on-screen buttons → game keys]
     CR[crew.ts<br/>8 hires · offer 3 · mods]
+    OR[orders.ts<br/>3 goals a night · checked<br/>against escape facts]
   end
   BR -- predict: sealed plan before you move --> HE
   HE -- what police can see --> MI
@@ -45,6 +46,7 @@ flowchart LR
   MN --> HE
   CR -- mods: sight, armor, nitro, bait --> HE
   CR -- settle, blindBluff --> MI
+  HE -- escape facts --> OR
   SC --> DM
 ```
 
@@ -66,7 +68,7 @@ The mind decides on its belief and shows a smoothed copy, so the screen reads li
 
 **Performance.** `scene.ts` has a 9-step quality ladder (mirror cars and resolution, grade extras, mirror off, then render resolution). `main.ts` runs a two-way frame governor over 1.5 s windows, with a one-minute ceiling after a failed step up so it does not flicker. Far cars drop their detail parts and leave the mirror.
 
-**Tests.** `tests/heat.test.ts`, `bluff.test.ts`, `explain.test.ts`, `mind.test.ts`, `crew.test.ts`, `menu.test.ts`, `touch.test.ts`, `damage.test.ts`, `access.test.ts`.
+**Tests.** `tests/heat.test.ts`, `bluff.test.ts`, `explain.test.ts`, `mind.test.ts`, `crew.test.ts`, `heat-orders.test.ts`, `unpack.test.ts`, `menu.test.ts`, `touch.test.ts`, `damage.test.ts`, `access.test.ts`.
 
 ## The classic duel
 

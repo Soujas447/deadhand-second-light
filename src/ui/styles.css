@@ -749,3 +749,17 @@ body.dh-calm-lights .heat-menu .mkeys button.kb.wait { animation: none; }
 }
 .heat-hud .h-call.open span { pointer-events: auto; cursor: pointer; padding: 6px 2px; }
 .touch .heat-hud .h-call.open span { padding: 10px 6px; }
+/* TONIGHT'S ORDERS: three optional goals (full list on the drive, a count in the chase) */
+.heat-hud .h-orders { margin-top: 10px; font-family: var(--cond); font-size: 11.5px; letter-spacing: 0.08em; color: var(--bone); text-shadow: 0 1px 4px #000; max-width: 340px; }
+.heat-hud .h-orders .oh { font-family: var(--cine); font-size: 9.5px; letter-spacing: 0.32em; color: var(--gold); margin-bottom: 4px; }
+.heat-hud .h-orders > div:not(.oh) { display: flex; gap: 7px; align-items: baseline; line-height: 1.55; }
+.heat-hud .h-orders i { font-style: normal; color: var(--steel); width: 10px; }
+.heat-hud .h-orders b { margin-left: auto; padding-left: 10px; color: var(--gold); font-weight: 600; }
+.heat-hud .h-orders .ok { color: #9fd59a; text-decoration: line-through; text-decoration-color: rgba(159,213,154,0.5); }
+.heat-hud .h-orders .ok i { color: #9fd59a; }
+.heat-hud .h-orders.compact { font-size: 10.5px; letter-spacing: 0.26em; color: var(--gold); }
+.heat-hud .h-orders.compact b { margin: 0; padding: 0; color: #fff; }
+.heat-panel .ords { margin-top: 12px; font-family: var(--cond); font-size: 11px; letter-spacing: 0.16em; color: var(--steel); display: flex; flex-wrap: wrap; gap: 6px 16px; justify-content: center; }
+.heat-panel .ords b { color: var(--gold); margin-left: 4px; }
+.heat-panel .ords span.ok { color: #9fd59a; }
+.touch .heat-hud .h-orders:not(.compact) { max-width: 300px; font-size: 10.5px; }

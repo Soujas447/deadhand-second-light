@@ -98,7 +98,8 @@
     <div class="col">
       <ul>
         <li><b>8 specialists</b>, most of them work on the police AI: blind its live read, leak its roadblocks, wipe its bluff file, double the fake-out pay. Every night plays differently.</li>
-        <li><b>5 banks a night.</b> Escape all five for a CLEAN NIGHT bonus. Caught once: one bail-out. Twice: the night is over.</li>
+        <li><b>Tonight's orders</b>: three goals a night that can only be done by playing the AI (fake out its car, escape where it gave you under 20%, beat a bluff call).</li>
+        <li><b>5 banks a night.</b> Caught once: one bail-out. Twice: the night is over.</li>
         <li><b>Its file on you persists</b> between visits, and a <b>daily heist</b> gives everyone the same city.</li>
       </ul>
     </div>
@@ -205,13 +206,13 @@
           pure, no DOM, returns events · tested headless
    │ events: callBluff / send / bit
 <b>heat.ts</b>   the night: phases, scoring, HUD, radio
-   ├─ <b>crew.ts</b>    hires → mods (and mind options)
+   ├─ <b>crew.ts · orders.ts</b>  hires → mods · goals ← escape facts
    ├─ <b>car / cop / traffic / city / damage</b>
    ├─ <b>scene.ts</b>   three.js world, shaders, quality ladder
    ├─ <b>overlay.ts · menu.ts · touch.ts · access.ts</b>
    └─ <b>sound.ts · radio.ts</b>  mix, radio chain, 46 lines</div></div>
     <div class="col">
-      <div class="stat"><div class="big">132</div><div class="l">tests, including the brain, the mind's decisions, the bluff model, the crew and the sealed plans</div></div>
+      <div class="stat"><div class="big">138</div><div class="l">tests, including the brain, the mind's decisions, the bluff model, the crew and the sealed plans</div></div>
       <ul>
         <li>Strict TypeScript.</li>
         <li>Two evaluation scripts regenerate the tables on slide 5.</li>
