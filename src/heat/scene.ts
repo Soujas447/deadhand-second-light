@@ -1003,7 +1003,7 @@ export class HeatScene {
     this.buildCity();
     this.buildLamps();
     this.buildIntersections();
-    this.buildPalms();
+    this.buildTrees();
     this.buildExits();
     this.buildReflections();
 
@@ -2060,7 +2060,7 @@ export class HeatScene {
     this.scene.add(poles, heads, pools, cones);
   }
 
-  private buildPalms() {
+  private buildTrees() {
     const r = rand(42);
     const spots: [number, number][] = [];
     for (let k = 0; k < G; k++) {
@@ -2070,32 +2070,64 @@ export class HeatScene {
         spots.push([4 * S - HALF - 1.6, a], [4 * S + HALF + 1.6, a]);
       }
     }
-    const trunkGeo = new THREE.CylinderGeometry(0.22, 0.38, 10, 6);
-    trunkGeo.translate(0, 5, 0);
-    const trunks = new THREE.InstancedMesh(trunkGeo, new THREE.MeshStandardMaterial({ color: 0x241c18, roughness: 0.9 }), spots.length);
-    const frondGeo = new THREE.BoxGeometry(0.9, 0.08, 4.2);
-    frondGeo.translate(0, 0, 2.1);
-    const FR = 8;
-    const fronds = new THREE.InstancedMesh(frondGeo, new THREE.MeshStandardMaterial({ color: 0x0c1a12, roughness: 0.8 }), spots.length * FR);
+    // Street trees (London plane style): a trunk that forks into three limbs, a crown of
+    // crossed leaf cards cut out by a code-drawn leaf texture, an iron grate at the foot.
+    const wood = new THREE.MeshStandardMaterial({ color: 0x3a2e26, roughness: 0.95 });
+    const limb = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, r0: number, r1: number) => {
+      const a = new THREE.Vector3(x0, y0, z0);
+      const b = new THREE.Vector3(x1, y1, z1);
+      const g = new THREE.CylinderGeometry(r1, r0, a.distanceTo(b), 6, 1, true).translate(0, a.distanceTo(b) / 2, 0);
+      g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), b.clone().sub(a).normalize()));
+      return g.translate(x0, y0, z0);
+    };
+    const trunkGeo = mergeGeometries([
+      limb(0, 0, 0, 0, 3.4, 0, 0.2, 0.15),
+      limb(0, 3.3, 0, 1.3, 5.6, 0.4, 0.13, 0.06),
+      limb(0, 3.3, 0, -1.1, 5.8, 0.6, 0.12, 0.06),
+      limb(0, 3.3, 0, 0.1, 6.2, -1.2, 0.12, 0.05),
+      new THREE.BoxGeometry(1.4, 0.04, 1.4).translate(0, 0.02, 0),
+    ].map((g) => g.toNonIndexed()), false)!;
+    const trunks = new THREE.InstancedMesh(trunkGeo, wood, spots.length);
+    // leaf texture: hundreds of small leaves, dense in the middle, ragged at the edge
+    const [lc, lg] = canvas2d(256, 256);
+    const lr = rand(77);
+    for (let n = 0; n < 900; n++) {
+      const ang = lr() * Math.PI * 2;
+      const rad = Math.sqrt(lr()) * 118;
+      const x = 128 + Math.cos(ang) * rad;
+      const y = 128 + Math.sin(ang) * rad;
+      const g = 70 + Math.floor(lr() * 60);
+      lg.fillStyle = `rgb(${Math.floor(g * 0.55)},${g},${Math.floor(g * 0.45)})`;
+      lg.beginPath();
+      lg.ellipse(x, y, 4 + lr() * 4, 2 + lr() * 2, lr() * Math.PI, 0, Math.PI * 2);
+      lg.fill();
+    }
+    const leafTex = new THREE.CanvasTexture(lc);
+    leafTex.colorSpace = THREE.SRGBColorSpace;
+    const leafMat = new THREE.MeshStandardMaterial({ map: leafTex, color: 0x6f8a60, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.8 });
+    const cards: THREE.BufferGeometry[] = [];
+    for (let n = 0; n < 18; n++) {
+      const sz = 2.2 + lr() * 1.6;
+      const g = new THREE.PlaneGeometry(sz, sz);
+      g.rotateX(lr() * Math.PI);
+      g.rotateY(lr() * Math.PI);
+      const ang = lr() * Math.PI * 2;
+      const rad = lr() * 1.7;
+      g.translate(Math.cos(ang) * rad, 6.2 + (lr() - 0.4) * 2.2, Math.sin(ang) * rad);
+      cards.push(g.toNonIndexed());
+    }
+    const crowns = new THREE.InstancedMesh(mergeGeometries(cards, false)!, leafMat, spots.length);
     const m = new THREE.Matrix4();
     const q = new THREE.Quaternion();
-    const e = new THREE.Euler();
-    const one = new THREE.Vector3(1, 1, 1);
+    const up = new THREE.Vector3(0, 1, 0);
     spots.forEach(([x, z], i) => {
-      e.set((r() - 0.5) * 0.25, 0, (r() - 0.5) * 0.25);
-      q.setFromEuler(e);
-      const h = 0.85 + r() * 0.35;
-      m.compose(new THREE.Vector3(x, 0.3, z), q, new THREE.Vector3(1, h, 1));
+      q.setFromAxisAngle(up, r() * Math.PI * 2);
+      const h = 0.85 + r() * 0.3;
+      m.compose(new THREE.Vector3(x, 0.3, z), q, new THREE.Vector3(h, h, h));
       trunks.setMatrixAt(i, m);
-      const top = new THREE.Vector3(0, 10 * h, 0).applyQuaternion(q).add(new THREE.Vector3(x, 0.3, z));
-      for (let f = 0; f < FR; f++) {
-        e.set(0.35 + r() * 0.3, (f / FR) * Math.PI * 2 + r() * 0.3, 0, 'YXZ');
-        q.setFromEuler(e);
-        m.compose(top, q, one);
-        fronds.setMatrixAt(i * FR + f, m);
-      }
+      crowns.setMatrixAt(i, m);
     });
-    this.scene.add(trunks, fronds);
+    this.scene.add(trunks, crowns);
   }
 
   private buildExits() {
