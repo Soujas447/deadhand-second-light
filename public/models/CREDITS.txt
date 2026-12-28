@@ -33,3 +33,13 @@ city-buildings.glb
   from "Downtown City MegaKit" (Standard, free) by Quaternius - https://quaternius.com
   Licence: CC0 1.0 (public domain). Changes: merged into one file, simplified,
   textures resized to 1024 px and converted to WebP with glTF-Transform.
+
+city-kit.glb and rooms/*.jpg
+  29 modular facade pieces (brick, pale brick, metal and painted walls and windows,
+  shopfronts, doors, cornices, columns, an air-con unit) and three room pictures
+  (T_lit_interior_1, T_lit_interior_2, T_dark_interior) from the same
+  "Downtown City MegaKit" (Standard, free) by Quaternius - https://quaternius.com
+  Licence: CC0 1.0 (public domain). Changes: merged into one file, textures resized
+  to 1024 px and converted to WebP; room pictures converted to JPEG. The buildings
+  are assembled from these pieces in code; the room pictures are used by our own
+  interior-mapping shader. Shop sign boards are drawn in code.

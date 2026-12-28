@@ -400,6 +400,84 @@ function shopfronts(r: () => number): { map: THREE.CanvasTexture; emissive: THRE
   return { map: tileTex(mc, true), emissive: tileTex(ec, true) };
 }
 
+/** 20 shop sign boards (512 x 96 px each, 2 columns): neon letters, light boxes, a few dark. */
+const SIGN_NAMES = ['DELI', 'NOODLES', 'PHARMACY', 'BAR', 'LAUNDRY', 'PAWN', 'DINER', 'CAFE', 'LIQUOR', 'TATTOO', 'PIZZA', 'BODEGA', 'RAMEN', 'BOOKS', 'HARDWARE', 'DRY CLEAN', 'BARBER', 'DONUTS', 'GROCERY', 'KEYS CUT'];
+const SIGN_CELLS = 20;
+function signAtlas(r: () => number): THREE.CanvasTexture {
+  const CW = 512;
+  const CH = 96;
+  const [c, g] = canvas2d(CW * 2, 1024);
+  g.fillStyle = '#000';
+  g.fillRect(0, 0, CW * 2, 1024);
+  for (let i = 0; i < SIGN_CELLS; i++) {
+    const x = (i % 2) * CW;
+    const y = Math.floor(i / 2) * CH;
+    const name = SIGN_NAMES[i]!;
+    const kind = r();
+    g.save();
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    if (kind < 0.5) {
+      // neon letters on a dark board
+      g.fillStyle = '#0b0c0e';
+      g.fillRect(x + 4, y + 6, CW - 8, CH - 12);
+      const col = SHOP_NEON[Math.floor(r() * SHOP_NEON.length)]!;
+      g.font = `700 ${r() < 0.5 ? 'italic ' : ''}58px Georgia, serif`;
+      g.shadowColor = col;
+      g.shadowBlur = 18;
+      g.fillStyle = col;
+      g.fillText(name, x + CW / 2, y + CH / 2 + 2);
+      g.shadowBlur = 0;
+      g.fillStyle = 'rgba(255,255,255,0.55)';
+      g.fillText(name, x + CW / 2, y + CH / 2 + 2);
+    } else if (kind < 0.85) {
+      // backlit light box
+      const boards = [['#a8a294', '#141414'], ['#9c7e1e', '#121212'], ['#7a181e', '#e8e0cc'], ['#163c6c', '#e8e0cc'], ['#185436', '#e8e0cc']];
+      const [bg, fg] = boards[Math.floor(r() * boards.length)]!;
+      g.fillStyle = bg!;
+      g.fillRect(x + 4, y + 6, CW - 8, CH - 12);
+      g.strokeStyle = 'rgba(0,0,0,0.5)';
+      g.lineWidth = 4;
+      g.strokeRect(x + 6, y + 8, CW - 12, CH - 16);
+      g.font = '800 54px Arial, sans-serif';
+      g.fillStyle = fg!;
+      g.fillText(name, x + CW / 2, y + CH / 2 + 2);
+    } else {
+      // closed: painted letters, no light
+      g.fillStyle = '#16171a';
+      g.fillRect(x + 4, y + 6, CW - 8, CH - 12);
+      g.font = '700 52px Arial, sans-serif';
+      g.fillStyle = '#3a3a3e';
+      g.fillText(name, x + CW / 2, y + CH / 2 + 2);
+    }
+    g.restore();
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 8;
+  return t;
+}
+
+/** A sign board quad facing (nx, nz), showing atlas cell i; a blade sign turns the text upright. */
+function signGeo(x: number, y: number, z: number, nx: number, nz: number, w: number, h: number, i: number, blade: boolean): THREE.BufferGeometry {
+  const g = new THREE.PlaneGeometry(w, h);
+  const u0 = (i % 2) * 0.5 + 0.004;
+  const u1 = u0 + 0.5 - 0.008;
+  const v1 = 1 - (Math.floor(i / 2) * 96) / 1024 - 0.006;
+  const v0 = v1 - 96 / 1024 + 0.012;
+  const uv = g.attributes.uv as THREE.BufferAttribute;
+  for (let k = 0; k < uv.count; k++) {
+    const a = uv.getX(k);
+    const b = uv.getY(k);
+    // blade signs read top to bottom
+    if (blade) uv.setXY(k, u0 + (1 - b) * (u1 - u0), v0 + a * (v1 - v0));
+    else uv.setXY(k, u0 + a * (u1 - u0), v0 + b * (v1 - v0));
+  }
+  g.rotateY(Math.atan2(nx, nz));
+  g.translate(x, y, z);
+  return g.toNonIndexed();
+}
+
 /** Four walls of a box as one non-indexed geometry, UVs in metres / tile so textures stay to scale. */
 function wallsGeo(x0: number, z0: number, w: number, d: number, y0: number, y1: number, u0: number, tw: number, th: number): THREE.BufferGeometry {
   const x1 = x0 + w;
@@ -865,8 +943,8 @@ export class HeatScene {
   private barriers: THREE.Mesh[] = [];
   private bank: THREE.Group;
   private exitBeams: THREE.Mesh[] = [];
-  private rain: THREE.LineSegments;
-  private rainPos: Float32Array;
+  private rain: THREE.Mesh;
+  private rainMat: THREE.ShaderMaterial;
   private sparks: THREE.Points;
   private sparkPos: Float32Array;
   private sparkCol: Float32Array;
@@ -934,6 +1012,7 @@ export class HeatScene {
     void this.loadHero();
     void this.loadTraffic();
     void this.loadRealBuildings();
+    void this.loadKit();
     // neon underglow: a soft pool of light on the road under the car
     const under = new THREE.Mesh(
       new THREE.PlaneGeometry(3.4, 6.2).rotateX(-Math.PI / 2),
@@ -1003,18 +1082,54 @@ export class HeatScene {
     sc.add(this.heli);
     this.setHeli(false, 0, 0, 0, 0);
 
-    const N = 5200;
-    this.rainPos = new Float32Array(N * 6);
-    for (let i = 0; i < N; i++) {
-      const x = (Math.random() - 0.5) * 150;
-      const y = Math.random() * 70;
-      const z = (Math.random() - 0.5) * 150;
-      this.rainPos.set([x, y, z, x + 0.25, y + 2.2, z + 0.08], i * 6);
-    }
-    const rg = new THREE.BufferGeometry();
-    rg.setAttribute('position', new THREE.BufferAttribute(this.rainPos, 3));
-    this.rain = new THREE.LineSegments(rg, new THREE.LineBasicMaterial({ color: 0xc8d2e0, transparent: true, opacity: 0.26 }));
+    // rain: soft camera-facing streaks animated on the GPU, fading toward the
+    // tips and with distance, so it reads as falling water, not scratches
+    const N = 9000;
+    const rq = new THREE.PlaneGeometry(1, 1);
+    rq.translate(0, 0.5, 0);
+    const rg = new THREE.InstancedBufferGeometry();
+    rg.index = rq.index;
+    rg.setAttribute('position', rq.getAttribute('position'));
+    rg.setAttribute('uv', rq.getAttribute('uv'));
+    const seeds = new Float32Array(N * 4);
+    for (let i = 0; i < N * 4; i++) seeds[i] = Math.random();
+    rg.setAttribute('seed', new THREE.InstancedBufferAttribute(seeds, 4));
+    rg.instanceCount = N;
+    this.rainMat = new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
+      uniforms: { time: { value: 0 }, cam: { value: new THREE.Vector3() }, flash: { value: 0 } },
+      vertexShader: `attribute vec4 seed; uniform float time, flash; uniform vec3 cam; varying vec2 vUv; varying float vA;
+        void main(){
+          const float B = 64.0; const float H = 36.0;
+          float speed = 24.0 + seed.w * 10.0;
+          vec3 c = vec3(seed.x * B, 0.0, seed.z * B);
+          c.xz = cam.xz + mod(c.xz - cam.xz + time * vec2(2.2, 0.6), B) - B * 0.5;
+          c.y = cam.y - 8.0 + mod(seed.y * H - time * speed, H);
+          vec3 dir = normalize(vec3(0.09, -1.0, 0.025));
+          float len = 0.55 + seed.w * 0.6;
+          vec3 toCam = normalize(cam - c);
+          vec3 side = normalize(cross(dir, toCam));
+          float d = distance(cam, c);
+          float w = 0.016 + d * 0.0012;
+          vec3 p = c + side * position.x * w - dir * position.y * len;
+          vUv = uv;
+          vA = smoothstep(2.5, 7.0, d) * (1.0 - smoothstep(18.0, 34.0, d)) * (0.55 + seed.w * 0.45) * (1.0 + flash * 3.0);
+          gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
+        }`,
+      fragmentShader: `varying vec2 vUv; varying float vA;
+        void main(){
+          float across = 1.0 - abs(vUv.x * 2.0 - 1.0);
+          float along = smoothstep(0.0, 0.35, vUv.y) * (1.0 - smoothstep(0.75, 1.0, vUv.y));
+          float a = across * across * along * vA * 0.42;
+          gl_FragColor = vec4(vec3(0.62, 0.7, 0.82) * a, 1.0);
+        }`,
+    });
+    this.rain = new THREE.Mesh(rg, this.rainMat);
     this.rain.frustumCulled = false;
+    this.rain.renderOrder = 5;
     sc.add(this.rain);
 
     const M = 500;
@@ -1344,6 +1459,11 @@ export class HeatScene {
       return mat;
     });
     const shop = shopfronts(r);
+    const signMat = new THREE.MeshBasicMaterial({ map: signAtlas(rand(31)), color: new THREE.Color(1.35, 1.35, 1.35) });
+    const flushSigns = () => {
+      for (const g of this.kitSigns) put(signMat, signGeo(g.x, g.y, g.z, g.nx, g.nz, g.w, g.h, g.i, g.blade));
+      this.kitSigns.length = 0;
+    };
     const shopMat = new THREE.MeshStandardMaterial({ color: 0x3a3a3a, map: shop.map, emissiveMap: shop.emissive, emissive: 0xffffff, emissiveIntensity: 0.3, roughness: 0.35, metalness: 0.1 });
     const trim = new THREE.MeshStandardMaterial({ color: 0x202126, roughness: 0.75, metalness: 0.3 });
     const clutter = new THREE.MeshStandardMaterial({ color: 0x34363c, roughness: 0.6, metalness: 0.5 });
@@ -1416,9 +1536,51 @@ export class HeatScene {
         // Low-rise brick/concrete lots get real modelled buildings (Quaternius, CC0),
         // a row along each street edge. Downtown towers stay code-built for the skyline.
         if (lotStyle !== 'glass' && h <= 64 && this.planRealLot(lx, lz, lw, ld, az0, az0 + ad, dr)) continue;
+        // Everything else up to mid-rise is assembled from the kit's modular pieces
+        // (brick, pale brick, metal or painted fronts with real shopfronts), so the
+        // streets stop being code boxes. The tallest towers stay code-built.
+        if (lotStyle !== 'glass' ? h <= 64 : h <= 40) {
+          const street = {
+            s: Math.abs(lz - az0) < 2.5,
+            n: Math.abs(lz + ld - (az0 + ad)) < 2.5,
+            w: Math.abs(lx - ax0) < 2.5,
+            e: Math.abs(lx + lw - (ax0 + aw)) < 2.5,
+          };
+          const kitTop = this.planKitLot(lx, lz, lw, ld, lotStyle, h, street, dr);
+          flushSigns();
+          put(slab, boxAt(lx + lw / 2, (BASE + kitTop) / 2, lz + ld / 2, lw - 0.5, kitTop - BASE, ld - 0.5));
+          put(trim, boxAt(lx + lw / 2, kitTop + 0.12, lz + ld / 2, lw - 0.3, 0.24, ld - 0.3));
+          const units = 1 + Math.floor(r() * 3);
+          for (let u = 0; u < units; u++) {
+            const uw = 1.6 + r() * 1.6;
+            put(clutter, boxAt(lx + lw / 2 + (r() - 0.5) * (lw - 4), kitTop + 0.85, lz + ld / 2 + (r() - 0.5) * (ld - 4), uw, 1.2, uw * 0.7));
+          }
+          for (const [on, fx, fz, along] of [[street.s, lx, lz - 0.3, 'x'], [street.n, lx, lz + ld + 0.3, 'x'], [street.w, lx - 0.3, lz, 'z'], [street.e, lx + lw + 0.3, lz, 'z']] as const) {
+            if (!on) continue;
+            const span = along === 'x' ? lw : ld;
+            for (let t = 3; t < span - 2; t += 6 + r() * 5) {
+              if (r() < 0.45) continue;
+              const tone = SHOP_GLOW[Math.floor(r() * SHOP_GLOW.length)]!;
+              this.reflectSpots.push({ x: along === 'x' ? fx + t : fx, z: along === 'z' ? fz + t : fz, color: new THREE.Color(tone).multiplyScalar(0.16), w: 3.5, l: 12 });
+            }
+          }
+          continue;
+        }
         const u0 = Math.floor(r() * 8) * 4;
-        // street level: shops with a canopy slab
-        put(shopMat, wallsGeo(lx, lz, lw, ld, BASE, BASE + PODIUM, Math.floor(r() * 8) * 4, TILE, 8));
+        // street level: kit shopfronts with signs under the tower, and a canopy slab
+        void shopMat;
+        {
+          const street = {
+            s: Math.abs(lz - az0) < 2.5,
+            n: Math.abs(lz + ld - (az0 + ad)) < 2.5,
+            w: Math.abs(lx - ax0) < 2.5,
+            e: Math.abs(lx + lw - (ax0 + aw)) < 2.5,
+          };
+          this.planKitLot(lx, lz, lw, ld, 'office', 0, street, dr, true);
+          flushSigns();
+          put(slab, boxAt(lx + lw / 2, BASE + PODIUM / 2, lz + ld / 2, lw - 0.5, PODIUM, ld - 0.5));
+          r();
+        }
         for (const [fx, fz, along] of [[lx, lz - 0.2, 'x'], [lx, lz + ld + 0.2, 'x'], [lx - 0.2, lz, 'z'], [lx + lw + 0.2, lz, 'z']] as const) {
           const span = along === 'x' ? lw : ld;
           for (let t = 3; t < span - 2; t += 6 + r() * 5) {
@@ -2403,6 +2565,421 @@ export class HeatScene {
   private lightTop = new Map<string, THREE.Vector3>();
   private paintCache = new Map<string, THREE.Material>();
 
+  // ------------------------------------------------------------------ modular kit buildings
+  /**
+   * Pieces in public/models/city-kit.glb, in scene order (Quaternius Downtown City
+   * MegaKit, CC0). Each is a 2 m or 4 m wide, 3 m (or 1 m) tall slice of facade
+   * whose front sits at local z = 0, facing +z.
+   */
+  private static readonly KIT = [
+    'Brick_Plain_3', 'Brick_Window_Trim_Single', 'Brick_Window_Square_Single', 'Brick_RedWhite_DoubleWindow', 'Brick_TopTrim',
+    'Brick_Inset', 'Brick_Inset_Window', 'Brick_Inset_Window_Curved_Small',
+    'Metal_Plain_3', 'Metal_FullWindow', 'Metal_Window_Half', 'Metal_Window',
+    'Trim_Plain_3', 'Trim_Window',
+    'Metal_FirstFloor_Window', 'Metal_FirstFloor_Wall', 'Trim_FirstFloor_Window_001', 'Trim_FirstFloor_Wall', 'DoorFrame_Metal_Single', 'Door_2',
+    'Metal_Plain_1', 'Brick_Plain_1',
+    'Cornice_Brick_Center', 'Cornice_Metal_Center', 'Cornice_Trim_Center',
+    'Brick_Column_Small', 'Metal_Column_Small_Center', 'Trim_Column_Center', 'Prop_ACUnit',
+  ] as const;
+  /** width x height of each piece's front, for the far-away picture cards (0 = no card) */
+  private static kitSize(name: string): [number, number] {
+    if (/Column|Door_2|ACUnit/.test(name)) return [0, 0];
+    if (/Cornice|_1$/.test(name)) return [2, 1];
+    if (/DoubleWindow|^Brick_Inset|^Metal_Window$/.test(name)) return [4, 3];
+    return [2, 3];
+  }
+  /** facade styles: what each floor is made of */
+  private static readonly KIT_STYLES = [
+    { wall: 'Brick_Plain_3', win: ['Brick_Window_Trim_Single', 'Brick_Window_Square_Single'], win4: ['Brick_RedWhite_DoubleWindow'], cornice: 'Cornice_Brick_Center', col: 'Brick_Column_Small', shop: 'Trim_FirstFloor_Window_001', shopWall: 'Trim_FirstFloor_Wall', fascia: 'Brick_Plain_1', pilasters: true },
+    { wall: '', win: [], win4: ['Brick_Inset_Window', 'Brick_Inset_Window_Curved_Small'], wall4: 'Brick_Inset', cornice: 'Cornice_Trim_Center', col: 'Trim_Column_Center', shop: 'Metal_FirstFloor_Window', shopWall: 'Metal_FirstFloor_Wall', fascia: 'Metal_Plain_1', pilasters: false },
+    { wall: 'Metal_Plain_3', win: ['Metal_FullWindow', 'Metal_Window_Half'], win4: ['Metal_Window'], cornice: 'Cornice_Metal_Center', col: 'Metal_Column_Small_Center', shop: 'Metal_FirstFloor_Window', shopWall: 'Metal_FirstFloor_Wall', fascia: 'Metal_Plain_1', pilasters: false },
+    { wall: 'Trim_Plain_3', win: ['Trim_Window'], win4: [], cornice: 'Cornice_Trim_Center', col: 'Trim_Column_Center', shop: 'Trim_FirstFloor_Window_001', shopWall: 'Trim_FirstFloor_Wall', fascia: 'Brick_Plain_1', pilasters: false },
+  ] as { wall: string; win: string[]; win4: string[]; wall4?: string; cornice: string; col: string; shop: string; shopWall: string; fascia: string; pilasters: boolean }[];
+
+  /** planned kit buildings: per building, its pieces; street faces can go full detail */
+  private kitChunks: { x: number; z: number; r: number; farOnly: boolean; items: { p: number; m: THREE.Matrix4 }[] }[] = [];
+
+  /** Lay out one lot's facades from kit pieces. Returns the roof height. */
+  /** shop signs planned with the kit lots, built into the city geometry right after */
+  kitSigns: { x: number; y: number; z: number; nx: number; nz: number; w: number; h: number; i: number; blade: boolean }[] = [];
+
+  private planKitLot(lx: number, lz: number, lw: number, ld: number, lotStyle: FacadeStyle, h: number, street: { s: boolean; n: boolean; w: boolean; e: boolean }, r: () => number, podium = false): number {
+    const K = HeatScene.KIT as readonly string[];
+    const idx = (n: string) => K.indexOf(n);
+    const st = HeatScene.KIT_STYLES[lotStyle === 'brick' ? (r() < 0.75 ? 0 : 3) : lotStyle === 'concrete' ? (r() < 0.6 ? 1 : 0) : lotStyle === 'office' ? (r() < 0.5 ? 2 : 1) : 2]!;
+    const floors = podium ? 0 : Math.min(12, Math.max(2, Math.round(h / 4)));
+    const y0 = 0.3;
+    const top = podium ? y0 + 5 : y0 + 4 + floors * 3;
+    // one bay rhythm for the whole building so windows line up floor to floor
+    const pattern = Math.floor(r() * 4);
+    const win = st.win.length ? st.win[Math.floor(r() * st.win.length)]! : '';
+    const win4 = st.win4.length ? st.win4[Math.floor(r() * st.win4.length)]! : '';
+    const q = new THREE.Quaternion();
+    const up = new THREE.Vector3(0, 1, 0);
+    const one = new THREE.Vector3(1, 1, 1);
+    const faces = [
+      { on: street.s, ax: lx, az: lz, dx: 1, dz: 0, len: lw, nx: 0, nz: -1 },
+      { on: street.n, ax: lx, az: lz + ld, dx: 1, dz: 0, len: lw, nx: 0, nz: 1 },
+      { on: street.w, ax: lx, az: lz, dx: 0, dz: 1, len: ld, nx: -1, nz: 0 },
+      { on: street.e, ax: lx + lw, az: lz, dx: 0, dz: 1, len: ld, nx: 1, nz: 0 },
+    ];
+    const near: { p: number; m: THREE.Matrix4 }[] = [];
+    const far: { p: number; m: THREE.Matrix4 }[] = [];
+    for (const f of faces) {
+      const out = f.on ? near : far;
+      q.setFromAxisAngle(up, Math.atan2(f.nx, f.nz));
+      const at = (name: string, t: number, y: number, push = 0) => {
+        const p = idx(name);
+        if (p < 0) return;
+        out.push({ p, m: new THREE.Matrix4().compose(new THREE.Vector3(f.ax + f.dx * t + f.nx * push, y, f.az + f.dz * t + f.nz * push), q, one) });
+      };
+      const bays = Math.round(f.len / 4);
+      const doorBay = Math.floor(r() * bays);
+      for (let b = 0; b < bays; b++) {
+        const t0 = b * 4;
+        // ground floor: shop windows, a door now and then, a sign band above
+        if (b === doorBay || (bays > 4 && r() < 0.12)) {
+          at('DoorFrame_Metal_Single', t0 + 1, y0);
+          at('Door_2', t0 + 1.5, y0, -0.1);
+          at(r() < 0.3 ? st.shopWall : st.shop, t0 + 3, y0);
+        } else {
+          at(r() < 0.12 ? st.shopWall : st.shop, t0 + 1, y0);
+          at(r() < 0.12 ? st.shopWall : st.shop, t0 + 3, y0);
+        }
+        at(st.fascia, t0 + 1, y0 + 3);
+        at(st.fascia, t0 + 3, y0 + 3);
+        if (podium) {
+          at(st.fascia, t0 + 1, y0 + 4);
+          at(st.fascia, t0 + 3, y0 + 4);
+        }
+        if (f.on) {
+          const cx = f.ax + f.dx * (t0 + 2) + f.nx * 0.07;
+          const cz = f.az + f.dz * (t0 + 2) + f.nz * 0.07;
+          if (r() < 0.8) this.kitSigns.push({ x: cx, y: y0 + 3.5, z: cz, nx: f.nx, nz: f.nz, w: 3.7, h: 0.7, i: Math.floor(r() * SIGN_CELLS), blade: false });
+          if (r() < 0.14) {
+            // blade sign sticking out from the wall, readable down the street
+            const bx = f.ax + f.dx * t0 + f.nx * 0.55;
+            const bz = f.az + f.dz * t0 + f.nz * 0.55;
+            const cell = Math.floor(r() * SIGN_CELLS);
+            for (const sd of [1, -1]) this.kitSigns.push({ x: bx, y: y0 + 5.2, z: bz, nx: f.dx * sd, nz: f.dz * sd, w: 0.62, h: 2.6, i: cell, blade: true });
+          }
+        }
+        // upper floors, same column layout on every floor
+        const end = b === 0 || b === bays - 1;
+        for (let fl = 0; fl < floors; fl++) {
+          const y = y0 + 4 + fl * 3;
+          const use4 = win4 && (pattern === 0 || (pattern === 1 && !end) || !win);
+          if (use4) {
+            at(st.wall4 && pattern === 2 && end ? st.wall4 : win4, t0 + 2, y);
+          } else {
+            const a = pattern === 3 && end && b === 0 ? st.wall : win;
+            const c = pattern === 3 && end && b === bays - 1 ? st.wall : win;
+            at(a || st.wall4 || '', t0 + 1, y);
+            at(c || st.wall4 || '', t0 + 3, y);
+          }
+          if (f.on && r() < 0.07) at('Prop_ACUnit', t0 + 1 + Math.floor(r() * 2) * 2, y + 0.55);
+        }
+        if (st.pilasters && b > 0) for (let fl = 0; fl < floors; fl++) at(st.col, t0, y0 + 4 + fl * 3);
+        if (!podium) {
+          at(st.cornice, t0 + 1, top - 1 + 0.01);
+          at(st.cornice, t0 + 3, top - 1 + 0.01);
+        }
+      }
+      // a column up each corner hides the seam where two faces meet
+      for (let fl = 0; fl < floors + 1; fl++) {
+        at(st.col, 0, y0 + fl * 3);
+        at(st.col, f.len, y0 + fl * 3);
+      }
+    }
+    const cx = lx + lw / 2;
+    const cz = lz + ld / 2;
+    const rad = Math.hypot(lw, ld) / 2;
+    if (near.length) this.kitChunks.push({ x: cx, z: cz, r: rad, farOnly: false, items: near });
+    if (far.length) this.kitChunks.push({ x: cx, z: cz, r: rad, farOnly: true, items: far });
+    return top;
+  }
+
+  private kitMats = new Map<THREE.Material, THREE.Material>();
+  /** Night look for the kit's materials: lit rooms behind the glass, glossy glass. */
+  private fixKitMat(m: THREE.Material): THREE.Material {
+    let out = this.kitMats.get(m);
+    if (out) return out;
+    const sm = m as THREE.MeshStandardMaterial;
+    sm.vertexColors = false; // the kit stores a wear mask there, not colour
+    sm.side = THREE.FrontSide;
+    const n = sm.name ?? '';
+    out = sm;
+    if (/FakeInterior/i.test(n)) out = this.roomMaterial();
+    if (/Glass/i.test(n)) {
+      // clear glass: a little reflection at grazing angles, the room shows through
+      const pm = sm as THREE.MeshPhysicalMaterial;
+      if (pm.isMeshPhysicalMaterial) {
+        pm.transmission = 0; // the kit's glass is "transmissive": that pass renders black here
+        pm.thickness = 0;
+      }
+      sm.color.set(0x9aa6b4);
+      sm.roughness = 0.04;
+      sm.metalness = 0;
+      sm.envMapIntensity = 1.2;
+      sm.transparent = true;
+      sm.opacity = 0.22;
+      sm.depthWrite = false;
+    }
+    if (/Brick|Trim|Concrete/i.test(n)) sm.envMapIntensity = 0.5;
+    this.kitMats.set(m, out);
+    return out;
+  }
+
+  private roomMat: THREE.MeshBasicMaterial | null = null;
+  /**
+   * INTERIOR MAPPING for the kit's windows: a ray from the camera is traced into
+   * a 2.9 m x 2.8 m x 3.5 m box behind the glass, and the hit point is looked up
+   * in a one-point-perspective picture of a room (the kit's own room images).
+   * So each window shows a room with depth that shifts as you drive past.
+   * Rooms vary per window: two lit rooms, a dark one, brightness and warmth.
+   */
+  private roomMaterial(): THREE.MeshBasicMaterial {
+    if (this.roomMat) return this.roomMat;
+    const tl = new THREE.TextureLoader();
+    const load = (f: string) => {
+      const t = tl.load(`${import.meta.env.BASE_URL}models/rooms/${f}.jpg`);
+      t.flipY = false; // glTF uv: v = 0 at the top of the picture
+      t.colorSpace = THREE.SRGBColorSpace;
+      return t;
+    };
+    const lit1 = load('lit1');
+    const lit2 = load('lit2');
+    const dark = load('dark');
+    const mat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+    mat.onBeforeCompile = (sh) => {
+      sh.uniforms.room1 = { value: lit1 };
+      sh.uniforms.room2 = { value: lit2 };
+      sh.uniforms.room3 = { value: dark };
+      sh.vertexShader = sh.vertexShader
+        .replace('#include <common>', '#include <common>\nvarying vec3 vWPos; varying vec3 vT; varying vec3 vN; varying vec3 vSeed; varying vec2 vRUv;')
+        .replace(
+          '#include <project_vertex>',
+          `#include <project_vertex>
+          mat4 rm = modelMatrix;
+          #ifdef USE_INSTANCING
+            rm = modelMatrix * instanceMatrix;
+          #endif
+          vWPos = (rm * vec4(transformed, 1.0)).xyz;
+          vT = normalize(mat3(rm) * vec3(1.0, 0.0, 0.0));
+          vN = normalize(mat3(rm) * vec3(0.0, 0.0, 1.0));
+          vSeed = rm[3].xyz;
+          vRUv = uv;`,
+        );
+      sh.fragmentShader = sh.fragmentShader
+        .replace('#include <common>', '#include <common>\nuniform sampler2D room1, room2, room3; varying vec3 vWPos; varying vec3 vT; varying vec3 vN; varying vec3 vSeed; varying vec2 vRUv;')
+        .replace(
+          '#include <map_fragment>',
+          `{
+            vec3 V = normalize(vWPos - cameraPosition);
+            vec3 d = vec3(dot(V, vT) / 2.86, -V.y / 2.78, max(-dot(V, vN), 0.03) / 3.5);
+            vec3 p = vec3(vRUv, 0.0);
+            float tx = ((d.x > 0.0 ? 1.0 : 0.0) - p.x) / (abs(d.x) < 1e-4 ? 1e-4 : d.x);
+            float ty = ((d.y > 0.0 ? 1.0 : 0.0) - p.y) / (abs(d.y) < 1e-4 ? 1e-4 : d.y);
+            float tz = 1.0 / d.z;
+            vec3 hp = p + d * min(min(tx, ty), tz);
+            // the pictures are one-point perspective: the back wall fills the middle 58%
+            float k = 1.0 / (1.0 + clamp(hp.z, 0.0, 1.0) * (1.0 / 0.586 - 1.0));
+            vec2 iuv = 0.5 + (hp.xy - 0.5) * k;
+            // one room per window: pick it from where the window is
+            float h = fract(sin(dot(floor(vSeed + 0.5), vec3(12.9898, 78.233, 37.719))) * 43758.5453);
+            // about four in ten rooms have the lights on at this hour
+            // (shops at street level are mostly still open)
+            float on = vSeed.y < 3.0 ? 0.8 : 0.42;
+            vec3 rc = h < on * 0.5 ? texture2D(room1, iuv).rgb : h < on ? texture2D(room2, iuv).rgb : texture2D(room3, iuv).rgb;
+            float lit = h < on ? 0.6 + 0.4 * fract(h * 7.31) : 0.12 + 0.22 * fract(h * 5.17);
+            vec3 warm = mix(vec3(1.05, 0.9, 0.72), vec3(0.85, 0.95, 1.08), step(0.6, fract(h * 3.7)));
+            diffuseColor.rgb = rc * lit * warm;
+          }`,
+        );
+    };
+    mat.customProgramCacheKey = () => 'kit-room';
+    this.roomMat = mat;
+    return mat;
+  }
+
+  private kitNearMeshes: THREE.InstancedMesh[][] = [];
+  private kitCards: THREE.InstancedMesh | null = null;
+  private kitCardRect: THREE.InstancedBufferAttribute | null = null;
+  private kitRects: (THREE.Vector4 | null)[] = [];
+  private kitNearKey = '';
+  private kitLodT = 0;
+  private kitNear = 60;
+
+  /** Load the kit, bake a picture of every piece for far away, and instance it all. */
+  private async loadKit() {
+    if (!this.kitChunks.length) return;
+    let gltf;
+    try {
+      gltf = await new GLTFLoader().loadAsync(`${import.meta.env.BASE_URL}models/city-kit.glb`);
+    } catch (e) {
+      console.warn('city kit failed to load', e);
+      return;
+    }
+    const K = HeatScene.KIT;
+    const counts = new Array<number>(K.length).fill(0);
+    let cards = 0;
+    for (const c of this.kitChunks)
+      for (const it of c.items) {
+        counts[it.p]!++;
+        if (HeatScene.kitSize(K[it.p]!)[0]) cards++;
+      }
+    // atlas of piece pictures: 64 px per metre, shelf-packed
+    const PX = 64;
+    const AW = 2048;
+    const AH = 1024;
+    const rt = new THREE.WebGLRenderTarget(AW, AH, { type: THREE.HalfFloatType, samples: 4 });
+    rt.texture.generateMipmaps = true;
+    rt.texture.minFilter = THREE.LinearMipmapLinearFilter;
+    const R = this.renderer;
+    const prevT = R.getRenderTarget();
+    const prevClear = R.getClearColor(new THREE.Color());
+    const prevAlpha = R.getClearAlpha();
+    R.setRenderTarget(rt);
+    R.setClearColor(0x000000, 1);
+    R.clear();
+    const bake = new THREE.Scene();
+    bake.add(new THREE.HemisphereLight(0x8a96b4, 0x2a2420, 1.1));
+    const key = new THREE.DirectionalLight(0xffc890, 1.2);
+    key.position.set(0, 2, 6);
+    bake.add(key);
+    let sx = 0;
+    let sy = 0;
+    let rowH = 0;
+    const PAD = 6;
+    gltf.scenes.slice(0, K.length).forEach((root, p) => {
+      root.updateMatrixWorld(true);
+      const parts: { geo: THREE.BufferGeometry; mat: THREE.Material }[] = [];
+      root.traverse((o) => {
+        const mesh = o as THREE.Mesh;
+        if (!mesh.isMesh) return;
+        const geo = mesh.geometry.clone().applyMatrix4(mesh.matrixWorld);
+        geo.deleteAttribute('color');
+        const ms = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+        if (ms.length === 1) parts.push({ geo, mat: this.fixKitMat(ms[0]!) });
+        else
+          for (const g of geo.groups) {
+            const sub = geo.clone();
+            sub.setIndex(Array.from(geo.index!.array as ArrayLike<number>).slice(g.start, g.start + g.count));
+            sub.clearGroups();
+            parts.push({ geo: sub, mat: this.fixKitMat(ms[g.materialIndex ?? 0]!) });
+          }
+      });
+      const nearMeshes = parts.map((pt) => {
+        const im = new THREE.InstancedMesh(pt.geo, pt.mat, Math.max(1, counts[p]!));
+        im.count = 0;
+        im.visible = false;
+        this.scene.add(im);
+        return im;
+      });
+      this.kitNearMeshes.push(nearMeshes);
+      // FAR: render the piece's front into its cell of the atlas
+      const [w, hh] = HeatScene.kitSize(K[p]!);
+      if (!w) {
+        this.kitRects.push(null);
+        return;
+      }
+      const cw = w * PX;
+      const ch = hh * PX;
+      if (sx + cw > AW) {
+        sx = 0;
+        sy += rowH + PAD;
+        rowH = 0;
+      }
+      const tmp = parts.map((pt) => new THREE.Mesh(pt.geo, pt.mat));
+      bake.add(...tmp);
+      const cam = new THREE.OrthographicCamera(-w / 2, w / 2, hh, 0, 0.1, 20);
+      cam.position.set(0, 0, 10);
+      cam.lookAt(0, 0, 0);
+      rt.viewport.set(sx, sy, cw, ch);
+      rt.scissor.set(sx, sy, cw, ch);
+      rt.scissorTest = true;
+      R.setRenderTarget(rt);
+      R.render(bake, cam);
+      bake.remove(...tmp);
+      this.kitRects.push(new THREE.Vector4(sx / AW, sy / AH, cw / AW, ch / AH));
+      sx += cw + PAD;
+      rowH = Math.max(rowH, ch);
+    });
+    rt.scissorTest = false;
+    rt.viewport.set(0, 0, AW, AH);
+    rt.scissor.set(0, 0, AW, AH);
+    R.setRenderTarget(prevT);
+    R.setClearColor(prevClear, prevAlpha);
+    // one instanced quad for every far piece; each instance picks its cell of the atlas
+    const quad = new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0.02);
+    this.kitCardRect = new THREE.InstancedBufferAttribute(new Float32Array(cards * 4), 4);
+    quad.setAttribute('uvRect', this.kitCardRect);
+    const cardMat = new THREE.MeshBasicMaterial({ map: rt.texture });
+    cardMat.onBeforeCompile = (sh) => {
+      sh.vertexShader = sh.vertexShader
+        .replace('#include <common>', '#include <common>\nattribute vec4 uvRect;')
+        .replace('#include <uv_vertex>', '#include <uv_vertex>\nvMapUv = uvRect.xy + uv * uvRect.zw;');
+    };
+    cardMat.customProgramCacheKey = () => 'kit-card';
+    this.kitCards = new THREE.InstancedMesh(quad, cardMat, Math.max(1, cards));
+    this.kitCards.count = 0;
+    this.scene.add(this.kitCards);
+    this.kitNearKey = '-';
+    this.kitLodT = 0;
+  }
+
+  /** Street faces near the camera get full pieces; everything else is a picture card. */
+  private updateKitLod(dt: number) {
+    if (!this.kitCards) return;
+    this.kitLodT -= dt;
+    if (this.kitLodT > 0) return;
+    this.kitLodT = 0.25;
+    const cp = this.camera.position;
+    const nearSet: number[] = [];
+    this.kitChunks.forEach((c, i) => {
+      if (!c.farOnly && Math.hypot(c.x - cp.x, c.z - cp.z) - c.r < this.kitNear) nearSet.push(i);
+    });
+    const keyNow = nearSet.join(',');
+    if (keyNow === this.kitNearKey) return;
+    this.kitNearKey = keyNow;
+    const isNear = new Set(nearSet);
+    const K = HeatScene.KIT;
+    const n = new Array<number>(K.length).fill(0);
+    const scale = new THREE.Matrix4();
+    const tmp = new THREE.Matrix4();
+    let fi = 0;
+    const rect = this.kitCardRect!;
+    this.kitChunks.forEach((c, i) => {
+      const nearC = isNear.has(i);
+      for (const it of c.items) {
+        if (nearC) {
+          for (const im of this.kitNearMeshes[it.p]!) im.setMatrixAt(n[it.p]!, it.m);
+          n[it.p]!++;
+        } else {
+          const rc = this.kitRects[it.p];
+          if (!rc) continue;
+          const [w, h] = HeatScene.kitSize(K[it.p]!);
+          scale.makeScale(w, h, 1);
+          this.kitCards!.setMatrixAt(fi, tmp.multiplyMatrices(it.m, scale));
+          rect.setXYZW(fi, rc.x, rc.y, rc.z, rc.w);
+          fi++;
+        }
+      }
+    });
+    this.kitNearMeshes.forEach((ms, p) => {
+      for (const im of ms) {
+        im.count = n[p]!;
+        im.visible = n[p]! > 0;
+        im.instanceMatrix.needsUpdate = true;
+        if (n[p]) im.computeBoundingSphere();
+      }
+    });
+    this.kitCards.count = fi;
+    this.kitCards.instanceMatrix.needsUpdate = true;
+    rect.needsUpdate = true;
+    this.kitCards.computeBoundingSphere();
+  }
+
   /** slots for real buildings: type 0 large, 1 medium, 2 small; x,z of the front-centre; rot; sx scale */
   private realSlots: { type: number; x: number; z: number; rot: number; sx: number; sz: number; s: number }[] = [];
   /** footprint of each model: width along the street, depth into the lot */
@@ -2825,7 +3402,7 @@ export class HeatScene {
         return;
       }
       l.position.set(c.x + (i ? 1 : -1), 2.4, c.z);
-      l.intensity = (i === 0) === flip ? 240 : 25;
+      l.intensity = (i === 0) === flip ? 110 : 12;
     });
   }
 
@@ -2857,11 +3434,14 @@ export class HeatScene {
 
   update(dt: number) {
     this.updateRealLod(dt);
+    this.updateKitLod(dt);
     this.time += dt;
     const flip = Math.floor(this.time * 8) % 2 === 0;
     for (const cm of this.copMeshes) {
-      cm.red!.color.setRGB(flip ? 4 : 0.2, flip ? 0.3 : 0.02, flip ? 0.4 : 0.02);
-      cm.blue!.color.setRGB(!flip ? 0.4 : 0.02, !flip ? 1.0 : 0.05, !flip ? 4 : 0.2);
+      // close to the lens the bar is dimmed so bloom doesn't flood the frame
+      const k = 0.3 + 0.7 * Math.min(1, Math.max(0, (cm.group.position.distanceTo(this.camera.position) - 5) / 30));
+      cm.red!.color.setRGB(flip ? 3 * k : 0.15, flip ? 0.2 * k : 0.02, flip ? 0.3 * k : 0.02);
+      cm.blue!.color.setRGB(!flip ? 0.3 * k : 0.02, !flip ? 0.8 * k : 0.05, !flip ? 3 * k : 0.15);
     }
     this.heliNav.forEach((m, i) => m.color.setScalar(Math.floor(this.time * 1.5 + i * 0.5) % 2 ? 3 : 0.1).multiply(new THREE.Color(i ? 0x20ff60 : 0xff2020)));
     this.bank.rotation.y += dt * 0.4;
@@ -2878,26 +3458,9 @@ export class HeatScene {
     this.sky.uniforms.flash!.value = flash * 2.2;
     this.moon.intensity = 0.15 + flash * 2.2;
 
-    const cp = this.camera.position;
-    const p = this.rainPos;
-    for (let i = 0; i < p.length; i += 6) {
-      p[i + 1] -= 62 * dt;
-      p[i + 4] -= 62 * dt;
-      p[i] += 6 * dt;
-      p[i + 3] += 6 * dt;
-      if (p[i + 1]! < 0) {
-        const x = cp.x + (Math.random() - 0.5) * 150;
-        const z = cp.z + (Math.random() - 0.5) * 150;
-        const y = 45 + Math.random() * 25;
-        p[i] = x;
-        p[i + 1] = y;
-        p[i + 2] = z;
-        p[i + 3] = x + 0.25;
-        p[i + 4] = y + 2.2;
-        p[i + 5] = z + 0.08;
-      }
-    }
-    this.rain.geometry.attributes.position!.needsUpdate = true;
+    this.rainMat.uniforms.time!.value = this.time;
+    this.rainMat.uniforms.cam!.value.copy(this.camera.position);
+    this.rainMat.uniforms.flash!.value = Math.min(1, flash);
 
     for (let i = 0; i < this.sparkLife.length; i++) {
       if (this.sparkLife[i]! <= 0) continue;

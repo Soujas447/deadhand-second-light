@@ -74,7 +74,7 @@ In HEAT the lines play through a radio filter (band-pass, light distortion, sque
 The city, buildings, interiors seen through windows, road paint, lights and the post-processing grade are built in code. These assets come from others and are credited in the game and in the files below:
 
 - **Textures and light probe:** Poly Haven (asphalt, concrete, red brick, the *Potsdamer Platz* HDRI), **CC0**. See [public/textures/CREDITS.txt](public/textures/CREDITS.txt).
-- **City buildings:** three brick buildings from Quaternius's *Downtown City MegaKit*, **CC0**, placed along the low-rise streets (full detail near the camera, a baked picture on a box further away).
+- **City buildings:** three brick buildings from Quaternius's *Downtown City MegaKit*, **CC0**, placed along the low-rise streets (full detail near the camera, a baked picture on a box further away). The other mid-rise buildings and the shopfronts under the towers are assembled in code from the same kit's 29 modular pieces (CC0), with shop signs drawn in code. Each window shows a room with depth, using our own interior-mapping shader on the kit's room pictures.
 - **Car models:** the hero car (*V12 Goblin* by ollitei) and the police and traffic cars (by Daniel Zhabotinsky), from Sketchfab, **CC BY 4.0**, repainted and reworked. See [public/models/CREDITS.txt](public/models/CREDITS.txt).
 
 No assets from any existing game. No real car brands.
