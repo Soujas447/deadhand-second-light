@@ -51,6 +51,10 @@ const SIGHT_LOST = 2.5;
 const CHAIN_TIME = 4;
 /** out of sight this long: they have lost you, and spread to the exits they predict */
 const GONE = 8;
+/** a PIT car must sit on your rear corner this long (the warning is up) before it can spin you */
+const PIT_TELL = 0.7;
+/** after a PIT spin, seconds in which you cannot be busted */
+const PIT_GRACE = 2.5;
 const CIVS = 22;
 const CIV_COLORS = [0x8a8f96, 0x1d2a3a, 0x4a1616, 0xb8a676, 0x2a2a2c, 0x5c6066, 0x203a30];
 const BASE_SPEED = 46;
@@ -174,6 +178,12 @@ export class Heat {
   private pitCool = 0;
   /** a PIT car is lined up on your rear corner: -1 left, 1 right, 0 none */
   private pitWarn = 0;
+  /** how long a PIT car has been lined up: it may only connect after PIT_TELL */
+  private pitHold = 0;
+  /** after a PIT you get a moment to recover: no bust builds */
+  private graceT = 0;
+  /** the first PIT of a run is explained */
+  private pitTaught = false;
   /** What the police believe: your last seen position and speed. They chase this, not you. */
   private known = { x: 0, z: 0, vx: 0, vz: 0 };
   /** seconds since any unit (or the helicopter) saw you */
@@ -307,6 +317,7 @@ export class Heat {
     this.persist();
     this.r = this.freshRun();
     this.chainBest = 0;
+    this.pitTaught = false;
     this.shownScore = 0;
     this.player.hp = 100;
     this.view.player.dmg?.reset();
@@ -823,6 +834,8 @@ export class Heat {
   private updateTactics(dt: number) {
     const p = this.player;
     this.pitCool -= dt;
+    this.graceT -= dt;
+    const warned = this.pitWarn;
     this.pitWarn = 0;
     const ps = speed(p);
     const live = this.cops.filter((c) => c.wrecked <= 0 && !c.parked);
@@ -837,6 +850,12 @@ export class Heat {
         const lat = dx * fz - dz * fx;
         if (along < 1 && along > -9 && Math.abs(lat) > 0.8 && Math.abs(lat) < 6) this.pitWarn = lat > 0 ? 1 : -1;
       }
+    }
+    this.pitHold = this.pitWarn !== 0 && this.pitWarn === warned ? this.pitHold + dt : 0;
+    if (this.pitWarn !== 0 && !this.pitTaught && this.lostT === 0) {
+      this.pitTaught = true;
+      this.slowT = 0.5;
+      this.slam(`PIT INCOMING ${this.pitWarn > 0 ? '▶' : '◀'}<small>A CAR IS LINING UP ON YOUR REAR CORNER · BRAKE HARD OR SWERVE AWAY</small>`, 'r');
     }
     this.tacT -= dt;
     if (this.tacT > 0) return;
@@ -902,7 +921,9 @@ export class Heat {
         continue;
       }
       const d = Math.hypot(c.x - p.x, c.z - p.z);
-      c.maxSpeed = Math.min(52, (cop.goal ? 44 : 39 + this.stars * 1.6) + (d > 140 ? 5 : 0));
+      // near you, a car is never faster than yours: you can always win a straight on skill
+      // (far behind, they get a catch-up so the chase does not die)
+      c.maxSpeed = d > 140 ? Math.min(52, (cop.goal ? 44 : 39 + this.stars * 1.6) + 5) : Math.min(BASE_SPEED - 1.5, cop.goal ? 44 : 39 + this.stars * 1.6);
       const k = this.known;
       if (this.searching.has(cop.id) && this.lostT <= SIGHT_LOST) {
         // you were spotted: every searcher drops its exit and comes for you
@@ -932,7 +953,7 @@ export class Heat {
       }
       const rel = this.ghostT > 0 ? 0 : collideCars(p, c);
       if (rel > 3) this.dentPair(this.view.player, p, c, (rel - 3) / 26, this.view.copMesh(this.cops.indexOf(cop)), (rel - 3) / 20);
-      if (rel > 1.5 && cop.role === 'pit' && this.pitCool <= 0 && speed(p) > 14) {
+      if (rel > 1.5 && cop.role === 'pit' && this.pitCool <= 0 && this.pitHold >= PIT_TELL && speed(p) > 14) {
         // a clean hit on your rear corner turns you round
         const fx = Math.sin(p.a);
         const fz = Math.cos(p.a);
@@ -944,6 +965,7 @@ export class Heat {
           cop.role = 'chase';
           this.r.pits++;
           this.breakChain();
+          this.graceT = PIT_GRACE;
           this.shake = Math.min(1.4, this.shake + 0.7);
           this.slam('PIT!<small>THEY SPUN YOU · DON\'T LET A CAR SIT ON YOUR REAR CORNER</small>', 'r');
         }
@@ -984,7 +1006,7 @@ export class Heat {
     for (let i = 0; i < this.cops.length; i++) for (let j = i + 1; j < this.cops.length; j++) collideCars(this.cops[i]!.car, this.cops[j]!.car);
 
     const close = this.cops.some((c) => c.wrecked <= 0 && Math.hypot(c.car.x - p.x, c.car.z - p.z) < 6.5);
-    if (close && speed(p) < 5 && this.ghostT <= 0) this.bust += dt;
+    if (close && speed(p) < 5 && this.ghostT <= 0 && this.graceT <= 0) this.bust += dt;
     else this.bust = Math.max(0, this.bust - dt * 1.5);
     if (this.bust >= BUST_TIME) this.end('BUSTED');
     this.copDist = nearest;
