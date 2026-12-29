@@ -18,7 +18,7 @@ export const KEEP = 8;
 
 /** Add tonight to the record (nights with no escapes are not a read, so they are skipped). */
 export function recordNight(nights: Night[] | undefined, calls: number, right: number): Night[] {
-  const list = [...(nights ?? [])];
+  const list = (Array.isArray(nights) ? nights : []).filter((n) => !!n && Number.isFinite(n.calls) && Number.isFinite(n.right) && n.calls > 0 && n.right >= 0 && n.right <= n.calls);
   if (calls > 0) list.push({ calls, right: Math.max(0, Math.min(calls, right)) });
   return list.slice(-KEEP);
 }
@@ -40,6 +40,12 @@ export function trend(nights: Night[]): { word: 'LEARNING YOU' | 'LOSING YOU' | 
   return { word: d > 0.1 ? 'LEARNING YOU' : d < -0.1 ? 'LOSING YOU' : 'EVEN', then, now };
 }
 
+/** 0.75 -> '3 RUNS IN 4': a rate in words, not a fake 'certainty' */
+export function fakeWords(b: number): string {
+  const k = Math.round(b * 4);
+  return k <= 0 ? 'ALMOST NEVER' : k >= 4 ? 'ALMOST EVERY RUN' : `${k} RUN${k > 1 ? 'S' : ''} IN 4`;
+}
+
 /** What it will bet on next night, in plain words, from its real file. */
 export function nextNight(mem: HeatMemory): { bet: string; why: string; bluff: string } {
   const e = explain(mem);
@@ -51,10 +57,10 @@ export function nextNight(mem: HeatMemory): { bet: string; why: string; bluff: s
   return {
     bet: blind
       ? seen && b >= 0.35
-        ? `IT WILL BET YOU ARE FAKING · ${Math.round(b * 100)}% SURE`
+        ? `IT WILL BET YOU ARE FAKING · YOU FAKE ${fakeWords(b)}`
         : 'IT CANNOT PIN YOUR EXIT DOWN · YET'
-      : `IT WILL BET ON ${e.idea} · ${Math.round(e.trust * 100)}% SURE`,
+      : `IT WILL BET ON ${e.idea} · ${Math.round(e.trust * 100)}% OF ITS WEIGHT`,
     why: e.evidence,
-    bluff: seen ? `It now expects you to fake ${Math.round(b * 100)}% of the time.${b >= 0.35 ? ' Going where you look may beat it.' : ''}` : '',
+    bluff: seen ? `It expects you to fake ${fakeWords(b).toLowerCase()}.${b >= 0.35 ? ' Going where you look may beat it.' : ''}` : '',
   };
 }

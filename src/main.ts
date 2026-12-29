@@ -107,15 +107,23 @@ if (!supportsWebGL2()) {
       samples = [];
       windowStart = now;
     }
-    director.frame(dt);
     requestAnimationFrame(loop);
+    try {
+      director.frame(dt);
+    } catch (e) {
+      console.error(e);
+      if (!frameErr) ui.error('Something went wrong in this frame. The game keeps running; reload if it looks stuck.');
+      frameErr = true;
+    }
   };
+  let frameErr = false;
   requestAnimationFrame(loop);
   addEventListener('resize', () => world.resize());
   canvas.addEventListener('webglcontextlost', (e) => {
     e.preventDefault();
-    ui.error('The graphics context was lost. Reload to continue — your progress in this run is kept.');
+    ui.error('The graphics context was lost. It will reload by itself when the browser gives it back; your police file is kept.');
   });
+  canvas.addEventListener('webglcontextrestored', () => location.reload());
 
   director.run().catch((e) => {
     console.error(e);

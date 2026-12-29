@@ -93,7 +93,8 @@ export function nodeOf(x: number, z: number): [number, number] {
 export function bankSpots(): { x: number; z: number }[] {
   const out: { x: number; z: number }[] = [];
   for (let i = 1; i <= 6; i++) for (let j = 2; j <= 6; j++) out.push({ x: i * S + S / 2, z: j * S });
-  return out;
+  // a bank under 2.4 blocks from an exit was a 3-second getaway, gone before the police mind could read you
+  return out.filter((b) => Math.min(...EXITS.map((e) => Math.hypot(e.gx - b.x, e.gz - b.z))) >= 2.4 * S);
 }
 
 /** Exits ordered nearest-first from a point (straight-line distance to the gate). */

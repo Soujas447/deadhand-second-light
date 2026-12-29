@@ -63,9 +63,20 @@ export function emptyMemory(): HeatMemory {
   return { v: 1, runs: 0, best: 0, getaways: 0, exits: [0, 0, 0, 0], ranks: [0, 0, 0, 0], repeats: 0, repeatChances: 0, last: -1, score: [0, 0, 0, 0, 0], next: [0, 1, 2, 3].map(() => [0, 0, 0, 0]), tally: [0, 0, 0, 0], nearestTaken: 0 };
 }
 
+const nums = (a: unknown, n: number) => Array.isArray(a) && a.length === n && a.every((x) => typeof x === 'number' && Number.isFinite(x));
+
+/** A saved file is only used if every number the brain reads is really there (an old or edited save starts a fresh file instead of breaking learn()). */
 export function isMemory(v: unknown): v is HeatMemory {
   const m = v as HeatMemory;
-  return !!m && m.v === 1 && Array.isArray(m.exits) && m.exits.length === 4 && Array.isArray(m.score) && m.score.length === IDEAS.length && Array.isArray(m.next) && Array.isArray(m.tally);
+  if (!m || m.v !== 1) return false;
+  if (!nums(m.exits, 4) || !nums(m.ranks, 4) || !nums(m.tally, 4) || !nums(m.score, IDEAS.length)) return false;
+  if (!Array.isArray(m.next) || m.next.length !== 4 || !m.next.every((r) => nums(r, 4))) return false;
+  if (![m.runs, m.best, m.getaways, m.repeats, m.repeatChances, m.nearestTaken].every((x) => typeof x === 'number' && Number.isFinite(x))) return false;
+  if (!(m.last === -1 || [0, 1, 2, 3].includes(m.last))) return false;
+  if (m.swap !== undefined && !(Array.isArray(m.swap) && m.swap.length === 4 && m.swap.every((r) => nums(r, 4)))) return false;
+  if (m.offs !== undefined && !nums(m.offs, 4)) return false;
+  if (m.nights !== undefined && !Array.isArray(m.nights)) m.nights = [];
+  return true;
 }
 
 function norm(p: number[]): Dist4 {
@@ -245,7 +256,8 @@ export function explain(mem: HeatMemory): { idea: string; trust: number; evidenc
   const top = Math.max(...mem.tally);
   const fav = mem.tally.indexOf(top);
   const ev = [
-    'None of its ideas has beaten a coin toss on you yet.',
+    // a lifetime favourite can still lose to a coin toss when your recent runs broke it: say so, so the two lines never contradict
+    n >= 5 && top / n >= 0.5 ? `You took the ${EXIT_NAMES[fav]} ${top} of ${n} times, but lately you broke the habit, so it stopped betting on it.` : 'None of its ideas has beaten a coin toss on you yet.',
     `You escaped by the ${EXIT_NAMES[fav]} ${top} of ${n} times.`,
     `You repeated your last exit ${mem.repeats} of ${mem.repeatChances} times.`,
     rank === 0 ? `You took the nearest exit ${mem.nearestTaken} of ${n} times.` : `You keep taking the ${ORD[rank]!.toLowerCase()} exit from the bank.`,

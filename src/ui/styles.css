@@ -776,3 +776,15 @@ body.dh-calm-lights .heat-menu .mkeys button.kb.wait { animation: none; }
 .heat-panel .rv-next b { font-family: var(--cond); font-size: 16px; letter-spacing: 0.12em; color: #fff; }
 .heat-panel .rv-next small { font-size: 12px; color: var(--steel); }
 .touch .heat-hud .h-orders:not(.compact) { max-width: 300px; font-size: 10.5px; }
+
+/* readability floor (SIMULATED critic pass): no core HUD text under ~10.5px, less letter-spacing */
+.heat-hud .h-radio b { font-size: 11px; letter-spacing: 0.32em; }
+.heat-hud .h-read .rh { font-size: 11px; letter-spacing: 0.18em; overflow: hidden; text-overflow: ellipsis; }
+.heat-hud .h-read .rr em { font-size: 10px; letter-spacing: 0.2em; }
+.heat-hud .h-obj { font-size: 13px; letter-spacing: 0.4em; }
+.heat-hud .h-bar label { font-size: 10.5px; letter-spacing: 0.25em; }
+.heat-hud .h-seal { font-size: 10.5px; color: rgba(233, 227, 214, 0.5); }
+.heat-panel .nb-c small { font-size: 11px; }
+.heat-panel .rv-bars i b { font-size: 10px; }
+.heat-panel .learned .lh { color: #ff6a72; }
+.heat-panel .sealv { font-size: 11px; }

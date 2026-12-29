@@ -38,7 +38,7 @@ describe('next night challenge', () => {
     const order: Exit[] = [0, 1, 2, 3];
     for (let i = 0; i < 8; i++) learn(m, order, 2);
     const n = nextNight(m);
-    expect(n.bet).toMatch(/^IT WILL BET ON .+ · \d+% SURE$/);
+    expect(n.bet).toMatch(/^IT WILL BET ON .+ · \d+% OF ITS WEIGHT$/);
     expect(n.bet).not.toMatch(/UNPREDICTABLE/);
     expect(n.why.length).toBeGreaterThan(10);
   });
@@ -48,9 +48,9 @@ describe('next night challenge', () => {
     learn(m, [0, 1, 2, 3], 1);
     expect(nextNight(m).bluff).toBe('');
     for (let i = 0; i < 6; i++) learnFeint(m, 0, 2);
-    expect(nextNight(m).bluff).toMatch(/fake \d+% of the time\. Going where you look/);
+    expect(nextNight(m).bluff).toMatch(/fake (\d run|almost).*\. Going where you look/);
     // no exit habit, so the bet it names is the fake itself
-    expect(nextNight(m).bet).toMatch(/FAKING · \d+% SURE|BET ON/);
+    expect(nextNight(m).bet).toMatch(/FAKING · YOU FAKE|BET ON/);
     expect(nextNight(m).bet).not.toMatch(/UNPREDICTABLE/);
   });
 });
