@@ -762,4 +762,17 @@ body.dh-calm-lights .heat-menu .mkeys button.kb.wait { animation: none; }
 .heat-panel .ords { margin-top: 12px; font-family: var(--cond); font-size: 11px; letter-spacing: 0.16em; color: var(--steel); display: flex; flex-wrap: wrap; gap: 6px 16px; justify-content: center; }
 .heat-panel .ords b { color: var(--gold); margin-left: 4px; }
 .heat-panel .ords span.ok { color: #9fd59a; }
+.heat-panel .rival { margin: 1.1em 0 0 50%; width: min(780px, 96vw); transform: translateX(-50%); padding: 12px 16px; border: 1px solid rgba(230, 190, 120, 0.25); background: rgba(10, 12, 16, 0.55); }
+.heat-panel .rival .lh { font-family: var(--cine); font-size: 11px; letter-spacing: 0.4em; color: var(--gold); margin-bottom: 6px; }
+.heat-panel .rv-head { font-family: var(--cond); font-size: 13px; letter-spacing: 0.14em; color: var(--steel); }
+.heat-panel .rv-head b { color: #fff; }
+.heat-panel .rv-bars { position: relative; display: flex; align-items: flex-end; justify-content: center; gap: 6px; height: 52px; margin: 8px 0 4px; }
+.heat-panel .rv-bars i { position: relative; width: 22px; background: rgba(230, 70, 60, 0.55); }
+.heat-panel .rv-bars i.me { background: #e6463c; box-shadow: 0 0 12px rgba(230, 70, 60, 0.6); }
+.heat-panel .rv-bars i b { position: absolute; top: -14px; left: 0; right: 0; font-family: var(--cond); font-size: 9px; font-style: normal; color: var(--steel); }
+.heat-panel .rv-bars .coin { position: absolute; left: 25%; right: 25%; bottom: 18px; border-top: 1px dashed rgba(255, 255, 255, 0.35); }
+.heat-panel .rv-next { margin-top: 8px; display: flex; flex-direction: column; gap: 2px; }
+.heat-panel .rv-next span { font-family: var(--cine); font-size: 10px; letter-spacing: 0.4em; color: var(--steel); }
+.heat-panel .rv-next b { font-family: var(--cond); font-size: 16px; letter-spacing: 0.12em; color: #fff; }
+.heat-panel .rv-next small { font-size: 12px; color: var(--steel); }
 .touch .heat-hud .h-orders:not(.compact) { max-width: 300px; font-size: 10.5px; }

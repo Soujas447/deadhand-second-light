@@ -56,6 +56,7 @@ Built for the **Starfield Labs Ultimate AI Game Hackathon** (deadline 31 Jan 202
 - **Controls (HEAT):** **W A S D** or the arrow keys to drive, **Space** to drift, **1–4** to call your shot, **Shift** for the shockwave when nitro is full, **E** for GHOST, **R** to reset the car, **M** to mute. **Enter** starts a night, **D** starts the daily heist.
 - **Touch (phones, tablets):** a steering pad under the left thumb, GAS, BRAKE, DRIFT, NITRO, GHOST and RESET under the right; tap an exit name to call your shot. Hints switch to the button names. Tested with simulated touches in desktop Chrome, not yet on a real phone.
 - **Tonight's orders:** three optional goals each night, paid as a bonus, most of them only possible by playing the AI: fake out its car, escape by an exit it gave under 20%, beat a bluff call, use three different exits. They teach the AI's systems by giving a reason to try them. Bluff orders only appear once its file shows you faking.
+- **You vs the machine:** the end screen keeps a record of your last 8 nights: how often the AI's sealed top guess matched the exit you really took, one bar per night against a 25% coin-toss line, and whether it is learning you or losing you. Below it, what it will bet on next night, taken from its real file (for example "IT WILL BET YOU ARE FAKING · 75% SURE"). The button then reads PROVE IT WRONG. Every number comes from stored play; nothing is staged. Not shown in the daily heist, which starts everyone with an empty file.
 - **The crew:** after each bank you hire one of three specialists for the rest of the night. Most of them work on the police AI: GHOSTWIRE delays its live read 3 s, INSIDE MAN leaks its roadblocks at the alarm, STATIC wipes its bluff file for the night, THE LIAR doubles the fake-out bonus. Others change the car (SHADOW, SCOUT, MECHANIC, BIG TANK). Every offer has at least one that works on the AI, so each night is a different fight with the same mind. Press **1–3** or click a card.
 - **Other modes:** `?classic` plays the original five-round duel against the machine (described further down), `?lanes` plays the lane arcade.
 - Requires WebGL2: any current Chrome, Edge, Firefox or Safari. The first load downloads about 22 MB (car models, textures and voice; models are meshopt-compressed with WebP textures).
@@ -238,7 +239,7 @@ Libraries: three.js (MIT), Vite, TypeScript, Vitest and tsx. Assets: the CC0 tex
 ## Tests
 
 ```bash
-npm test          # 138 tests: HEAT police brain and scoring, classic rules, fairness, beliefs, determinism, adaptation, ladder, daily, orders
+npm test          # 143 tests: HEAT police brain and scoring, classic rules, fairness, beliefs, determinism, adaptation, ladder, daily, orders, rivalry
 npm run typecheck
 npx tsx scripts/heat-eval.ts   # regenerates docs/HEAT_EVAL.md
 npx tsx scripts/bluff-eval.ts  # regenerates docs/bluff-eval.md

@@ -14,6 +14,7 @@ import { driveCiv, spawnCiv, type Civ } from './traffic';
 import { drawLines, drawMap, drawMarks } from './overlay';
 import { changeSetting, menuHtml } from './menu';
 import { TOUCH_NAME, makeTouch, type TouchPad } from './touch';
+import { nextNight, recordNight, trend } from './rivalry';
 import { done as orderDone, newlyDone, order, pickOrders, progress, type EscapeFact, type OrderId } from './orders';
 
 /**
@@ -1611,6 +1612,8 @@ export class Heat {
       isBest = r.score > this.mem.best && r.score > 0;
       if (isBest) this.mem.best = r.score;
       bestNow = this.mem.best;
+      const got = r.log.filter((l) => l.exit >= 0);
+      this.mem.nights = recordNight(this.mem.nights, got.length, got.filter((l) => l.prior.indexOf(Math.max(...l.prior)) === l.exit).length);
       this.persist();
       this.scores = [...this.scores, r.score].sort((a, b) => b - a).slice(0, 5);
       save(SCORES_KEY, this.scores);
@@ -1648,9 +1651,10 @@ export class Heat {
         ${lost > 0 ? `<div class="lost">YOU LOST THE BAG · <b>${money(lost)}</b></div>` : ''}${clean ? '' : `<div class="tip"><b>WHAT HAPPENED</b>${this.tip(why as 'BUSTED' | 'WRECKED')}</div>`}${spotless ? `<div class="lost win">CLEAN NIGHT BONUS · <b>${money(25000)}</b></div>` : ''}
         <div class="row"><span>BANKS <b>${escaped} / ${JOBS}</b></span><span>FAKED OUT <b>${r.baited}</b></span><span>SURPRISES <b>${r.outsmarted}</b></span><span>COPS DOWN <b>${r.copsDown}</b></span><span>BEST CHAIN <b>${this.chainBest}</b></span>${this.acc.speed < 1 ? `<span>GAME SPEED <b>${Math.round(this.acc.speed * 100)}%</b></span>` : ''}</div>
         ${night}
+        ${this.daily ? '' : this.rivalry()}
         <div class="learned"><div class="lh">THE POLICE FILE ON YOU</div>${lines.length ? lines.map((l) => `<div>${l}</div>`).join('') : '<div>Not enough escapes to read you yet. Every one goes in the file.</div>'}<div class="lf">${this.daily ? 'The daily heist starts every player with an empty file.' : 'They keep this file. Next run, they start where they left off.'}</div></div>
         <div class="bottom"><ol class="board">${board}</ol><button class="copy">Copy result</button></div>
-        <button class="go" data-key="Enter">ENTER · RUN AGAIN</button><div class="alt"><a href="?lanes">lane arcade</a> · <a href="?classic">classic duel</a></div></div>`;
+        <button class="go" data-key="Enter">${this.daily ? 'ENTER · RUN AGAIN' : 'ENTER · PROVE IT WRONG'}</button><div class="alt"><a href="?lanes">lane arcade</a> · <a href="?classic">classic duel</a></div></div>`;
       this.panel.classList.add('show');
       this.focusPanel();
       if (isBest) this.sound.fx.best();
@@ -1681,6 +1685,28 @@ export class Heat {
       };
       addEventListener('keydown', go);
     }, 2000);
+  }
+
+  /** You vs the machine across nights: its real hit rate each night, and what it will bet on next. */
+  private rivalry(): string {
+    const ns = this.mem.nights ?? [];
+    const t = trend(ns);
+    const nx = nextNight(this.mem);
+    const bars = ns
+      .map((n, i) => {
+        const k = n.right / n.calls;
+        return `<i class="${i === ns.length - 1 ? 'me' : ''}" style="height:${Math.round(8 + k * 40)}px" title="${n.right} of ${n.calls}"><b>${Math.round(k * 100)}</b></i>`;
+      })
+      .join('');
+    const head =
+      t.word === 'TOO EARLY'
+        ? `IT HAS READ YOU <b>${Math.round(t.now * 100)}%</b> OF THE TIME · A COIN TOSS IS 25%`
+        : t.word === 'LEARNING YOU'
+          ? `IT IS LEARNING YOU · <b>${Math.round(t.then * 100)}% → ${Math.round(t.now * 100)}%</b> RIGHT`
+          : t.word === 'LOSING YOU'
+            ? `YOU ARE LOSING IT · <b>${Math.round(t.then * 100)}% → ${Math.round(t.now * 100)}%</b> RIGHT`
+            : `DEAD EVEN · <b>${Math.round(t.now * 100)}%</b> RIGHT, NIGHT AFTER NIGHT`;
+    return `<div class="rival"><div class="lh">YOU VS THE MACHINE · LAST ${ns.length} NIGHT${ns.length === 1 ? '' : 'S'}</div>${ns.length ? `<div class="rv-head">${head}</div><div class="rv-bars">${bars}<span class="coin" title="coin toss"></span></div>` : ''}<div class="rv-next"><span>NEXT NIGHT</span><b>${nx.bet}</b><small>${nx.why}${nx.bluff ? ` ${nx.bluff}` : ''}</small></div></div>`;
   }
 
   private coast(dt: number) {

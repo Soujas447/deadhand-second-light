@@ -51,6 +51,8 @@ export interface HeatMemory {
   swap?: number[][];
   /** decayed counts of the turn, (took - looked) mod 4: 1 = next exit round, 2 = opposite, 3 = previous */
   offs?: number[];
+  /** per night: how many exits it called and how many it got right (last 8 nights, see rivalry.ts) */
+  nights?: { calls: number; right: number }[];
 }
 
 export const IDEAS = ['UNPREDICTABLE', 'FAVOURITE EXIT', 'SAME AS LAST TIME', 'NEAREST EXIT', 'A PATTERN'] as const;
