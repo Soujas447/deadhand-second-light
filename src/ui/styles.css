@@ -788,3 +788,4 @@ body.dh-calm-lights .heat-menu .mkeys button.kb.wait { animation: none; }
 .heat-panel .rv-bars i b { font-size: 10px; }
 .heat-panel .learned .lh { color: #ff6a72; }
 .heat-panel .sealv { font-size: 11px; }
+.heat-hud .h-call span i { font-style: normal; color: #ffc870; font-size: 0.85em; letter-spacing: 0.05em; }

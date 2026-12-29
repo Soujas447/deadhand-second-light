@@ -7,7 +7,7 @@ The main mode is **DEADHAND: HEAT**. You rob five banks in one night. After each
 **How a bank job works:**
 
 1. **Rob.** Drive to the bank. The alarm goes off. Over the radio the police AI says where it thinks you will go: *"Alarm. My projection: the Docks. Roadblock placed."* Its plan is sealed with SHA-256 before you move and checked when you escape.
-2. **Call your shot.** For the first 6.5 seconds of the chase, press **1–4** to bet on the exit you will use. Escape there and the cash pays **×2**.
+2. **Call your shot.** For the first 6.5 seconds of the chase (9 s for a new driver; a pause does not use it up), press **1–4** to bet on the exit you will use. Escape there and the cash pays **×2** if the AI gave that exit under 35%, **×1.5** if it expected you there. (It used to be ×2 everywhere; the SIMULATED persona pass showed that betting on where you were going anyway was a free ×2.)
 3. **Get greedy?** The **hot bag** fills while the chase lasts, faster with every **manhunt level** (one more level every 20 s, I to V; each level adds a police car). Escape to bank it. Get busted or wrecked and you lose the bag.
 4. **Trick the police.** Head for one exit until they commit (**THEY BIT**: slow motion and a nitro refill), then switch. Fooling the sealed prediction (**OUTSMARTED**) and baiting the live units (**BAITED**) each pay ×1.5.
    **Stunt chain:** near misses, drifts, close calls, smashed roadblocks and takedowns landed within 4 s of each other stack a cash multiplier (×1.25 per stunt, up to ×3). A hard crash breaks the chain.
@@ -56,7 +56,7 @@ Built for the **Starfield Labs Ultimate AI Game Hackathon** (deadline 31 Jan 202
 - **Controls (HEAT):** **W A S D** or the arrow keys to drive, **Space** to drift, **1–4** to call your shot, **Shift** for the shockwave when nitro is full, **E** for GHOST, **R** to reset the car, **M** to mute. **Enter** starts a night, **D** starts the daily heist.
 - **Touch (phones, tablets):** a steering pad under the left thumb, GAS, BRAKE, DRIFT, NITRO, GHOST and RESET under the right; tap an exit name to call your shot. Hints switch to the button names. Tested with simulated touches in desktop Chrome, not yet on a real phone.
 - **Tonight's orders:** three optional goals each night, paid as a bonus, most of them only possible by playing the AI: fake out its car, escape by an exit it gave under 20%, beat a bluff call, use three different exits. They teach the AI's systems by giving a reason to try them. Bluff orders only appear once its file shows you faking.
-- **You vs the machine:** the end screen keeps a record of your last 8 nights: how often the AI's sealed top guess matched the exit you really took, one bar per night against a 25% coin-toss line, and whether it is learning you or losing you. Below it, what it will bet on next night, taken from its real file (for example "IT WILL BET YOU ARE FAKING · 75% SURE"). The button then reads PROVE IT WRONG. Every number comes from stored play; nothing is staged. Not shown in the daily heist, which starts everyone with an empty file.
+- **You vs the machine:** the end screen keeps a record of your last 8 nights: how often the AI's sealed top guess matched the exit you really took, one bar per night against a 25% coin-toss line, and whether it is learning you or losing you. Below it, what it will bet on next night, taken from its real file (for example "IT WILL BET YOU ARE FAKING · YOU FAKE 3 RUNS IN 4"; rates are said as rates, not as certainty). The button then reads PROVE IT WRONG. Every number comes from stored play; nothing is staged. Not shown in the daily heist, which starts everyone with an empty file.
 - **The crew:** after each bank you hire one of three specialists for the rest of the night. Most of them work on the police AI: GHOSTWIRE delays its live read 3 s, INSIDE MAN leaks its roadblocks at the alarm, STATIC wipes its bluff file for the night, THE LIAR doubles the fake-out bonus. Others change the car (SHADOW, SCOUT, MECHANIC, BIG TANK). Every offer has at least one that works on the AI, so each night is a different fight with the same mind. Press **1–3** or click a card.
 - **Other modes:** `?classic` plays the original five-round duel against the machine (described further down), `?lanes` plays the lane arcade.
 - Requires WebGL2: any current Chrome, Edge, Firefox or Safari. The first load downloads about 22 MB (car models, textures and voice; models are meshopt-compressed with WebP textures).
@@ -85,6 +85,10 @@ Built for the **Starfield Labs Ultimate AI Game Hackathon** (deadline 31 Jan 202
 | Random (control) | 26% | 26% |
 
 Against habits it blocks you far more often than chance; against a random player, where there is nothing to learn, it does no better than random. No human playtests have been run yet.
+
+### 100 SIMULATED critics and 100 SIMULATED personas
+
+Before real playtests, we ran a SIMULATED pass: 100 invented critics (AI agents, in 4 panels) and 100 scripted personas playing 300 nights through the game's real police mind and scoring. It found and fixed real bugs: an escape and a bust could resolve in the same frame; BACK in settings started a run; one error froze the loop; 3-second banks. It also fixed unclear AI text and one balance problem: calling your shot was a free ×2. Across 3 nights from an empty file, the AI's top guess matched the persona's exit **32% → 43% → 46%** of the time, against 20% for random personas (coin toss: 25%). Driving was not simulated. Full write-up, limits and how to reproduce: [docs/SIMULATED_PASS.md](docs/SIMULATED_PASS.md). **None of it is human feedback.**
 
 ### Does it really read bluffs? Measured, not claimed
 
@@ -239,7 +243,7 @@ Libraries: three.js (MIT), Vite, TypeScript, Vitest and tsx. Assets: the CC0 tex
 ## Tests
 
 ```bash
-npm test          # 143 tests: HEAT police brain and scoring, classic rules, fairness, beliefs, determinism, adaptation, ladder, daily, orders, rivalry
+npm test          # 147 tests: HEAT police brain and scoring, classic rules, fairness, beliefs, determinism, adaptation, ladder, daily, orders, rivalry
 npm run typecheck
 npx tsx scripts/heat-eval.ts   # regenerates docs/HEAT_EVAL.md
 npx tsx scripts/bluff-eval.ts  # regenerates docs/bluff-eval.md

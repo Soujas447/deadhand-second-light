@@ -34,6 +34,8 @@ const GHOST_TIME = 3;
 const JOBS = 5;
 /** from here up, its top exit is a real prediction (voice, slam and debrief all use this) */
 const CONFIDENT = 0.4;
+/** calling your exit pays ×2 where its sealed plan gave that exit under 35%, ×1.5 where it expected you (a bet on where you were going anyway was a free ×2) */
+const callMult = (prior: number) => (prior < 0.35 ? 2 : 1.5);
 /** the bag grows this much per second per heat star while they chase you */
 const HOT_RATE = 120;
 /** a new heat star every this many seconds of chase */
@@ -443,7 +445,7 @@ export class Heat {
     this.panel.innerHTML = `<div class="atitle cine"><div class="ak">A DEADHAND STORY</div><h1>HEAT</h1>
       <p class="tag">It has studied every getaway in this city.<br><b>It already knows yours.</b></p>
       <div class="rules"><div><b>1 · ROB</b><span>Follow the arrow to a bank. The alarm goes off.</span></div><div><b>2 · IT PREDICTS</b><span>The AI names the exit it thinks you will take and blocks it. Its guess is live on your screen. It learns your habits, run after run.</span></div><div><b>3 · MAKE IT WRONG</b><span>Head for one exit until it commits, then escape by another. Break its line of sight and it has to guess.</span></div></div>
-      <div class="small">Bet on your exit with 1–4 when the alarm sounds (×2). The longer they chase, the bigger the bag. 5 banks make a night. Get caught once and you get a second chance. Twice and the night is over.</div>
+      <div class="small">Bet on your exit with 1–4 when the alarm sounds: ×2 where the AI does not expect you, ×1.5 where it does. The longer they chase, the bigger the bag. 5 banks make a night. Get caught once and you get a second chance. Twice and the night is over.</div>
       <div class="keys"><span>${[this.kl('up'), this.kl('left'), this.kl('down'), this.kl('right')].join(' ')}</span><span>${this.kl('drift')}</span><span>${this.kl('nitro')}</span><span>${this.kl('ghost')}</span></div><div class="small">drive · drift · nitro (full bar: tap for a shockwave) · GHOST: drive through anything for 3 s, once per job · R reset · M mute · ESC pause · controllers work too</div>
       ${studied}${dailyBest}<div class="gos"><button class="go" data-key="Enter">PLAY <kbd>ENTER</kbd></button><button class="go sec" data-key="KeyD">DAILY HEIST #${dayNo()} <kbd>D</kbd></button><button class="go sec" data-act="settings">SETTINGS <kbd>O</kbd></button></div>
       <div class="small warn">Flashing lights and camera shake. Both can be calmed in SETTINGS, along with game speed, text size and volume.</div><div class="alt"><a href="?lanes">lane arcade</a> · <a href="?classic">classic duel</a></div>
@@ -961,7 +963,7 @@ export class Heat {
     this.callOpen = false;
     this.r.calls++;
     this.showCall();
-    this.slam(`YOU CALLED THE ${EXIT_NAMES[e]}<small>ESCAPE THERE · CASH ×2</small>`, 'g');
+    this.slam(`YOU CALLED THE ${EXIT_NAMES[e]}<small>ESCAPE THERE · CASH ×${callMult(this.prior[e]!)}</small>`, 'g');
     this.sound.fx.read();
   }
 
@@ -970,9 +972,9 @@ export class Heat {
     el.classList.toggle('open', this.callOpen);
     el.classList.toggle('show', this.callOpen || this.called !== -1);
     el.innerHTML = this.callOpen
-      ? `<div class="ch">CALL YOUR SHOT · CASH ×2</div>${EXITS.map((x) => `<span data-key="Digit${x.id + 1}"><kbd>${x.id + 1}</kbd>${x.name}</span>`).join('')}`
+      ? `<div class="ch">CALL YOUR SHOT · ×2 WHERE IT DOES NOT EXPECT YOU</div>${EXITS.map((x) => `<span data-key="Digit${x.id + 1}"><kbd>${x.id + 1}</kbd>${x.name} <i>×${callMult(this.prior[x.id]!)}</i></span>`).join('')}`
       : this.called !== -1
-        ? `YOUR CALL · <b>${EXIT_NAMES[this.called]}</b> · ×2`
+        ? `YOUR CALL · <b>${EXIT_NAMES[this.called]}</b> · ×${callMult(this.prior[this.called]!)}`
         : '';
   }
 
@@ -1418,7 +1420,7 @@ export class Heat {
       r.baited++;
     }
     const calledIt = this.called === exit;
-    if (calledIt) mult *= 2;
+    if (calledIt) mult *= callMult(this.prior[exit]!);
     const call = this.called;
     this.called = -1;
     this.callOpen = false;
@@ -1488,7 +1490,7 @@ export class Heat {
     setTimeout(() => {
       this.panel.innerHTML = `<div class="hjob${cards ? ' hiring' : ''}"><div class="ak">JOB ${pad2(r.job)} · ESCAPED BY THE ${EXIT_NAMES[exit]}</div>
         <div class="score">${money(payout)}</div>
-        <div class="row"><span>BAG <b>${money(bag)}</b></span><span>CHASED <b>${Math.round(this.chaseT)}s</b></span><span>MANHUNT <b>${ROMAN[this.stars]}</b></span>${outsmart ? '<span class="hot">SURPRISE EXIT <b>×1.5</b></span>' : ''}${baited ? `<span class="hot">FAKED THEM OUT <b>×${this.mods.bait}</b></span>` : ''}${calledIt ? '<span class="hot">CALLED IT <b>×2</b></span>' : call !== -1 ? `<span>MISSED YOUR CALL <b>${EXIT_NAMES[call]}</b></span>` : ''}${finished.map((o) => `<span class="hot">ORDER DONE <b>+${money(o.reward)}</b></span>`).join('')}</div>
+        <div class="row"><span>BAG <b>${money(bag)}</b></span><span>CHASED <b>${Math.round(this.chaseT)}s</b></span><span>MANHUNT <b>${ROMAN[this.stars]}</b></span>${outsmart ? '<span class="hot">SURPRISE EXIT <b>×1.5</b></span>' : ''}${baited ? `<span class="hot">FAKED THEM OUT <b>×${this.mods.bait}</b></span>` : ''}${calledIt ? `<span class="hot">CALLED IT <b>×${callMult(this.prior[exit]!)}</b></span>` : call !== -1 ? `<span>MISSED YOUR CALL <b>${EXIT_NAMES[call]}</b></span>` : ''}${finished.map((o) => `<span class="hot">ORDER DONE <b>+${money(o.reward)}</b></span>`).join('')}</div>
         ${r.job < JOBS ? `<div class="garage">GARAGE · CAR <b>${hpNow}%</b> → <b>${hpNext}%</b>${hpNext < 60 ? ' · <em>DRIVE CAREFULLY: DAMAGE CARRIES OVER</em>' : ''}</div>` : ''}
         <div class="learned"><div class="lh">WHERE THE POLICE THOUGHT YOU'D GO</div>${bars}
         <div class="lf">${verdict}</div>
