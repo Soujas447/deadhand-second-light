@@ -1,6 +1,8 @@
 import * as THREE from 'three';
-import { bluffRate, CONFIDENT, emptyMemory, explain, habitLines, isMemory, leadingIdea, learn, learnFeint, planRoadblocks, predict, type Dist4, type HeatMemory } from './brain';
+import { bluffRate, CONFIDENT, emptyMemory, explain, habitLines, isMemory, learn, learnFeint, planRoadblocks, predict, type Dist4, type HeatMemory } from './brain';
 import { PoliceMind } from './mind';
+import { callMult, escapePay } from './payout';
+import { habitTaunt, moodLine, tonightScore } from './banter';
 import { CREW, mods, offer, type Crew, type CrewId, type Mods } from './crew';
 import { collideBoxes, collideCars, forwardSpeed, makeCar, speed, stepCar, type Car, type Drive } from './car';
 import { EXITS, EXIT_NAMES, G, S, SIZE, bankSpots, barrierBox, blocks, escapedVia, nodeOf, exitOrder, onRoad, walls, type Box, type Exit } from './city';
@@ -35,7 +37,6 @@ const JOBS = 5;
 /** five invented banks, one per job of the night */
 const BANKS = ['FIRST HARBOR BANK', 'IRONGATE SAVINGS', 'LANTERN STREET TRUST', 'COLDWATER FEDERAL', 'THE NIGHT VAULT'] as const;
 /** calling your exit pays ×2 where its sealed plan gave that exit under 35%, ×1.5 where it expected you (a bet on where you were going anyway was a free ×2) */
-const callMult = (prior: number) => (prior < 0.35 ? 2 : 1.5);
 /** the bag grows this much per second per heat star while they chase you */
 const HOT_RATE = 120;
 /** a new heat star every this many seconds of chase */
@@ -607,39 +608,16 @@ export class Heat {
     return `<div class="fk">IT LEARNED</div><div class="fi fl2">THE ${EXIT_NAMES[ex]} <span>${a}% → ${b}%</span></div><div class="fe">${b > a ? 'Last bank you took it. It now gives it more.' : 'Last bank you took it, but it thinks you will switch.'}</div>`;
   }
 
-  /** Its read on you tonight: escapes so far, and how many its sealed top guess got right. */
-  private tonight(): { n: number; right: number } {
-    const got = this.r.log.filter((l) => l.exit >= 0);
-    return { n: got.length, right: got.filter((l) => l.prior.indexOf(Math.max(...l.prior)) === l.exit).length };
+  private tonight() {
+    return tonightScore(this.r.log);
   }
 
-  /** The voice across a night: smug while it keeps reading you, rattled when it never does, and a last-bank warning. */
-  private moodLine(): string | null {
-    const { n, right } = this.tonight();
-    if (n >= 2 && right === n) return RADIO.smug[Math.min(RADIO.smug.length - 1, n - 2)]!;
-    if (n >= 2 && right === 0) return RADIO.rattled[Math.min(RADIO.rattled.length - 1, n - 2)]!;
-    if (this.r.job === JOBS) return RADIO.lastBank;
-    return null;
+  private moodLine() {
+    return moodLine(this.r.log, this.r.job, JOBS);
   }
 
-  private habitTaunt(): string | null {
-    const m = this.mem;
-    const n = m.tally.reduce((a, b) => a + b, 0);
-    if (n < 3) return null;
-    // say the habit it really bets on (the idea it trusts most, as the file box shows), not just the biggest raw count
-    const lead = leadingIdea(m);
-    const fav = m.exits.indexOf(Math.max(...m.exits));
-    if (lead === 1) return RADIO.habitExit[fav]!;
-    if (lead === 2) return RADIO.habitRepeat;
-    if (lead === 3 && m.ranks.indexOf(Math.max(...m.ranks)) === 0) return RADIO.habitNearest;
-    if ((m.feintChances ?? 0) >= 2.5 && bluffRate(m) >= 0.5) return RADIO.habitBluff;
-    if (lead !== 0) return null;
-    const top = Math.max(...m.tally);
-    if (top / n >= 0.5) return null; // it stopped trusting the old favourite: do not taunt with it
-    if (m.nearestTaken / n >= 0.6) return RADIO.habitNearest;
-    if (m.repeatChances >= 3 && m.repeats / m.repeatChances >= 0.6) return RADIO.habitRepeat;
-    if ((m.feintChances ?? 0) >= 2.5 && bluffRate(m) >= 0.5) return RADIO.habitBluff;
-    return null;
+  private habitTaunt() {
+    return habitTaunt(this.mem);
   }
 
   private async startChase() {
@@ -1452,19 +1430,10 @@ export class Heat {
     const r = this.r;
     const log = r.log[r.log.length - 1]!;
     log.exit = exit;
-    const outsmart = this.prior[exit]! < 0.2 && this.mem.getaways >= 2;
-    const baited = this.sent.length > 0 && !this.sent.includes(exit);
-    let mult = 1;
-    if (outsmart) {
-      mult *= 1.5;
-      r.outsmarted++;
-    }
-    if (baited) {
-      mult *= this.mods.bait;
-      r.baited++;
-    }
-    const calledIt = this.called === exit;
-    if (calledIt) mult *= callMult(this.prior[exit]!);
+    const pay = escapePay({ exit, prior: this.prior, getaways: this.mem.getaways, sent: this.sent, bait: this.mods.bait, called: this.called, bag: r.bag });
+    const { outsmart, baited, calledIt } = pay;
+    if (outsmart) r.outsmarted++;
+    if (baited) r.baited++;
     const call = this.called;
     this.called = -1;
     this.callOpen = false;
@@ -1472,7 +1441,7 @@ export class Heat {
     // check the sealed plan: hash the plan text again and compare with the proof shown before you moved
     const sealed = { ...this.seal, ok: false };
     if (sealed.hash) void sha(sealed.text).then((h) => (sealed.ok = h === sealed.hash));
-    const payout = Math.round(r.bag * mult);
+    const payout = pay.payout;
     const bag = r.bag;
     const hpNow = Math.max(0, Math.round(this.player.hp));
     const hpNext = Math.min(100, hpNow + this.mods.repair);
