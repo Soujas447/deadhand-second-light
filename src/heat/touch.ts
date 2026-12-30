@@ -11,6 +11,8 @@ export interface TouchPad {
   setActive(on: boolean): void;
   /** true once the player has touched the screen (or the device is touch-first) */
   readonly on: boolean;
+  /** analog steering from the pad, -1 (right) .. 1 (left), 0 when no finger is on it: same sign as the game's left - right */
+  readonly steer: number;
   /** let go of every held key (pause, menus, phase changes) */
   release(): void;
 }
@@ -43,6 +45,18 @@ export function steerAt(x: number): 'ArrowLeft' | 'ArrowRight' | null {
   return x < 0.4 ? 'ArrowLeft' : x > 0.6 ? 'ArrowRight' : null;
 }
 
+/**
+ * How hard a finger at fraction x (0..1) across the pad steers: 0 in the middle 10%, then rising
+ * smoothly to full lock at the outer 10% of each side. Positive is left, like the game's left - right.
+ */
+export function steerValue(x: number): number {
+  const d = 0.5 - Math.max(0, Math.min(1, x));
+  const a = Math.abs(d);
+  if (a < 0.05) return 0;
+  const k = Math.min(1, (a - 0.05) / 0.35);
+  return Math.sign(d) * k * (0.6 + 0.4 * k); // gentle near the middle, full lock at the edge
+}
+
 export function makeTouch(root: HTMLElement): TouchPad {
   const el = document.createElement('div');
   el.className = 'heat-touch';
@@ -64,9 +78,14 @@ export function makeTouch(root: HTMLElement): TouchPad {
   };
 
   const pad = el.querySelector<HTMLElement>('.tsteer')!;
+  let steerAmt = 0;
+  let steerId = -1;
   const steer = (e: PointerEvent) => {
     const r = pad.getBoundingClientRect();
-    const code = steerAt((e.clientX - r.left) / r.width);
+    const fx = (e.clientX - r.left) / r.width;
+    steerAmt = steerValue(fx);
+    steerId = e.pointerId;
+    const code = steerAt(fx);
     hold(e.pointerId, code);
     pad.dataset.dir = code === 'ArrowLeft' ? 'l' : code === 'ArrowRight' ? 'r' : '';
   };
@@ -77,6 +96,7 @@ export function makeTouch(root: HTMLElement): TouchPad {
   });
   pad.addEventListener('pointermove', (e) => held.has(e.pointerId) && steer(e));
   const endSteer = (e: PointerEvent) => {
+    if (e.pointerId === steerId) steerAmt = 0;
     drop(e.pointerId);
     pad.dataset.dir = '';
   };
@@ -111,12 +131,16 @@ export function makeTouch(root: HTMLElement): TouchPad {
   const release = () => {
     for (const id of [...held.keys()]) drop(id);
     pad.dataset.dir = '';
+    steerAmt = 0;
     el.querySelectorAll('.tb.down').forEach((b) => b.classList.remove('down'));
   };
   return {
     el,
     get on() {
       return on;
+    },
+    get steer() {
+      return steerAmt;
     },
     setActive(active: boolean) {
       if (el.classList.contains('active') === active) return;

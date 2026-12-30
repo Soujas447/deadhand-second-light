@@ -228,6 +228,21 @@ export class Heat {
    * (this is what let an escape and a bust in the same frame skip a bank).
    */
   private panelKey: ((e: KeyboardEvent) => void) | null = null;
+  /** timers that count unpaused time only: a pause holds every gameplay message where it is */
+  private timers: { t: number; fn: () => void }[] = [];
+
+  private later(sec: number, fn: () => void) {
+    this.timers.push({ t: sec, fn });
+  }
+
+  private runTimers(dt: number) {
+    if (!this.timers.length) return;
+    for (const x of this.timers) x.t -= dt;
+    const due = this.timers.filter((x) => x.t <= 0);
+    if (!due.length) return;
+    this.timers = this.timers.filter((x) => x.t > 0);
+    for (const x of due) x.fn();
+  }
   /** STUNT CHAIN: stunts within CHAIN_TIME of each other stack a cash multiplier; a hard crash breaks it */
   private chain = 0;
   private chainT = 0;
@@ -503,7 +518,7 @@ export class Heat {
     this.player.hp = 100;
     this.view.player.dmg?.reset();
     for (let i = 0; i < this.cops.length; i++) this.view.copMesh(i).dmg?.reset();
-    this.view.sat = 0.85;
+    this.view.sat = 0.72;
     this.view.red = 0;
     this.view.fade = 0;
     this.hud.classList.add('show');
@@ -646,7 +661,7 @@ export class Heat {
     this.view.strike(0.55); // a flash you notice, not a white-out
     this.slowT = this.mem.getaways === 0 ? 2.2 : 0.7; // a new driver's first alarm: time to read the prediction
     this.view.letterbox = 1;
-    setTimeout(() => this.phase === 'chase' && (this.view.letterbox = 0), 1600);
+    this.later(1.6, () => this.phase === 'chase' && (this.view.letterbox = 0));
     this.view.burst(this.bankAt.x, 1.5, this.bankAt.z, 60, new THREE.Color(2.2, 1.6, 0.6), 1.2);
     this.slam(`VAULT CRACKED<small>${money(this.r.bag)} IN THE BAG</small>`, 'g');
     this.sound.fx.wave();
@@ -660,7 +675,7 @@ export class Heat {
     const nonce = Math.floor(this.rng() * 1e9).toString(36);
     this.seal.text = `${this.blocked.map((e) => EXIT_NAMES[e]).join('+')}|${EXITS.map((e) => `${e.name} ${Math.round(this.prior[e.id]! * 100)}%`).join(' ')}|job${job}|${nonce}`;
     this.barriers = this.blocked.map((e) => ({ exit: e, box: barrierBox(EXITS[e]!), broken: false, seen: this.mods.leak }));
-    if (this.mods.leak) setTimeout(() => this.phase === 'chase' && this.feed(`INSIDE MAN<small>ROADBLOCKS AT THE ${this.blocked.map((e) => EXIT_NAMES[e]).join(' + ')}</small>`, 'o'), 3400);
+    if (this.mods.leak) this.later(3.4, () => this.phase === 'chase' && this.feed(`INSIDE MAN<small>ROADBLOCKS AT THE ${this.blocked.map((e) => EXIT_NAMES[e]).join(' + ')}</small>`, 'o'));
     this.view.setRoadblocks(this.blocked);
     this.called = -1;
     this.callOpen = true;
@@ -679,7 +694,7 @@ export class Heat {
     const pct = Math.round(this.prior[best]! * 100);
     this.announce(`Alarm. ${this.prior[best]! >= CONFIDENT ? `It predicts the ${EXIT_NAMES[best]}, ${pct} percent.` : 'It is guessing.'} Press 1 to 4 to bet on your exit.`);
     const nb = this.blocked.length;
-    setTimeout(() => {
+    this.later(1.5, () => {
       if (this.phase !== 'chase' || this.r.job !== job) return;
       this.slamBig = 0; // this one may replace the vault slam
       this.slam(
@@ -690,7 +705,7 @@ export class Heat {
         false,
         3000, // the AI's call is the key message of the night: give time to read it
       );
-    }, 1500);
+    });
     this.objective('ESCAPE THE CITY');
     this.sound.fx.setWave(Math.min(6, job + 2));
     this.sound.fx.setCombo(3);
@@ -747,6 +762,7 @@ export class Heat {
       this.view.render();
       return;
     }
+    this.runTimers(rawDt);
     rawDt *= this.acc.speed;
     if (this.slowT > 0) {
       this.slowT -= rawDt;
@@ -771,7 +787,8 @@ export class Heat {
     const k = this.keys;
     const left = k.has('ArrowLeft') || k.has('KeyA') ? 1 : 0;
     const right = k.has('ArrowRight') || k.has('KeyD') ? 1 : 0;
-    const want = this.pad.on && this.pad.steer !== 0 ? this.pad.steer : left - right;
+    const ts = this.touch?.steer ?? 0;
+    const want = this.pad.on && this.pad.steer !== 0 ? this.pad.steer : ts !== 0 ? ts : left - right; // analog first: controller stick, then the touch pad's finger position
     this.steer += (want - this.steer) * Math.min(1, (want === 0 ? 10 : 7) * (1 / 60));
     const brake = Math.max(k.has('ArrowDown') || k.has('KeyS') ? 1 : 0, this.pad.brake);
     return {
@@ -1614,7 +1631,7 @@ export class Heat {
         if (e.code !== 'Enter' && e.code !== 'Space') return;
         this.panelKey = null;
         this.panel.classList.remove('show');
-        this.view.sat = 0.85;
+        this.view.sat = 0.72;
         this.view.red = 0;
         this.view.fade = 0;
         if (why === 'WRECKED') {
@@ -1645,7 +1662,7 @@ export class Heat {
     this.slowT = clean ? 0 : 1.6;
     this.shake = clean ? 0 : 1.4;
     this.view.letterbox = 1;
-    this.view.sat = clean ? 0.85 : 0.05;
+    this.view.sat = clean ? 0.72 : 0.05;
     this.view.red = why === 'BUSTED' ? 0.25 : 0;
     if (!clean) {
       this.view.strike(1.2);
@@ -2027,7 +2044,7 @@ export class Heat {
       if (id !== this.radioT) return;
       span.textContent = text.slice(0, ++i);
       if (i < text.length) setTimeout(type, 18);
-      else setTimeout(() => id === this.radioT && el.classList.remove('show'), 5200);
+      else this.later(5.2, () => id === this.radioT && el.classList.remove('show'));
     };
     type();
   }
@@ -2052,7 +2069,7 @@ export class Heat {
     void el.offsetWidth;
     el.classList.add('show');
     const id = ++this.slamT;
-    setTimeout(() => id === this.slamT && el.classList.remove('show'), small ? 1100 : hold);
+    this.later((small ? 1100 : hold) / 1000, () => id === this.slamT && el.classList.remove('show'));
   }
 
   private feed(html: string, cls: string) {

@@ -11,7 +11,7 @@ import { BLOCK_DIST, ESCAPE_DIST, EXITS, G, HALF, S, SIZE, blocks } from './city
 import { gltfLoader } from './models';
 import { type FacadeStyle, SHOP_GLOW, SIGN_CELLS, TEX, TILE, WALL_PHOTO, adsTexture, canvas2d, facade, glowTexture, photo, puddleTexture, rand, shopfronts, signAtlas, textTexture, wornPaint } from './textures';
 import { type CarShape, type Kind, SHAPES, SPORT, colBox, loft, roofOf, tinted } from './carshape';
-import { boxAt, signGeo, softBeamMat, wallsGeo } from './geometry';
+import { boxAt, lampShaftMat, signGeo, softBeamMat, wallsGeo } from './geometry';
 import { GRADE } from './grade';
 
 /**
@@ -99,7 +99,7 @@ export class HeatScene {
     this.grade.uniforms.hc!.value = on ? 1 : 0;
   }
   setCalmMotion(on: boolean) {
-    this.grade.uniforms.grain!.value = on ? 0 : 0.035;
+    this.grade.uniforms.grain!.value = on ? 0 : 0.055;
     this.grade.uniforms.aberr!.value = on ? 0 : 0.0012;
   }
   readonly player: CarMesh;
@@ -159,7 +159,7 @@ export class HeatScene {
   onThunder: ((delay: number, power: number) => void) | null = null;
   // grade controls (eased toward)
   letterbox = 0;
-  sat = 0.85;
+  sat = 0.72;
   red = 0;
   fade = 0;
   blur = 0;
@@ -173,11 +173,11 @@ export class HeatScene {
 
     const sc = this.scene;
     sc.background = new THREE.Color(0x07090c);
-    sc.fog = new THREE.FogExp2(0x161c24, 0.0058);
+    sc.fog = new THREE.FogExp2(0x1d1e22, 0.0078); // smoky night haze (was 0x161c24, 0.0058)
     this.sky = this.buildSky();
     this.buildEnv();
 
-    sc.add(new THREE.HemisphereLight(0x5a6e88, 0x14100c, 0.95));
+    sc.add(new THREE.HemisphereLight(0x55657a, 0x14100c, 0.7));
     this.moon = new THREE.DirectionalLight(0xb8ccff, 0.15);
     this.moon.position.set(-200, 300, -100);
     sc.add(this.moon);
@@ -298,7 +298,7 @@ export class HeatScene {
           vec3 toCam = normalize(cam - c);
           vec3 side = normalize(cross(dir, toCam));
           float d = distance(cam, c);
-          float w = 0.016 + d * 0.0012;
+          float w = 0.010 + d * 0.0009;
           vec3 p = c + side * position.x * w - dir * position.y * len;
           vUv = uv;
           vA = smoothstep(2.5, 7.0, d) * (1.0 - smoothstep(18.0, 34.0, d)) * (0.55 + seed.w * 0.45) * (1.0 + flash * 3.0);
@@ -308,7 +308,7 @@ export class HeatScene {
         void main(){
           float across = 1.0 - abs(vUv.x * 2.0 - 1.0);
           float along = smoothstep(0.0, 0.35, vUv.y) * (1.0 - smoothstep(0.75, 1.0, vUv.y));
-          float a = across * across * along * vA * 0.42;
+          float a = across * across * along * vA * 0.3;
           gl_FragColor = vec4(vec3(0.62, 0.7, 0.82) * a, 1.0);
         }`,
     });
@@ -412,7 +412,7 @@ export class HeatScene {
 
     this.composer = new EffectComposer(this.renderer);
     this.composer.addPass(new RenderPass(sc, this.camera));
-    this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.42, 0.22, 0.9);
+    this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.55, 0.5, 0.82);
     this.composer.addPass(this.bloom);
     this.grade = new ShaderPass(GRADE);
     this.composer.addPass(this.grade);
@@ -1302,7 +1302,8 @@ export class HeatScene {
     const pools = new THREE.InstancedMesh(pool, new THREE.MeshBasicMaterial({ map: this.glow, color: 0xff8a3a, transparent: true, opacity: 0.16, blending: THREE.AdditiveBlending, depthWrite: false }), nodes.length);
     const cone = new THREE.CylinderGeometry(0.3, 4.5, 9, 16, 1, true);
     cone.translate(0, -4.5, 0);
-    const cones = new THREE.InstancedMesh(cone, new THREE.MeshBasicMaterial({ color: 0xff9a50, transparent: true, opacity: 0.03, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.FrontSide }), nodes.length);
+    // a visible shaft of light under each lamp, through the rain haze (fades out near the camera)
+    const cones = new THREE.InstancedMesh(cone, lampShaftMat(new THREE.Color(1.0, 0.62, 0.3), 0.2), nodes.length);
     const m = new THREE.Matrix4();
     nodes.forEach(([x, z], i) => {
       this.reflectSpots.push({ x: x - 0.6, z: z - 0.6, color: new THREE.Color(0xff9a48), w: 2.2, l: 26 });

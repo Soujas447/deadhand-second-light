@@ -13,7 +13,7 @@ export const GRADE = {
     hc: { value: 0 },
     letterbox: { value: 0 },
     aberr: { value: 0.0012 },
-    grain: { value: 0.035 },
+    grain: { value: 0.055 },
     fade: { value: 0 },
     red: { value: 0 },
     aspect: { value: 1.7 },
@@ -21,7 +21,7 @@ export const GRADE = {
     /** 0 on the cheaper tiers: skips the 14-tap light streaks and the colour fringe */
     rich: { value: 1 },
     /** the grade does the tone mapping itself (it used to be a separate full-screen pass) */
-    exposure: { value: 1.45 },
+    exposure: { value: 1.36 },
   },
   vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
   fragmentShader: /* glsl */ `
@@ -57,13 +57,13 @@ export const GRADE = {
       // anamorphic streaks from the brightest pixels
       vec3 streak = vec3(0.0);
       if (rich > 0.5) for (int i = 1; i <= 7; i++) {
-        float o = float(i * i) * 0.0044;
+        float o = float(i * i) * 0.0058;
         float a = dhDisplay1(dot(texture2D(tDiffuse, vUv + vec2(o, 0.0)).rgb, vec3(0.3333)));
         float b = dhDisplay1(dot(texture2D(tDiffuse, vUv - vec2(o, 0.0)).rgb, vec3(0.3333)));
-        vec3 br = vec3(max(a - 0.82, 0.0) + max(b - 0.82, 0.0));
+        vec3 br = vec3(max(a - 0.74, 0.0) + max(b - 0.74, 0.0));
         streak += br * (1.0 - float(i) / 8.0) * 2.0;
       }
-      c += dot(streak, vec3(0.33)) * vec3(0.35, 0.62, 1.0) * 0.08;
+      c += dot(streak, vec3(0.33)) * vec3(0.3, 0.55, 1.0) * 0.2;
       // bleach bypass: overlay the image with its own luminance
       float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
       vec3 lum = vec3(l);
@@ -71,12 +71,13 @@ export const GRADE = {
       c = mix(c, ov, 0.2);
       // split toning: teal shadows, warm highlights
       l = dot(c, vec3(0.2126, 0.7152, 0.0722));
-      c += vec3(-0.025, 0.012, 0.05) * (1.0 - smoothstep(0.0, 0.5, l));
-      c += vec3(0.035, 0.018, -0.015) * smoothstep(0.5, 1.0, l);
+      c += vec3(-0.035, 0.014, 0.06) * (1.0 - smoothstep(0.0, 0.5, l));
+      c += vec3(0.05, 0.022, -0.025) * smoothstep(0.45, 1.0, l);
       // contrast curve with crushed blacks
       c = clamp(c, 0.0, 1.0);
       c = smoothstep(0.012, 1.0, c) * 0.55 + c * 0.45;
-      c = pow(c, vec3(1.1));
+      c = pow(c, vec3(1.12));
+      c = c * 0.965 + vec3(0.012, 0.016, 0.02);
       // desaturate (lower when busted)
       l = dot(c, vec3(0.2126, 0.7152, 0.0722));
       float beacon = smoothstep(0.08, 0.3, c.r - max(c.g, c.b));
@@ -86,7 +87,7 @@ export const GRADE = {
       c = mix(c, vec3(l, l * 0.25, l * 0.2) * 1.4, red);
       c += flash * (0.25 + l) * vec3(0.75, 0.82, 1.0);
       vec2 vd = d * vec2(aspect / 1.6, 1.0);
-      c *= 1.0 - smoothstep(0.3, 1.0, length(vd)) * 0.55;
+      c *= 1.0 - smoothstep(0.25, 1.0, length(vd)) * 0.68;
       c += (hash(vUv * vec2(1920.0, 1080.0)) - 0.5) * grain;
       c = mix(c, vec3(0.0), fade);
       // letterbox to 2.39:1

@@ -89,6 +89,41 @@ export function softBeamMat(color: THREE.Color, strength: number): THREE.ShaderM
   });
 }
 
+/**
+ * A street lamp's light shaft (instanced): bright down the middle, soft at the edges, fading at the
+ * ground and fading out when the camera is close, so a cone you drive past never shows as a flat slab.
+ */
+export function lampShaftMat(color: THREE.Color, strength: number): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    side: THREE.FrontSide,
+    uniforms: { col: { value: color }, strength: { value: strength } },
+    vertexShader: `varying vec3 vN; varying vec3 vV; varying float vY; varying float vD;
+      void main(){
+        vY = uv.y;
+        vec4 wp = vec4(position, 1.0);
+        vec3 n = normal;
+        #ifdef USE_INSTANCING
+          wp = instanceMatrix * wp;
+          n = mat3(instanceMatrix) * n;
+        #endif
+        vec4 mv = modelViewMatrix * wp;
+        vN = normalize(normalMatrix * n);
+        vV = normalize(-mv.xyz);
+        vD = length(mv.xyz);
+        gl_Position = projectionMatrix * mv;
+      }`,
+    fragmentShader: `uniform vec3 col; uniform float strength; varying vec3 vN; varying vec3 vV; varying float vY; varying float vD;
+      void main(){
+        float face = abs(dot(normalize(vN), normalize(vV)));
+        float a = strength * pow(face, 3.0) * smoothstep(0.0, 0.35, vY) * (0.35 + 0.65 * vY) * smoothstep(7.0, 16.0, vD);
+        gl_FragColor = vec4(col * a, 1.0);
+      }`,
+  });
+}
+
 export function boxAt(cx: number, cy: number, cz: number, w: number, h: number, d: number): THREE.BufferGeometry {
   return new THREE.BoxGeometry(w, h, d).translate(cx, cy, cz).toNonIndexed();
 }
