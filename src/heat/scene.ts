@@ -111,6 +111,8 @@ export class HeatScene {
   private roadblocks: THREE.Group[] = [];
   private barriers: THREE.Mesh[] = [];
   private bank: THREE.Group;
+  private bankSign!: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
+  private readonly signTex = new Map<string, THREE.Texture>();
   private exitBeams: THREE.Mesh[] = [];
   private rain: THREE.Mesh;
   private rainMat: THREE.ShaderMaterial;
@@ -1506,6 +1508,7 @@ export class HeatScene {
     );
     sign.position.set(0, 9, -HALF - 3.5);
     g.add(sign);
+    this.bankSign = sign;
     return g;
   }
 
@@ -2675,6 +2678,18 @@ export class HeatScene {
   }
   breakBarrier(exit: number) {
     this.barriers[exit]!.visible = false;
+  }
+
+  /** Swap the sign over the bank door to tonight's bank (textures made once and kept). */
+  setBankName(name: string) {
+    let t = this.signTex.get(name);
+    if (!t) {
+      t = textTexture(name, '#e8c98a', '#0b0906', 768, 128);
+      this.signTex.set(name, t);
+    }
+    if (this.bankSign.material.map === t) return;
+    this.bankSign.material.map = t;
+    this.bankSign.material.needsUpdate = true;
   }
 
   setBank(x: number, z: number, visible: boolean) {

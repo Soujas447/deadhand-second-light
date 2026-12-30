@@ -789,3 +789,6 @@ body.dh-calm-lights .heat-menu .mkeys button.kb.wait { animation: none; }
 .heat-panel .learned .lh { color: #ff6a72; }
 .heat-panel .sealv { font-size: 11px; }
 .heat-hud .h-call span i { font-style: normal; color: #ffc870; font-size: 0.85em; letter-spacing: 0.05em; }
+.heat-hud .h-tally { margin-top: 8px; font-family: var(--cond); font-size: 12px; letter-spacing: 0.14em; color: var(--steel); text-shadow: 0 1px 4px #000; }
+.heat-hud .h-tally b { color: #ff6a72; }
+.heat-hud .h-tally i { font-style: normal; color: var(--gold); }

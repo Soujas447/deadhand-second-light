@@ -42,6 +42,11 @@ export const RADIO = {
   habitBluff: 'You fake one way and run the other. I have seen it.',
   /** the bluff read: it thinks the exit you are heading for is a fake */
   readBluff: per((x) => `That run at the ${x} is a fake. I have seen it before.`),
+  /** its mood across a night: it read you on every escape so far (2, 3, 4 in a row) */
+  smug: ['Two for two. You are easy tonight.', 'Three for three. I know this route better than you do.', 'Four out of four. You are not even trying.'],
+  /** it has not read you once tonight */
+  rattled: ['Two escapes and I have nothing. That will not last.', 'Three banks and I still cannot read you. Rewriting your file.', 'Four escapes. Nothing. Who taught you to drive like this?'],
+  lastBank: 'Last bank of the night. Everything I learned is waiting for you.',
   /** you went straight where you looked, and it had bet on a bluff */
   escDoubleBluff: 'You went where you were looking. I expected a lie.',
 } as const;

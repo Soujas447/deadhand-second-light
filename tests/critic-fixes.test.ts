@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { emptyMemory, explain, isMemory, learn } from '../src/heat/brain';
+import { CONFIDENT, emptyMemory, explain, isMemory, learn, planRoadblocks, type Dist4 } from '../src/heat/brain';
+import { RADIO, allRadioLines } from '../src/heat/radio';
 import { EXITS, S, bankSpots } from '../src/heat/city';
 import { fakeWords, recordNight } from '../src/heat/rivalry';
 
@@ -38,5 +39,27 @@ describe('fixes from the SIMULATED critic pass', () => {
     expect(fakeWords(0.25)).toBe('1 RUN IN 4');
     expect(fakeWords(0.05)).toBe('ALMOST NEVER');
     expect(fakeWords(0.95)).toBe('ALMOST EVERY RUN');
+  });
+
+  it('a confident call always has a roadblock at the exit it names; a guess stays sampled', () => {
+    let r = 1;
+    const rng = () => ((r = (r * 16807) % 2147483647) / 2147483647);
+    const sure: Dist4 = [0.1, 0.15, 0.6, 0.15];
+    for (let i = 0; i < 200; i++) {
+      for (const k of [1, 2]) {
+        const b = planRoadblocks(sure, k, rng);
+        expect(b[0]).toBe(2);
+        expect(new Set(b).size).toBe(k);
+      }
+    }
+    const unsure: Dist4 = [0.3, 0.25, 0.25, 0.2];
+    expect(Math.max(...unsure)).toBeLessThan(CONFIDENT);
+    const firsts = new Set(Array.from({ length: 200 }, () => planRoadblocks(unsure, 1, rng)[0]));
+    expect(firsts.size).toBeGreaterThan(1);
+  });
+
+  it('the new mood lines are in the voice catalog, so they can be rendered', () => {
+    const all = allRadioLines();
+    for (const l of [...RADIO.smug, ...RADIO.rattled, RADIO.lastBank]) expect(all).toContain(l);
   });
 });

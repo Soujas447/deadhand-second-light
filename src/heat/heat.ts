@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { bluffRate, emptyMemory, explain, habitLines, isMemory, leadingIdea, learn, learnFeint, placeRoadblocks, predict, type Dist4, type HeatMemory } from './brain';
+import { bluffRate, CONFIDENT, emptyMemory, explain, habitLines, isMemory, leadingIdea, learn, learnFeint, planRoadblocks, predict, type Dist4, type HeatMemory } from './brain';
 import { PoliceMind } from './mind';
 import { CREW, mods, offer, type Crew, type CrewId, type Mods } from './crew';
 import { collideBoxes, collideCars, forwardSpeed, makeCar, speed, stepCar, type Car, type Drive } from './car';
@@ -32,8 +32,8 @@ const DAILY_KEY = 'deadhand.heat.daily';
 const GHOST_TIME = 3;
 /** a night is 5 banks */
 const JOBS = 5;
-/** from here up, its top exit is a real prediction (voice, slam and debrief all use this) */
-const CONFIDENT = 0.4;
+/** five invented banks, one per job of the night */
+const BANKS = ['FIRST HARBOR BANK', 'IRONGATE SAVINGS', 'LANTERN STREET TRUST', 'COLDWATER FEDERAL', 'THE NIGHT VAULT'] as const;
 /** calling your exit pays ×2 where its sealed plan gave that exit under 35%, ×1.5 where it expected you (a bet on where you were going anyway was a free ×2) */
 const callMult = (prior: number) => (prior < 0.35 ? 2 : 1.5);
 /** the bag grows this much per second per heat star while they chase you */
@@ -222,6 +222,12 @@ export class Heat {
   private daily = false;
   /** seconds left to bet on your exit (game time, so a pause does not use it up) */
   private callT = 0;
+  /**
+   * The one screen that owns Enter/Space/1-3 right now. Each screen sets it and clears it when it acts;
+   * a new screen replaces the old one, so two screens can never both act on one key press
+   * (this is what let an escape and a bust in the same frame skip a bank).
+   */
+  private panelKey: ((e: KeyboardEvent) => void) | null = null;
   /** STUNT CHAIN: stunts within CHAIN_TIME of each other stack a cash multiplier; a hard crash breaks it */
   private chain = 0;
   private chainT = 0;
@@ -286,7 +292,7 @@ export class Heat {
     this.view.onThunder = (d, p) => this.sound.thunder(d, p);
     this.hud.className = 'heat-hud';
     this.hud.innerHTML = `
-      <div class="h-tl"><div class="h-job">JOB 01</div><div class="h-score">$0</div><div class="h-bag"></div><div class="h-chain"><b></b><i><u></u></i></div><div class="h-crew"></div><div class="h-orders" aria-hidden="true"></div></div>
+      <div class="h-tl"><div class="h-job">JOB 01</div><div class="h-score">$0</div><div class="h-bag"></div><div class="h-chain"><b></b><i><u></u></i></div><div class="h-crew"></div><div class="h-orders" aria-hidden="true"></div><div class="h-tally"></div></div>
       <div class="h-tr"><div class="h-heat">${'<i></i>'.repeat(5)}</div><div class="h-heatl">MANHUNT <b></b></div></div>
       <div class="h-radio"><b>DEADHAND · POLICE AI</b><span></span></div>
       <div class="h-read"><div class="rh">DEADHAND · PREDICTING YOUR EXIT</div><div class="rbig"><b class="rx">—</b><span class="rp">25%</span></div><div class="rc">GUESSING</div>${EXITS.map((e) => `<div class="rr" data-e="${e.id}"><span>${e.name}</span><i><u></u></i><b>25%</b><em></em></div>`).join('')}<div class="rf">Let it commit to one exit. Then take another.</div></div>
@@ -369,9 +375,10 @@ export class Heat {
     addEventListener('keydown', (e) => {
       if (this.menuOpen) {
         this.menuKey(e);
-        e.stopImmediatePropagation(); // the BACK key must not also start a run on the title behind it
         return;
       }
+      // the screen on show (title, escape, bail-out, end) gets the key first; only one screen ever owns it
+      this.panelKey?.(e);
       if ((e.code === 'Escape' || e.code === 'KeyP') && (this.phase === 'drive' || this.phase === 'chase')) {
         this.openMenu('pause');
         return;
@@ -453,9 +460,10 @@ export class Heat {
     this.panel.classList.add('show');
     this.focusPanel();
     const go = (e: KeyboardEvent) => {
+      if (this.panelKey !== go) return;
       if (this.menuOpen) return;
       if (e.code !== 'Enter' && e.code !== 'Space' && e.code !== 'KeyD') return;
-      removeEventListener('keydown', go);
+      this.panelKey = null;
       void this.sound.init().then(() => {
         this.sound.fx.start(1);
         void this.sound.loadVoice(allRadioLines(), lineId).then(() => {
@@ -466,7 +474,7 @@ export class Heat {
       this.panel.classList.remove('show');
       this.startRun(e.code === 'KeyD');
     };
-    addEventListener('keydown', go);
+    this.panelKey = go;
   }
 
   private startRun(daily = this.daily) {
@@ -529,6 +537,7 @@ export class Heat {
     this.mind = PoliceMind.idle(this.mem);
     this.view.setRoadblocks([]);
     this.view.setBank(this.bankAt.x, this.bankAt.z, true);
+    this.view.setBankName(BANKS[(this.r.job - 1) % BANKS.length]!);
     this.view.setExitBeams(false);
     this.bust = 0;
     this.nitro = 0.6;
@@ -543,8 +552,9 @@ export class Heat {
     this.sound.fx.setDanger(false);
     this.hudJob();
     this.view.letterbox = 1;
-    this.card(`<small>${this.daily ? `DAILY HEIST #${dayNo()} · ` : ''}BANK ${this.r.job} OF ${JOBS}</small>FIRST HARBOR BANK<em>${this.r.job === 1 ? 'Follow the arrow to the bank' : this.r.job === JOBS ? 'Last bank of the night' : 'The police remember your last escape'}</em>`, 3200, () => (this.view.letterbox = 0));
-    this.radio(this.mem.getaways === 0 ? RADIO.newDriver : (this.habitTaunt() ?? RADIO.returning));
+    this.card(`<small>${this.daily ? `DAILY HEIST #${dayNo()} · ` : ''}BANK ${this.r.job} OF ${JOBS}</small>${BANKS[(this.r.job - 1) % BANKS.length]}<em>${this.r.job === 1 ? 'Follow the arrow to the bank' : this.r.job === JOBS ? 'Last bank of the night' : 'The police remember your last escape'}</em>`, 3200, () => (this.view.letterbox = 0));
+    const line = this.r.job === 1 ? (this.mem.getaways === 0 ? RADIO.newDriver : (this.habitTaunt() ?? RADIO.returning)) : (this.moodLine() ?? this.habitTaunt());
+    if (line) this.radio(line);
     this.brief();
     this.ghost = 1;
     this.ghostT = 0;
@@ -580,6 +590,21 @@ export class Heat {
     const a = Math.round(then * 100);
     const b = Math.round(now * 100);
     return `<div class="fk">IT LEARNED</div><div class="fi fl2">THE ${EXIT_NAMES[ex]} <span>${a}% → ${b}%</span></div><div class="fe">${b > a ? 'Last bank you took it. It now gives it more.' : 'Last bank you took it, but it thinks you will switch.'}</div>`;
+  }
+
+  /** Its read on you tonight: escapes so far, and how many its sealed top guess got right. */
+  private tonight(): { n: number; right: number } {
+    const got = this.r.log.filter((l) => l.exit >= 0);
+    return { n: got.length, right: got.filter((l) => l.prior.indexOf(Math.max(...l.prior)) === l.exit).length };
+  }
+
+  /** The voice across a night: smug while it keeps reading you, rattled when it never does, and a last-bank warning. */
+  private moodLine(): string | null {
+    const { n, right } = this.tonight();
+    if (n >= 2 && right === n) return RADIO.smug[Math.min(RADIO.smug.length - 1, n - 2)]!;
+    if (n >= 2 && right === 0) return RADIO.rattled[Math.min(RADIO.rattled.length - 1, n - 2)]!;
+    if (this.r.job === JOBS) return RADIO.lastBank;
+    return null;
   }
 
   private habitTaunt(): string | null {
@@ -631,7 +656,7 @@ export class Heat {
     this.prior = predict(this.mem, this.order);
     this.mind = new PoliceMind(this.mem, this.prior, { settle: this.mods.settle, blindBluff: this.mods.blindBluff });
     const k = job >= 3 ? 2 : 1;
-    this.blocked = placeRoadblocks(this.prior, k, this.rng);
+    this.blocked = planRoadblocks(this.prior, k, this.rng);
     const nonce = Math.floor(this.rng() * 1e9).toString(36);
     this.seal.text = `${this.blocked.map((e) => EXIT_NAMES[e]).join('+')}|${EXITS.map((e) => `${e.name} ${Math.round(this.prior[e.id]! * 100)}%`).join(' ')}|job${job}|${nonce}`;
     this.barriers = this.blocked.map((e) => ({ exit: e, box: barrierBox(EXITS[e]!), broken: false, seen: this.mods.leak }));
@@ -1500,6 +1525,7 @@ export class Heat {
       this.focusPanel();
       this.sound.silence();
       const go = (e: KeyboardEvent) => {
+      if (this.panelKey !== go) return;
         const dk = /^(Digit|Numpad)([1-3])$/.exec(e.code);
         if (!dk && e.code !== 'Enter' && e.code !== 'Space') return;
         if (dk && !this.offered.length) return;
@@ -1514,7 +1540,7 @@ export class Heat {
           this.offered = [];
           this.announce(`${c.name} hired. ${c.does}`);
         }
-        removeEventListener('keydown', go);
+        this.panelKey = null;
         this.panel.classList.remove('show');
         if (r.job >= JOBS) {
           this.end('CLEAN');
@@ -1525,7 +1551,7 @@ export class Heat {
         this.view.player.dmg?.repair(0.45); // the garage knocks the worst of it out
         this.startJob();
       };
-      addEventListener('keydown', go);
+      this.panelKey = go;
       if (this.auto) setTimeout(() => go(new KeyboardEvent('keydown', { code: 'Enter' })), 1500);
     }, 1500);
   }
@@ -1584,8 +1610,9 @@ export class Heat {
       this.panel.classList.add('show');
       this.focusPanel();
       const go = (e: KeyboardEvent) => {
+      if (this.panelKey !== go) return;
         if (e.code !== 'Enter' && e.code !== 'Space') return;
-        removeEventListener('keydown', go);
+        this.panelKey = null;
         this.panel.classList.remove('show');
         this.view.sat = 0.85;
         this.view.red = 0;
@@ -1597,7 +1624,7 @@ export class Heat {
         void this.sound.init().then(() => this.sound.fx.start(1));
         this.startJob();
       };
-      addEventListener('keydown', go);
+      this.panelKey = go;
       if (this.auto) setTimeout(() => go(new KeyboardEvent('keydown', { code: 'Enter' })), 1500);
     }, 2000);
   }
@@ -1712,13 +1739,14 @@ export class Heat {
         }
       };
       const go = (e: KeyboardEvent) => {
+      if (this.panelKey !== go) return;
         if (e.code !== 'Enter' && e.code !== 'Space') return;
-        removeEventListener('keydown', go);
+        this.panelKey = null;
         this.panel.classList.remove('show');
         void this.sound.init().then(() => this.sound.fx.start(1));
         this.startRun();
       };
-      addEventListener('keydown', go);
+      this.panelKey = go;
     }, 2000);
   }
 
@@ -1835,6 +1863,8 @@ export class Heat {
     (this.hud.querySelector('.h-job') as HTMLElement).textContent = `BANK ${this.r.job} OF ${JOBS} · CASH BANKED`;
     (this.hud.querySelector('.h-crew') as HTMLElement).textContent = this.crew.length ? `CREW · ${this.crew.map((id) => CREW.find((c) => c.id === id)!.name).join(' · ')}` : '';
     this.hudOrders();
+    const t = this.tonight();
+    (this.hud.querySelector('.h-tally') as HTMLElement).innerHTML = t.n ? `IT READ YOU <b>${t.right} OF ${t.n}</b> TONIGHT${t.n >= 2 && t.right === 0 ? ' · <i>IT HAS NOTHING ON YOU</i>' : t.n >= 2 && t.right === t.n ? ' · <i>EVERY TIME</i>' : ''}` : '';
     const lit = this.stars;
     this.hud.querySelectorAll('.h-heat i').forEach((el, i) => el.classList.toggle('on', i < lit));
     (this.hud.querySelector('.h-heatl b') as HTMLElement).textContent = ROMAN[lit] ?? '';

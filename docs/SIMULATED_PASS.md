@@ -37,7 +37,9 @@ Four panels of 25 invented critics each read the code, the README and real scree
 - The end screen now accepts Space too, like every other screen. The alarm is announced to screen readers.
 - The WebGL context restore now reloads the page.
 
-**Not done** (judged riskier than the gain this close to the deadline): a single screen and listener owner in `heat.ts`; analog touch steering; stopping every timer on pause; a roadblock that always matches its top call.
+**Done in a follow-up (30 Dec):** one owner for screen keys in `heat.ts` (`panelKey`: a new screen replaces the old one, so two screens can never act on one key press); a roadblock always at a confident call (`planRoadblocks`); a live *IT READ YOU n OF m TONIGHT* counter; a name per bank; 7 voice lines that follow its mood.
+
+**Not done:** analog touch steering; stopping every timer on pause.
 
 ## 100 SIMULATED personas
 

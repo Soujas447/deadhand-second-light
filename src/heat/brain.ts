@@ -148,6 +148,23 @@ export function placeRoadblocks(p: Dist4, k: number, rng: () => number, temp = 0
   return out;
 }
 
+/** From here up, its top exit is a real prediction: the voice says it, the slam shows it and a roadblock stands there. */
+export const CONFIDENT = 0.4;
+
+/**
+ * The roadblocks the game really places. When it is confident, the first one
+ * always stands at the exit it names (so "IT PREDICTS THE DOCKS" never comes
+ * with an open Docks); any others are sampled from the rest. When it is
+ * guessing, all of them are sampled.
+ */
+export function planRoadblocks(p: Dist4, k: number, rng: () => number): Exit[] {
+  const top = p.indexOf(Math.max(...p)) as Exit;
+  if (p[top]! < CONFIDENT) return placeRoadblocks(p, k, rng);
+  if (k <= 1) return [top];
+  const rest = p.map((x, i) => (i === top ? 0 : x)) as Dist4;
+  return [top, ...placeRoadblocks(rest, k - 1, rng)];
+}
+
 /** Learn from a real getaway. Ideas are scored on what they said BEFORE the update. */
 export function learn(mem: HeatMemory, order: Exit[], exit: Exit): void {
   const hs = ideas(mem, order);
