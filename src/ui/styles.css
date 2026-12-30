@@ -540,6 +540,7 @@ body.arcade-on { cursor: crosshair; }
 .heat-panel .nb { font-family: var(--cine); font-size: 15px; letter-spacing: 0.6em; color: var(--gold); text-shadow: 0 0 20px rgba(217,183,121,0.6); }
 .heat-panel .row { font-family: var(--cond); font-weight: 300; letter-spacing: 0.3em; font-size: 11.5px; color: var(--steel); gap: 32px; }
 .heat-panel .row b { font-weight: 500; font-size: 15px; color: #f4efe4; letter-spacing: 0.08em; }
+.heat-panel .cold, .heat-panel .cold b { color: #ff7a82 !important; }
 .heat-panel .hot, .heat-panel .hot b { color: #ffcf7a !important; text-shadow: 0 0 14px rgba(255,170,60,0.45); }
 .heat-panel:has(.hjob) { background: radial-gradient(ellipse at center, rgba(3,4,6,0.78), rgba(0,0,0,0.9)); }
 .heat-panel .bar .t-blk { color: #ff5a64 !important; }
@@ -582,6 +583,8 @@ body.arcade-on { cursor: crosshair; }
 .heat-hud .h-call b { color: #fff3dc; }
 .heat-hud .h-call.open { background: rgba(8,8,10,0.72); border: 1px solid rgba(255,200,112,0.55); padding: 14px 22px; box-shadow: 0 0 28px rgba(255,170,60,0.35); }
 .heat-hud .h-call.open::after { content: ''; position: absolute; left: 0; bottom: -1px; height: 2px; width: calc(var(--left, 1) * 100%); background: #ffc870; box-shadow: 0 0 8px #ffb347; }
+.heat-hud .h-call .cr { margin-top: 9px; font-size: 10.5px; letter-spacing: 0.22em; color: #ff9a9f; }
+.touch .heat-hud .h-call .cr { display: none; }
 .heat-hud .h-call .ch { font-weight: 700; font-size: 15px; letter-spacing: 0.4em; margin-bottom: 10px; color: #ffc870; }
 .heat-hud .h-call span { display: inline-block; margin: 0 9px; color: #f4efe4; letter-spacing: 0.2em; }
 .heat-hud .h-call kbd { display: inline-block; min-width: 18px; margin-right: 6px; padding: 1px 5px; border: 1px solid #ffc870; color: #ffc870; font-family: inherit; }
@@ -850,3 +853,5 @@ body.dh-calm-lights .heat-menu .mkeys button.kb.wait { animation: none; }
 .heat-panel .learned .rp canvas { display: block; }
 .heat-panel .learned .rps { text-align: center; font-family: var(--cond); font-size: 12.5px; letter-spacing: 0.08em; color: var(--steel); margin-top: 0.5em; }
 @media (max-width: 1100px) { .heat-panel .learned .lcols { grid-template-columns: 1fr; justify-items: center; } }
+.heat-panel .learned.caught { max-width: 470px; margin: 14px auto 0; text-align: center; background: rgba(6,6,9,0.86); padding: 12px 18px; border: 1px solid rgba(255,255,255,0.06); }
+.heat-panel .learned.caught .rp canvas { margin: 0 auto; }

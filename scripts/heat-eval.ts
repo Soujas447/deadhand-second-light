@@ -24,7 +24,8 @@ function seeded(seed: number) {
   };
 }
 
-type Policy = (i: number, order: Exit[], last: Exit | -1, r: () => number) => Exit;
+type Policy = (i: number, order: Exit[], last: Exit | -1, r: () => number, p: number[]) => Exit;
+const lowest = (p: number[]) => p.indexOf(Math.min(...p)) as Exit;
 const any = (r: () => number) => Math.floor(r() * 4) as Exit;
 
 const PLAYERS: [string, Policy][] = [
@@ -38,6 +39,8 @@ const PLAYERS: [string, Policy][] = [
     while (e === l) e = any(r);
     return e;
   }],
+  ['Reads its odds, takes the lowest', (_i, _o, _l, _r, p) => lowest(p)],
+  ['Takes the lowest 70%, else random', (_i, _o, _l, r, p) => (r() < 0.7 ? lowest(p) : any(r))],
   ['Random (control)', (_i, _o, _l, r) => any(r)],
 ];
 
@@ -59,8 +62,9 @@ for (const [name, policy] of PLAYERS) {
     for (let i = 0; i < JOBS; i++) {
       const b = spots[Math.floor(r() * spots.length)]!;
       const order = exitOrder(b.x, b.z);
-      const choice = policy(i, order, last, r);
-      const block = placeRoadblocks(predict(mem, order), 1, rb);
+      const pred = predict(mem, order);
+      const choice = policy(i, order, last, r, pred);
+      const block = placeRoadblocks(pred, 1, rb);
       if (block.includes(choice)) learnHit++;
       if (Math.floor(rr() * 4) === choice) randHit++;
       n++;

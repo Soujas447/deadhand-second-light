@@ -76,10 +76,22 @@ export function summaryLine(s: ReadSummary, exit: Exit): string {
   return `Its best guess was your real exit for ${pct}% of the chase. It changed its mind ${s.flips} time${s.flips === 1 ? '' : 's'}.${sure}`;
 }
 
+/** For a chase that ended in a bust or a wreck: no real exit, so say what it believed at the end. */
+export function caughtLine(samples: readonly Sample[]): string {
+  if (!samples.length) return 'It caught you before it had to guess.';
+  const last = samples[samples.length - 1]!.odds;
+  const l = leader(last);
+  const s = summary(samples, (l === -1 ? 0 : l) as Exit);
+  const end = l === -1
+    ? ' At the end it still could not tell where you were going.'
+    : ` At the end it was betting ${Math.round(last[l]! * 100)}% on the ${EXIT_NAMES[l]}.`;
+  return `It changed its mind ${s.flips} time${s.flips === 1 ? '' : 's'}.${end}`;
+}
+
 let blockCache: ReturnType<typeof blocks> | null = null;
 
 /** Draws the route (left) and the odds chart (right) into a canvas sized in CSS pixels w x h. */
-export function drawReplay(cv: HTMLCanvasElement, rec: ChaseRecorder, exit: Exit, w: number, h: number) {
+export function drawReplay(cv: HTMLCanvasElement, rec: ChaseRecorder, exit: Exit | -1, w: number, h: number) {
   const dpr = Math.min(2, devicePixelRatio || 1);
   cv.width = w * dpr;
   cv.height = h * dpr;

@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 import { bluffRate, CONFIDENT, emptyMemory, explain, habitLines, isMemory, learn, learnFeint, planRoadblocks, predict, type Dist4, type HeatMemory } from './brain';
 import { PoliceMind } from './mind';
-import { callMult, escapePay } from './payout';
+import { MISS_X, callMult, escapePay } from './payout';
 import { habitTaunt, moodLine, tonightScore } from './banter';
-import { ChaseRecorder, drawReplay, summary, summaryLine } from './replay';
+import { ChaseRecorder, caughtLine, drawReplay, summary, summaryLine } from './replay';
 import { CREW, mods, offer, type Crew, type CrewId, type Mods } from './crew';
 import { collideBoxes, collideCars, forwardSpeed, makeCar, speed, stepCar, type Car, type Drive } from './car';
 import { EXITS, EXIT_NAMES, G, S, SIZE, bankSpots, barrierBox, blocks, escapedVia, nodeOf, exitOrder, onRoad, walls, type Box, type Exit } from './city';
@@ -465,14 +465,14 @@ export class Heat {
     this.view.sat = 0.75;
     this.hud.classList.remove('show');
     const studied = this.mem.getaways
-      ? `<div class="ab">BEST <b>${money(this.mem.best)}</b><span class="sep">·</span>THE POLICE HAVE STUDIED <b>${this.mem.getaways}</b> OF YOUR ESCAPES</div>`
+      ? `<div class="ab">BEST <b>${money(this.mem.best)}</b><span class="sep">·</span>THE POLICE HAVE STUDIED <b>${this.mem.getaways}</b> OF YOUR ESCAPES</div><div class="ab tbet">TONIGHT <b>${nextNight(this.mem).bet}</b></div>`
       : `<div class="ab">THE POLICE HAVE NO FILE ON YOU. YET.</div>`;
     const db = load<{ day: number; best: number }>(DAILY_KEY, { day: 0, best: 0 }, (v) => typeof v === 'object' && v !== null);
     const dailyBest = db.day === dayNo() && db.best > 0 ? `<div class="ab">DAILY HEIST #${dayNo()} · YOUR BEST TODAY <b>${money(db.best)}</b></div>` : '';
     this.panel.innerHTML = `<div class="atitle cine"><div class="ak">A DEADHAND STORY</div><h1>HEAT</h1>
       <p class="tag">It has studied every getaway in this city.<br><b>It already knows yours.</b></p>
       <div class="rules"><div><b>1 · ROB</b><span>Follow the arrow to a bank. The alarm goes off.</span></div><div><b>2 · IT PREDICTS</b><span>The AI names the exit it thinks you will take and blocks it. Its guess is live on your screen. It learns your habits, run after run.</span></div><div><b>3 · MAKE IT WRONG</b><span>Head for one exit until it commits, then escape by another. Break its line of sight and it has to guess.</span></div></div>
-      <div class="small">Bet on your exit with 1–4 when the alarm sounds: ×2 where the AI does not expect you, ×1.5 where it does. The longer they chase, the bigger the bag. 5 banks make a night. Get caught once and you get a second chance. Twice and the night is over.</div>
+      <div class="small">Bet on your exit with 1–4 when the alarm sounds: ×2 where the AI does not expect you, ×1.5 where it does, but leave by another exit and you lose a quarter of the bag. The longer they chase, the bigger the bag. 5 banks make a night. Get caught once and you get a second chance. Twice and the night is over.</div>
       <div class="keys"><span>${[this.kl('up'), this.kl('left'), this.kl('down'), this.kl('right')].join(' ')}</span><span>${this.kl('drift')}</span><span>${this.kl('nitro')}</span><span>${this.kl('ghost')}</span></div><div class="small">drive · drift · nitro (full bar: tap for a shockwave) · GHOST: drive through anything for 3 s, once per job · R reset · M mute · ESC pause · controllers work too</div>
       ${studied}${dailyBest}<div class="gos"><button class="go" data-key="Enter">PLAY <kbd>ENTER</kbd></button><button class="go sec" data-key="KeyD">DAILY HEIST #${dayNo()} <kbd>D</kbd></button><button class="go sec" data-act="settings">SETTINGS <kbd>O</kbd></button></div>
       <div class="small warn">Flashing lights and camera shake. Both can be calmed in SETTINGS, along with game speed, text size and volume.</div><div class="alt"><a href="?lanes">lane arcade</a> · <a href="?classic">classic duel</a></div>
@@ -572,7 +572,7 @@ export class Heat {
     this.sound.fx.setDanger(false);
     this.hudJob();
     this.view.letterbox = 1;
-    this.card(`<small>${this.daily ? `DAILY HEIST #${dayNo()} · ` : ''}BANK ${this.r.job} OF ${JOBS}</small>${BANKS[(this.r.job - 1) % BANKS.length]}<em>${this.r.job === 1 ? 'Follow the arrow to the bank' : this.r.job === JOBS ? 'Last bank of the night' : 'The police remember your last escape'}</em>`, 3200, () => (this.view.letterbox = 0));
+    this.card(`<small>${this.daily ? `DAILY HEIST #${dayNo()} · ` : ''}BANK ${this.r.job} OF ${JOBS}</small>${BANKS[(this.r.job - 1) % BANKS.length]}<em>${this.r.job === 1 ? 'Follow the arrow to the bank' : this.r.job === JOBS ? 'Last bank of the night · a double vault' : 'The police remember your last escape'}</em>`, 3200, () => (this.view.letterbox = 0));
     const line = this.r.job === 1 ? (this.mem.getaways === 0 ? RADIO.newDriver : (this.habitTaunt() ?? RADIO.returning)) : (this.moodLine() ?? this.habitTaunt());
     if (line) this.radio(line);
     this.brief();
@@ -634,7 +634,9 @@ export class Heat {
     this.pitAt = this.wallAt = -99;
     const pp = this.player;
     this.known = { x: pp.x, z: pp.z, vx: pp.vx, vz: pp.vz };
-    this.r.bag += 10000 + 5000 * (job - 1);
+    // the last bank of the night is a double vault: the finale has the biggest stake
+    const finale = job === JOBS;
+    this.r.bag += (10000 + 5000 * (job - 1)) * (finale ? 2 : 1);
     this.stars = Math.min(3, job);
     this.hudJob();
     this.view.setBank(0, 0, false);
@@ -645,7 +647,7 @@ export class Heat {
     this.view.letterbox = 1;
     this.later(1.6, () => this.phase === 'chase' && (this.view.letterbox = 0));
     this.view.burst(this.bankAt.x, 1.5, this.bankAt.z, 60, new THREE.Color(2.2, 1.6, 0.6), 1.2);
-    this.slam(`VAULT CRACKED<small>${money(this.r.bag)} IN THE BAG</small>`, 'g');
+    this.slam(`${finale ? 'DOUBLE VAULT' : 'VAULT CRACKED'}<small>${money(this.r.bag)} IN THE BAG${finale ? ' · LAST BANK OF THE NIGHT' : ''}</small>`, 'g');
     this.sound.fx.wave();
 
     // The plan is made from memory only, before you move, and sealed.
@@ -992,7 +994,7 @@ export class Heat {
     this.callOpen = false;
     this.r.calls++;
     this.showCall();
-    this.slam(`YOU CALLED THE ${EXIT_NAMES[e]}<small>ESCAPE THERE · CASH ×${callMult(this.prior[e]!)}</small>`, 'g');
+    this.slam(`YOU CALLED THE ${EXIT_NAMES[e]}<small>ESCAPE THERE · CASH ×${callMult(this.prior[e]!)} · ANY OTHER EXIT ×${MISS_X}</small>`, 'g');
     this.sound.fx.read();
   }
 
@@ -1001,9 +1003,9 @@ export class Heat {
     el.classList.toggle('open', this.callOpen);
     el.classList.toggle('show', this.callOpen || this.called !== -1);
     el.innerHTML = this.callOpen
-      ? `<div class="ch">CALL YOUR SHOT · ×2 WHERE IT DOES NOT EXPECT YOU</div>${EXITS.map((x) => `<span data-key="Digit${x.id + 1}"><kbd>${x.id + 1}</kbd>${x.name} <i>×${callMult(this.prior[x.id]!)}</i></span>`).join('')}`
+      ? `<div class="ch">CALL YOUR SHOT · ×2 WHERE IT DOES NOT EXPECT YOU</div>${EXITS.map((x) => `<span data-key="Digit${x.id + 1}"><kbd>${x.id + 1}</kbd>${x.name} <i>×${callMult(this.prior[x.id]!)}</i></span>`).join('')}<div class="cr">LEAVE BY ANOTHER EXIT AND YOU LOSE A QUARTER OF THE BAG</div>`
       : this.called !== -1
-        ? `YOUR CALL · <b>${EXIT_NAMES[this.called]}</b> · ×${callMult(this.prior[this.called]!)}`
+        ? `YOUR CALL · <b>${EXIT_NAMES[this.called]}</b> · ×${callMult(this.prior[this.called]!)} · ELSEWHERE ×${MISS_X}`
         : '';
   }
 
@@ -1526,7 +1528,7 @@ export class Heat {
     setTimeout(() => {
       this.panel.innerHTML = `<div class="hjob${cards ? ' hiring' : ''}"><div class="ak">JOB ${pad2(r.job)} · ESCAPED BY THE ${EXIT_NAMES[exit]}</div>
         <div class="score">${money(payout + bonus)}</div>
-        <div class="row"><span>BAG <b>${money(bag)}</b></span><span>CHASED <b>${Math.round(this.chaseT)}s</b></span><span>MANHUNT <b>${ROMAN[this.stars]}</b></span>${outsmart ? '<span class="hot">SURPRISE EXIT <b>×1.5</b></span>' : ''}${baited ? `<span class="hot">FAKED THEM OUT <b>×${this.mods.bait}</b></span>` : ''}${calledIt ? `<span class="hot">CALLED IT <b>×${callMult(this.prior[exit]!)}</b></span>` : call !== -1 ? `<span>MISSED YOUR CALL <b>${EXIT_NAMES[call]}</b></span>` : ''}${finished.map((o) => `<span class="hot">ORDER DONE <b>+${money(o.reward)}</b></span>`).join('')}</div>
+        <div class="row"><span>BAG <b>${money(bag)}</b></span><span>CHASED <b>${Math.round(this.chaseT)}s</b></span><span>MANHUNT <b>${ROMAN[this.stars]}</b></span>${outsmart ? '<span class="hot">SURPRISE EXIT <b>×1.5</b></span>' : ''}${baited ? `<span class="hot">FAKED THEM OUT <b>×${this.mods.bait}</b></span>` : ''}${calledIt ? `<span class="hot">CALLED IT <b>×${callMult(this.prior[exit]!)}</b></span>` : call !== -1 ? `<span class="cold">BET LOST · YOU CALLED THE ${EXIT_NAMES[call]} <b>×${MISS_X}</b></span>` : ''}${finished.map((o) => `<span class="hot">ORDER DONE <b>+${money(o.reward)}</b></span>`).join('')}</div>
         ${r.job < JOBS ? `<div class="garage">GARAGE · CAR <b>${hpNow}%</b> → <b>${hpNext}%</b>${hpNext < 60 ? ' · <em>DRIVE CAREFULLY: DAMAGE CARRIES OVER</em>' : ''}</div>` : ''}
         <div class="learned"><div class="lcols"><div><div class="lh">WHERE IT THOUGHT YOU'D GO</div>${bars}</div><div class="rp"><div class="lh">HOW IT READ THIS CHASE</div><canvas class="rpc" role="img" aria-label="${summaryLine(read, exit)}"></canvas></div></div>
         <div class="lf">${verdict}</div><div class="rps">${summaryLine(read, exit)}</div>
@@ -1567,6 +1569,18 @@ export class Heat {
       this.panelKey = go;
       if (this.auto) setTimeout(() => go(new KeyboardEvent('keydown', { code: 'Enter' })), 1500);
     }, 1500);
+  }
+
+  /** The replay of its mind for a chase that ended in a bust or a wreck (only if the chase lasted long enough to read). */
+  private caughtReplay(): string {
+    if (this.rec.samples.length < 10) return '';
+    const line = caughtLine(this.rec.samples);
+    return `<div class="learned caught"><div class="rp"><div class="lh">HOW IT READ THIS CHASE</div><canvas class="rpc" role="img" aria-label="${line}"></canvas></div><div class="rps">${line}</div></div>`;
+  }
+
+  private drawCaught() {
+    const rpc = this.panel.querySelector('.rpc') as HTMLCanvasElement | null;
+    if (rpc) drawReplay(rpc, this.rec, -1, 430, 176);
   }
 
   /** One line on what ended it and what to do next time. */
@@ -1617,10 +1631,11 @@ export class Heat {
     setTimeout(() => {
       this.panel.innerHTML = `<div class="aover bail"><div class="ak">${TITLE[why]} · ${KICKER[why]} · BANK ${r.job} OF ${JOBS}</div>${bigTitle(why === 'BUSTED' ? 'SECOND CHANCE' : 'SPARE CAR')}
         <div class="lost">${lost > 0 ? `BAG LOST · <b>${money(lost)}</b> · ` : ''}${fee > 0 ? `FEE · <b>${money(fee)}</b> (A QUARTER OF YOUR CASH)` : 'NO FEE: NOTHING BANKED YET'}</div>
-        <div class="tip"><b>WHAT HAPPENED</b>${tip}</div>
+        <div class="tip"><b>WHAT HAPPENED</b>${tip}</div>${this.caughtReplay()}
         <div class="small">That was your one bail-out tonight. Get caught again and the night is over.</div>
         <button class="go" data-key="Enter">ENTER · BANK ${r.job} · ANOTHER TRY</button></div>`;
       this.panel.classList.add('show');
+      this.drawCaught();
       this.focusPanel();
       const go = (e: KeyboardEvent) => {
       if (this.panelKey !== go) return;
@@ -1722,7 +1737,7 @@ export class Heat {
       this.panel.innerHTML = `<div class="aover"><div class="ak">${this.daily ? `DAILY HEIST #${dayNo()} · ` : ''}${spotless ? `ALL ${JOBS} BANKS · NEVER CAUGHT` : clean ? `ALL ${JOBS} BANKS · CAUGHT ONCE` : KICKER[why]}</div>${bigTitle(spotless ? (calls > 0 && right / calls > 0.25 ? 'UNTOUCHABLE' : 'UNREADABLE') : clean ? 'SURVIVED' : TITLE[why], clean ? 'win' : '')}
         ${calls > 0 ? `<div class="record">THE MACHINE CALLED YOUR EXIT <b>${right} OF ${calls}</b> TIMES${right === 0 ? ' · IT NEVER ONCE READ YOU' : right === calls ? ' · IT READ YOU EVERY TIME' : ''}</div>` : ''}
         <div class="score" data-to="${r.score}">$0</div>${isBest ? '<div class="nb">NEW BEST</div>' : `<div class="ab">BEST <b>${money(bestNow)}</b></div>`}
-        ${lost > 0 ? `<div class="lost">YOU LOST THE BAG · <b>${money(lost)}</b></div>` : ''}${clean ? '' : `<div class="tip"><b>WHAT HAPPENED</b>${this.tip(why as 'BUSTED' | 'WRECKED')}</div>`}${spotless ? `<div class="lost win">CLEAN NIGHT BONUS · <b>${money(25000)}</b></div>` : ''}
+        ${lost > 0 ? `<div class="lost">YOU LOST THE BAG · <b>${money(lost)}</b></div>` : ''}${clean ? '' : `<div class="tip"><b>WHAT HAPPENED</b>${this.tip(why as 'BUSTED' | 'WRECKED')}</div>${this.caughtReplay()}`}${spotless ? `<div class="lost win">CLEAN NIGHT BONUS · <b>${money(25000)}</b></div>` : ''}
         <div class="row"><span>BANKS <b>${escaped} / ${JOBS}</b></span>${([['FAKED OUT', r.baited], ['SURPRISES', r.outsmarted], ['COPS DOWN', r.copsDown], ['BEST CHAIN', this.chainBest]] as [string, number][]).filter(([, v]) => v > 0).map(([k, v]) => `<span>${k} <b>${v}</b></span>`).join('')}${this.acc.speed < 1 ? `<span>GAME SPEED <b>${Math.round(this.acc.speed * 100)}%</b></span>` : ''}</div>
         ${this.daily ? '' : this.rivalry()}
         <button class="go" data-key="Enter">${this.daily ? 'ENTER · RUN AGAIN' : 'ENTER · PROVE IT WRONG'}</button>
@@ -1731,6 +1746,7 @@ export class Heat {
         <div class="bottom"><ol class="board">${board}</ol><button class="copy">Copy result</button></div>
         <div class="alt"><a href="?lanes">lane arcade</a> · <a href="?classic">classic duel</a></div></div>`;
       this.panel.classList.add('show');
+      if (!clean) this.drawCaught();
       this.focusPanel();
       if (isBest) this.sound.fx.best();
       const el = this.panel.querySelector<HTMLElement>('.score')!;
@@ -1912,7 +1928,7 @@ export class Heat {
     (this.hud.querySelector('.h-score') as HTMLElement).textContent = money(Math.floor(this.shownScore + 0.01));
     const bag = this.hud.querySelector('.h-bag') as HTMLElement;
     bag.classList.toggle('hot', this.phase === 'chase');
-    bag.innerHTML = this.phase === 'chase' ? `<b>${money(this.r.bag)}</b> IN THE BAG · ESCAPE TO KEEP IT` : this.r.bag > 0 ? `${money(this.r.bag)} IN THE BAG` : '';
+    bag.innerHTML = this.phase === 'chase' ? `<b>${money(this.r.bag)}</b> IN THE BAG · ${this.lostT > this.mods.sightLost ? 'HIDDEN: NOT GROWING' : 'ESCAPE TO KEEP IT'}` : this.r.bag > 0 ? `${money(this.r.bag)} IN THE BAG` : '';
     const ch = this.hud.querySelector('.h-chain') as HTMLElement;
     ch.classList.toggle('show', this.chain >= 2 && (this.phase === 'chase' || this.phase === 'drive'));
     if (this.chain >= 2) {

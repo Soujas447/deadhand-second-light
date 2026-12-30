@@ -14,6 +14,10 @@ describe('escape payout', () => {
     expect(escapePay({ ...base, called: 2, prior: [0.1, 0.1, 0.7, 0.1] }).payout).toBe(15000);
     expect(escapePay({ ...base, called: 1 }).calledIt).toBe(false);
   });
+  it('a missed call costs a quarter of the bag, so calling is a real bet', () => {
+    expect(escapePay({ ...base, called: 1 })).toMatchObject({ missed: true, callX: 0.75, payout: 7500 });
+    expect(escapePay(base).missed).toBe(false);
+  });
   it('a surprise exit needs two escapes in its file first', () => {
     const prior = [0.4, 0.4, 0.1, 0.1];
     expect(escapePay({ ...base, prior }).outsmart).toBe(false);

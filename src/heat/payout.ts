@@ -10,6 +10,8 @@ export const callMult = (prior: number) => (prior < 0.35 ? 2 : 1.5);
 /** An exit the police gave under 20% is a surprise, once they have seen you escape twice. */
 export const SURPRISE_BELOW = 0.2;
 export const SURPRISE_X = 1.5;
+/** A call is a real bet: escape by another exit and you lose a quarter of the bag. */
+export const MISS_X = 0.75;
 
 export interface EscapeInput {
   exit: Exit;
@@ -30,6 +32,8 @@ export interface EscapePay {
   outsmart: boolean;
   baited: boolean;
   calledIt: boolean;
+  /** you called one exit and left by another */
+  missed: boolean;
   /** the call multiplier that applied, or 1 */
   callX: number;
   mult: number;
@@ -41,7 +45,8 @@ export function escapePay(i: EscapeInput): EscapePay {
   const outsmart = p < SURPRISE_BELOW && i.getaways >= 2;
   const baited = i.sent.length > 0 && !i.sent.includes(i.exit);
   const calledIt = i.called === i.exit;
-  const callX = calledIt ? callMult(p) : 1;
+  const missed = i.called !== -1 && !calledIt;
+  const callX = calledIt ? callMult(p) : missed ? MISS_X : 1;
   const mult = (outsmart ? SURPRISE_X : 1) * (baited ? i.bait : 1) * callX;
-  return { outsmart, baited, calledIt, callX, mult, payout: Math.round(i.bag * mult) };
+  return { outsmart, baited, calledIt, missed, callX, mult, payout: Math.round(i.bag * mult) };
 }

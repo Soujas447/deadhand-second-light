@@ -7,7 +7,7 @@ The main mode is **DEADHAND: HEAT**. You rob five banks in one night. After each
 **How a bank job works:**
 
 1. **Rob.** Drive to the bank. The alarm goes off. Over the radio the police AI says where it thinks you will go: *"Alarm. My projection: the Docks. Roadblock placed."* Its plan is sealed with SHA-256 before you move and checked when you escape.
-2. **Call your shot.** For the first 6.5 seconds of the chase (9 s for a new driver; a pause does not use it up), press **1–4** to bet on the exit you will use. Escape there and the cash pays **×2** if the AI gave that exit under 35%, **×1.5** if it expected you there. (It used to be ×2 everywhere; the SIMULATED persona pass showed that betting on where you were going anyway was a free ×2.)
+2. **Call your shot.** For the first 6.5 seconds of the chase (9 s for a new driver; a pause does not use it up), press **1–4** to bet on the exit you will use. Escape there and the cash pays **×2** if the AI gave that exit under 35%, **×1.5** if it expected you there. Leave by any other exit and you lose a quarter of the bag, so a call is a real bet: it pays for committing early and costs you if the police make you change your mind. (Earlier versions paid ×2 everywhere and cost nothing on a miss, which made calling free money.)
 3. **Get greedy?** The **hot bag** fills while the chase lasts, faster with every **manhunt level** (one more level every 20 s, I to V; each level adds a police car). Escape to bank it. Get busted or wrecked and you lose the bag.
 4. **Trick the police.** Head for one exit until they commit (**THEY BIT**: slow motion and a nitro refill), then switch. Fooling the sealed prediction (**OUTSMARTED**) and baiting the live units (**BAITED**) each pay ×1.5.
    **Stunt chain:** near misses, drifts, close calls, smashed roadblocks and takedowns landed within 4 s of each other stack a cash multiplier (×1.25 per stunt, up to ×3). A hard crash breaks the chain.
@@ -89,7 +89,7 @@ Against habits it blocks you far more often than chance; against a random player
 
 ### 100 SIMULATED critics and 100 SIMULATED personas
 
-Before real playtests, we ran a SIMULATED pass: 100 invented critics (AI agents, in 4 panels) and 100 scripted personas playing 300 nights through the game's real police mind and scoring. It found and fixed real bugs: an escape and a bust could resolve in the same frame; BACK in settings started a run; one error froze the loop; 3-second banks. It also fixed unclear AI text and one balance problem: calling your shot was a free ×2. Across 3 nights from an empty file, the AI's top guess matched the persona's exit **32% → 43% → 46%** of the time, against 20% for random personas (coin toss: 25%). Driving was not simulated. Full write-up, limits and how to reproduce: [docs/SIMULATED_PASS.md](docs/SIMULATED_PASS.md). **None of it is human feedback.**
+Before real playtests, we ran a SIMULATED pass: 100 invented critics (AI agents, in 4 panels) and 100 scripted personas playing 300 nights through the game's real police mind and scoring. It found and fixed real bugs: an escape and a bust could resolve in the same frame; BACK in settings started a run; one error froze the loop; 3-second banks. It also fixed unclear AI text and one balance problem: calling your shot was a free ×2. Across 3 nights from an empty file, the AI's top guess matched the persona's exit **32% → 43% → 46%** of the time, against 20% for random personas (coin toss: 25%). Driving was not simulated. Full write-up, limits and how to reproduce: [docs/SIMULATED_PASS.md](docs/SIMULATED_PASS.md). **None of it is human feedback.** A second SIMULATED pass, 100 game-design critiques from 10 angles, each checked against the code with a verdict (fixed, already in, rejected with a reason, or open): [docs/DESIGN_CRITIQUE.md](docs/DESIGN_CRITIQUE.md). It found that calling your exit cost nothing on a miss (now ×0.75), that losing taught you the least (the AI replay now shows on bust screens too), and one limit we measured but could not fix: a player who always takes the exit it rates lowest stays near chance against it, so the live chase, not the sealed guess, is what stops that player.
 
 ### Does it really read bluffs? Measured, not claimed
 
@@ -244,7 +244,7 @@ Libraries: three.js (MIT), Vite, TypeScript, Vitest and tsx. Assets: the CC0 tex
 ## Tests
 
 ```bash
-npm test          # 165 tests: HEAT police brain and scoring, classic rules, fairness, beliefs, determinism, adaptation, ladder, daily, orders, rivalry
+npm test          # 167 tests: HEAT police brain and scoring, classic rules, fairness, beliefs, determinism, adaptation, ladder, daily, orders, rivalry
 npm run typecheck
 npx tsx scripts/heat-eval.ts   # regenerates docs/HEAT_EVAL.md
 npx tsx scripts/bluff-eval.ts  # regenerates docs/bluff-eval.md

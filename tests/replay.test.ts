@@ -33,3 +33,13 @@ describe('replay of its mind', () => {
     expect(summaryLine(s, 0)).toContain('You took the BRIDGE');
   });
 });
+
+import { caughtLine } from '../src/heat/replay';
+describe('caught line', () => {
+  it('says what it believed at the end of a chase with no exit', () => {
+    const s = (t: number, odds: number[]) => ({ t, x: 0, z: 0, odds, seen: true });
+    expect(caughtLine([])).toMatch(/before it had to guess/);
+    expect(caughtLine([s(0, [0.7, 0.1, 0.1, 0.1]), s(1, [0.1, 0.6, 0.2, 0.1])])).toBe('It changed its mind 1 time. At the end it was betting 60% on the TUNNEL.');
+    expect(caughtLine([s(0, [0.25, 0.25, 0.25, 0.25])])).toMatch(/could not tell/);
+  });
+});
