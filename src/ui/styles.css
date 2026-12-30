@@ -841,3 +841,11 @@ body.dh-calm-lights .heat-menu .mkeys button.kb.wait { animation: none; }
 @media (orientation: portrait) and (max-width: 600px) {
   html.touch body::after { content: 'TURN YOUR PHONE SIDEWAYS\A\A HEAT is played in landscape'; white-space: pre-wrap; position: fixed; inset: 0; z-index: 1000; display: flex; align-items: center; justify-content: center; text-align: center; padding: 0 12vw; background: #050608; color: #e9e3d6; font-family: 'Cinzel', Georgia, serif; font-size: 18px; letter-spacing: 0.3em; line-height: 1.6; }
 }
+
+/* the replay of its mind, beside the sealed plan on the result screen */
+.heat-panel > div.hjob { max-width: 1040px; }
+.heat-panel .learned .lcols { display: grid; grid-template-columns: minmax(0, 1fr) 430px; gap: 28px; align-items: start; }
+.heat-panel .learned .lcols .bar { grid-template-columns: 78px 1fr 40px 150px; gap: 9px; }
+.heat-panel .learned .rp canvas { display: block; }
+.heat-panel .learned .rps { text-align: center; font-family: var(--cond); font-size: 12.5px; letter-spacing: 0.08em; color: var(--steel); margin-top: 0.5em; }
+@media (max-width: 1100px) { .heat-panel .learned .lcols { grid-template-columns: 1fr; justify-items: center; } }

@@ -361,6 +361,8 @@ export class HeatScene {
         void main() {
           vC = color; vAge = age;
           vec4 mv = modelViewMatrix * vec4(position, 1.0);
+          // puffs left behind drift between the camera and the car: fade them up close so the car stays visible
+          vC.a *= smoothstep(3.0, 8.5, -mv.z);
           gl_Position = projectionMatrix * mv;
           // a puff leaves the bonnet small and swells as it climbs
           gl_PointSize = (1.2 + age * 3.4) * scale / max(0.5, -mv.z);

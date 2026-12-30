@@ -3,6 +3,7 @@ import { bluffRate, CONFIDENT, emptyMemory, explain, habitLines, isMemory, learn
 import { PoliceMind } from './mind';
 import { callMult, escapePay } from './payout';
 import { habitTaunt, moodLine, tonightScore } from './banter';
+import { ChaseRecorder, drawReplay, summary, summaryLine } from './replay';
 import { CREW, mods, offer, type Crew, type CrewId, type Mods } from './crew';
 import { collideBoxes, collideCars, forwardSpeed, makeCar, speed, stepCar, type Car, type Drive } from './car';
 import { EXITS, EXIT_NAMES, G, S, SIZE, bankSpots, barrierBox, blocks, escapedVia, nodeOf, exitOrder, onRoad, walls, type Box, type Exit } from './city';
@@ -199,6 +200,8 @@ export class Heat {
   private offered: Crew[] = [];
   /** the police mind for this chase: every live decision (src/heat/mind.ts); this class only shows them */
   private mind = PoliceMind.idle(this.mem);
+  /** what it believed, moment by moment, for the replay on the result screen */
+  private rec = new ChaseRecorder();
   /** its read on screen, its committed cars, and what it made of your run (read-only views of the mind) */
   private get live() {
     return this.mind.live;
@@ -648,6 +651,7 @@ export class Heat {
     this.order = exitOrder(this.bankAt.x, this.bankAt.z);
     this.prior = predict(this.mem, this.order);
     this.mind = new PoliceMind(this.mem, this.prior, { settle: this.mods.settle, blindBluff: this.mods.blindBluff });
+    this.rec.reset();
     const k = job >= 3 ? 2 : 1;
     this.blocked = planRoadblocks(this.prior, k, this.rng);
     const nonce = Math.floor(this.rng() * 1e9).toString(36);
@@ -1381,7 +1385,9 @@ export class Heat {
     const sight = this.lostT > this.mods.sightLost ? this.known : { x: p.x, z: p.z, vx: p.vx, vz: p.vz };
     const events = this.mind.update(dt, sight, this.chaseT, this.stars >= 3 ? 2 : 1, p);
     const log = this.r.log[this.r.log.length - 1]!;
+    this.rec.sample(this.chaseT, p.x, p.z, this.live, this.lostT <= this.mods.sightLost);
     for (const ev of events) {
+      this.rec.mark(this.chaseT, ev.kind === 'callBluff' ? 'bluff' : ev.kind, ev.kind === 'callBluff' ? ev.looked : ev.exit);
       if (ev.kind === 'callBluff') {
         log.bluff = true;
         this.radio(RADIO.readBluff[ev.looked]!);
@@ -1477,6 +1483,9 @@ export class Heat {
     }).join('');
     this.radio(doubleBluff ? RADIO.escDoubleBluff : baited ? RADIO.escBaited : outsmart ? RADIO.escSurprise : this.prior[exit]! >= 0.4 ? RADIO.escPredicted : RADIO.escGeneric);
     const said = this.prior.indexOf(Math.max(...this.prior)) as Exit;
+    // the final position, so the route ends at the gate
+    this.rec.sample(this.chaseT + 1, this.player.x, this.player.z, this.live, true);
+    const read = summary(this.rec.samples, exit);
     this.slamBig = 0;
     if (this.prior[said]! < CONFIDENT && said !== exit) this.slam(`IT WAS GUESSING<small>NOW IT HAS ONE MORE GETAWAY IN YOUR FILE · THE ${EXIT_NAMES[exit]}</small>`, 'g');
     else if (said !== exit) this.slam(`PREDICTION FAILED<small>IT SAID THE ${EXIT_NAMES[said]} · YOU TOOK THE ${EXIT_NAMES[exit]}</small>`, 'g');
@@ -1505,11 +1514,13 @@ export class Heat {
         <div class="score">${money(payout + bonus)}</div>
         <div class="row"><span>BAG <b>${money(bag)}</b></span><span>CHASED <b>${Math.round(this.chaseT)}s</b></span><span>MANHUNT <b>${ROMAN[this.stars]}</b></span>${outsmart ? '<span class="hot">SURPRISE EXIT <b>×1.5</b></span>' : ''}${baited ? `<span class="hot">FAKED THEM OUT <b>×${this.mods.bait}</b></span>` : ''}${calledIt ? `<span class="hot">CALLED IT <b>×${callMult(this.prior[exit]!)}</b></span>` : call !== -1 ? `<span>MISSED YOUR CALL <b>${EXIT_NAMES[call]}</b></span>` : ''}${finished.map((o) => `<span class="hot">ORDER DONE <b>+${money(o.reward)}</b></span>`).join('')}</div>
         ${r.job < JOBS ? `<div class="garage">GARAGE · CAR <b>${hpNow}%</b> → <b>${hpNext}%</b>${hpNext < 60 ? ' · <em>DRIVE CAREFULLY: DAMAGE CARRIES OVER</em>' : ''}</div>` : ''}
-        <div class="learned"><div class="lh">WHERE THE POLICE THOUGHT YOU'D GO</div>${bars}
-        <div class="lf">${verdict}</div>
+        <div class="learned"><div class="lcols"><div><div class="lh">WHERE IT THOUGHT YOU'D GO</div>${bars}</div><div class="rp"><div class="lh">HOW IT READ THIS CHASE</div><canvas class="rpc" role="img" aria-label="${summaryLine(read, exit)}"></canvas></div></div>
+        <div class="lf">${verdict}</div><div class="rps">${summaryLine(read, exit)}</div>
         ${sealed.hash ? `<div class="sealv">${sealed.ok ? '✓ PLAN CHECKED' : 'PLAN'} · locked before you moved · “${sealed.text.split('|').slice(0, 2).join(' · ')}” · SHA-256 ${sealed.hash.slice(0, 12)}…${sealed.ok ? ' matches' : ''}</div>` : ''}</div>
         ${cards || `<button class="go" data-key="Enter">${r.job >= JOBS ? 'ENTER · FINISH THE NIGHT' : `ENTER · BANK ${r.job + 1} OF ${JOBS}`}</button>`}</div>`;
       this.panel.classList.add('show');
+      const rpc = this.panel.querySelector('.rpc') as HTMLCanvasElement | null;
+      if (rpc) drawReplay(rpc, this.rec, exit, 430, 176);
       this.focusPanel();
       this.sound.silence();
       const go = (e: KeyboardEvent) => {
