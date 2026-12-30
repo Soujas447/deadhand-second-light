@@ -581,6 +581,7 @@ body.arcade-on { cursor: crosshair; }
 .heat-hud .h-call.show { opacity: 1; }
 .heat-hud .h-call b { color: #fff3dc; }
 .heat-hud .h-call.open { background: rgba(8,8,10,0.72); border: 1px solid rgba(255,200,112,0.55); padding: 14px 22px; box-shadow: 0 0 28px rgba(255,170,60,0.35); }
+.heat-hud .h-call.open::after { content: ''; position: absolute; left: 0; bottom: -1px; height: 2px; width: calc(var(--left, 1) * 100%); background: #ffc870; box-shadow: 0 0 8px #ffb347; }
 .heat-hud .h-call .ch { font-weight: 700; font-size: 15px; letter-spacing: 0.4em; margin-bottom: 10px; color: #ffc870; }
 .heat-hud .h-call span { display: inline-block; margin: 0 9px; color: #f4efe4; letter-spacing: 0.2em; }
 .heat-hud .h-call kbd { display: inline-block; min-width: 18px; margin-right: 6px; padding: 1px 5px; border: 1px solid #ffc870; color: #ffc870; font-family: inherit; }

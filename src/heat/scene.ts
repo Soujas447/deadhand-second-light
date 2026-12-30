@@ -122,6 +122,10 @@ export class HeatScene {
   private sparkVel: Float32Array;
   private sparkLife: Float32Array;
   private sparkNext = 0;
+  /** each spark also draws a short streak along its motion, so sparks read as sparks, not round blobs */
+  private streaks!: THREE.LineSegments;
+  private streakPos!: Float32Array;
+  private streakCol!: Float32Array;
   private smoke: THREE.Points;
   private smokePos: Float32Array;
   private smokeCol: Float32Array;
@@ -326,10 +330,19 @@ export class HeatScene {
     const sg = new THREE.BufferGeometry();
     sg.setAttribute('position', new THREE.BufferAttribute(this.sparkPos, 3));
     sg.setAttribute('color', new THREE.BufferAttribute(this.sparkCol, 3));
-    this.sparks = new THREE.Points(sg, new THREE.PointsMaterial({ size: 0.45, map: this.glow, vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
+    this.sparks = new THREE.Points(sg, new THREE.PointsMaterial({ size: 0.16, map: this.glow, vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
     this.sparks.frustumCulled = false;
     noMirror(this.sparks);
     sc.add(this.sparks);
+    this.streakPos = new Float32Array(M * 6).fill(-999);
+    this.streakCol = new Float32Array(M * 6);
+    const stg = new THREE.BufferGeometry();
+    stg.setAttribute('position', new THREE.BufferAttribute(this.streakPos, 3));
+    stg.setAttribute('color', new THREE.BufferAttribute(this.streakCol, 3));
+    this.streaks = new THREE.LineSegments(stg, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
+    this.streaks.frustumCulled = false;
+    noMirror(this.streaks);
+    sc.add(this.streaks);
 
     const SM = 260;
     this.smokePos = new Float32Array(SM * 3).fill(-999);
@@ -2975,13 +2988,38 @@ export class HeatScene {
       const o = i * 3;
       this.sparkVel[o + 1] -= 30 * dt;
       this.sparkPos[o] += this.sparkVel[o]! * dt;
-      this.sparkPos[o + 1] = Math.max(0.05, this.sparkPos[o + 1]! + this.sparkVel[o + 1]! * dt);
+      this.sparkPos[o + 1] += this.sparkVel[o + 1]! * dt;
       this.sparkPos[o + 2] += this.sparkVel[o + 2]! * dt;
+      if (this.sparkPos[o + 1]! < 0.05) {
+        // hot metal skips off the wet road instead of sticking to it
+        this.sparkPos[o + 1] = 0.05;
+        this.sparkVel[o + 1] = Math.abs(this.sparkVel[o + 1]!) * 0.3;
+        this.sparkVel[o] *= 0.6;
+        this.sparkVel[o + 2] *= 0.6;
+      }
       this.sparkCol[o] *= 0.97;
       this.sparkCol[o + 1] *= 0.92;
       this.sparkCol[o + 2] *= 0.88;
-      if (this.sparkLife[i]! <= 0) this.sparkPos[o + 1] = -999;
+      const q = i * 6;
+      if (this.sparkLife[i]! <= 0) {
+        this.sparkPos[o + 1] = -999;
+        this.streakPos[q + 1] = this.streakPos[q + 4] = -999;
+        continue;
+      }
+      const k = 0.045;
+      this.streakPos[q] = this.sparkPos[o]!;
+      this.streakPos[q + 1] = this.sparkPos[o + 1]!;
+      this.streakPos[q + 2] = this.sparkPos[o + 2]!;
+      this.streakPos[q + 3] = this.sparkPos[o]! - this.sparkVel[o]! * k;
+      this.streakPos[q + 4] = Math.max(0.04, this.sparkPos[o + 1]! - this.sparkVel[o + 1]! * k);
+      this.streakPos[q + 5] = this.sparkPos[o + 2]! - this.sparkVel[o + 2]! * k;
+      for (let c = 0; c < 3; c++) {
+        this.streakCol[q + c] = this.sparkCol[o + c]!;
+        this.streakCol[q + 3 + c] = this.sparkCol[o + c]! * 0.12;
+      }
     }
+    this.streaks.geometry.attributes.position!.needsUpdate = true;
+    this.streaks.geometry.attributes.color!.needsUpdate = true;
     this.sparks.geometry.attributes.position!.needsUpdate = true;
     this.sparks.geometry.attributes.color!.needsUpdate = true;
 

@@ -222,6 +222,7 @@ export class Heat {
   /** CALL YOUR SHOT: the exit you bet on when the vault cracks (x2 if you make it) */
   private called: Exit | -1 = -1;
   private callOpen = false;
+  private callLen = 9;
   /** daily heist: same seed for everyone today, a fresh police file, its own best */
   private daily = false;
   /** seconds left to bet on your exit (game time, so a pause does not use it up) */
@@ -662,7 +663,7 @@ export class Heat {
     this.called = -1;
     this.callOpen = true;
     this.showCall();
-    this.callT = this.mem.getaways < 3 ? 9 : 6.5;
+    this.callT = this.callLen = this.mem.getaways < 3 ? 9 : 6.5;
     const why = explain(this.mem);
     this.r.log.push({ job, prior: [...this.prior] as Dist4, blocks: [...this.blocked], sent: [], exit: -1, idea: why.idea, trust: why.trust, bluff: false });
 
@@ -823,7 +824,7 @@ export class Heat {
       if (this.driftT > 0.8) {
         this.r.drifts++;
         this.stunt(this.driftT * 350, `DRIFT ${this.driftT.toFixed(1)}s`, 'c');
-        this.view.burst(p.x, 0.8, p.z, 24 + Math.floor(this.driftT * 10), new THREE.Color(2.6, 0.5, 0.6), 0.8);
+        this.view.burst(p.x, 0.4, p.z, 14 + Math.floor(this.driftT * 6), new THREE.Color(2.6, 1.5, 0.5), 0.7);
       }
       this.driftT = 0;
     }
@@ -921,6 +922,8 @@ export class Heat {
         this.callOpen = false;
         this.showCall();
       }
+      // the offer's time runs out visibly: a gold line under it drains
+      if (this.callOpen) (this.hud.querySelector('.h-call') as HTMLElement).style.setProperty('--left', String(Math.max(0, this.callT / this.callLen)));
       this.updateVision(dt);
       const hidden = this.lostT > this.mods.sightLost;
       if (!hidden) this.heatT += dt;
@@ -1418,11 +1421,22 @@ export class Heat {
     let ax = p.x - p.vx * lag;
     let az = p.z - p.vz * lag;
     if (this.lostT > this.mods.sightLost) {
-      // searching: the beam sweeps a widening loop around where you were last seen
+      // searching: the beam hunts up the road from where you were last seen toward
+      // the exit the AI now believes in, sweeping side to side. Its guess is visible
+      // in the world, so you can watch it commit and slip out another way.
       const t = this.chaseT;
-      const r = Math.min(46, 10 + (this.lostT - this.mods.sightLost) * 4.5);
-      ax = this.known.x + Math.cos(t * 0.8) * r;
-      az = this.known.z + Math.sin(t * 1.1) * r;
+      const lost = this.lostT - this.mods.sightLost;
+      const top = this.live.indexOf(Math.max(...this.live));
+      const g = EXITS[top]!;
+      const u = Math.min(0.85, lost * 0.07);
+      const cx = this.known.x + (g.gx - this.known.x) * u;
+      const cz = this.known.z + (g.gz - this.known.z) * u;
+      const dx = g.gx - this.known.x, dz = g.gz - this.known.z;
+      const len = Math.hypot(dx, dz) || 1;
+      const r = Math.min(30, 8 + lost * 3);
+      const sw = Math.sin(t * 1.3) * r;
+      ax = cx + (-dz / len) * sw + Math.cos(t * 0.7) * 4;
+      az = cz + (dx / len) * sw + Math.sin(t * 0.9) * 4;
     }
     this.heliAim.x += (ax - this.heliAim.x) * Math.min(1, dt * 3);
     this.heliAim.z += (az - this.heliAim.z) * Math.min(1, dt * 3);
