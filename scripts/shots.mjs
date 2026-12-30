@@ -100,7 +100,10 @@ async function main() {
   await connect();
   await send('Page.enable');
   await send('Runtime.enable');
-  await send('Emulation.setDeviceMetricsOverride', { width: 1920, height: 1080, deviceScaleFactor: 1, mobile: false });
+  // VIEW=390x844m for a phone-sized screen (m = mobile, touch); default 1920x1080.
+  const [vw, vh, vm] = (process.env.VIEW || '1920x1080').match(/^(\d+)x(\d+)(m?)$/).slice(1);
+  await send('Emulation.setDeviceMetricsOverride', { width: +vw, height: +vh, deviceScaleFactor: vm ? 2 : 1, mobile: !!vm });
+  if (vm) await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
 
   if (mode === 'slides') {
     // One PNG per 1920x1080 slide, to proof a deck without a PDF viewer.

@@ -54,7 +54,7 @@ Built for the **Starfield Labs Ultimate AI Game Hackathon** (deadline 31 Jan 202
   npm run build      # static site in dist/ (HTTPS recommended for SHA-256 seals)
   ```
 - **Controls (HEAT):** **W A S D** or the arrow keys to drive, **Space** to drift, **1–4** to call your shot, **Shift** for the shockwave when nitro is full, **E** for GHOST, **R** to reset the car, **M** to mute. **Enter** starts a night, **D** starts the daily heist.
-- **Touch (phones, tablets):** an analog steering pad under the left thumb (straight in the middle, more lock the further you slide), GAS, BRAKE, DRIFT, NITRO, GHOST and RESET under the right; tap an exit name to call your shot. Hints switch to the button names. Tested with simulated touches in desktop Chrome, not yet on a real phone.
+- **Touch (phones, tablets):** an analog steering pad under the left thumb (straight in the middle, more lock the further you slide), GAS, BRAKE, DRIFT, NITRO, GHOST and RESET under the right; tap an exit name to call your shot. Hints switch to the button names. Played sideways (landscape): the HUD shrinks to fit and the AI's live guess becomes one line under the radio; held upright, the game pauses and asks you to turn the phone. Checked in headless Chrome at 844×390 and 390×844 with touch emulation, not yet on a real phone.
 - **Tonight's orders:** three optional goals each night, paid as a bonus, most of them only possible by playing the AI: fake out its car, escape by an exit it gave under 20%, beat a bluff call, use three different exits. They teach the AI's systems by giving a reason to try them. Bluff orders only appear once its file shows you faking.
 - **The score with the machine, live:** from your first escape the HUD shows *IT READ YOU 1 OF 2 TONIGHT*, so you can watch it catch up (or not) inside one night. When it is confident (40% or more), a roadblock always stands at the exit it names; when it is guessing, its roadblocks are sampled. Each of the 5 banks of a night has its own name and sign.
 - **You vs the machine:** the end screen keeps a record of your last 8 nights: how often the AI's sealed top guess matched the exit you really took, one bar per night against a 25% coin-toss line, and whether it is learning you or losing you. Below it, what it will bet on next night, taken from its real file (for example "IT WILL BET YOU ARE FAKING · YOU FAKE 3 RUNS IN 4"; rates are said as rates, not as certainty). The button then reads PROVE IT WRONG. Every number comes from stored play; nothing is staged. Not shown in the daily heist, which starts everyone with an empty file.
@@ -244,7 +244,7 @@ Libraries: three.js (MIT), Vite, TypeScript, Vitest and tsx. Assets: the CC0 tex
 ## Tests
 
 ```bash
-npm test          # 149 tests: HEAT police brain and scoring, classic rules, fairness, beliefs, determinism, adaptation, ladder, daily, orders, rivalry
+npm test          # 150 tests: HEAT police brain and scoring, classic rules, fairness, beliefs, determinism, adaptation, ladder, daily, orders, rivalry
 npm run typecheck
 npx tsx scripts/heat-eval.ts   # regenerates docs/HEAT_EVAL.md
 npx tsx scripts/bluff-eval.ts  # regenerates docs/bluff-eval.md

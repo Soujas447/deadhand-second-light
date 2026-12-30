@@ -21,6 +21,8 @@ export interface MapState {
   known: Pos | null;
   calmLights: boolean;
   now: number;
+  /** the police's live odds for each exit during a chase; its favourite is drawn red on the map */
+  odds?: readonly number[] | null;
 }
 
 const diamond = (g: CanvasRenderingContext2D, x: number, y: number, r: number) => {
@@ -42,25 +44,46 @@ export function drawMap(cv: HTMLCanvasElement, s: MapState) {
   const sc = W / (SIZE + pad * 2);
   const X = (x: number) => (x + pad) * sc;
   g.clearRect(0, 0, W, W);
-  g.fillStyle = 'rgba(6,8,10,0.86)';
+  g.fillStyle = 'rgba(6,8,10,0.88)';
   g.fillRect(0, 0, W, W);
-  g.fillStyle = 'rgba(70,76,86,0.55)';
+  // streets read as lit lanes between dark blocks (not grey squares on black)
+  g.fillStyle = 'rgba(84,92,106,0.75)';
+  g.fillRect(X(0), X(0), SIZE * sc, SIZE * sc);
+  g.fillStyle = 'rgba(12,14,18,0.96)';
   for (const b of (blockCache ??= blocks())) g.fillRect(X(b.x0), X(b.z0), (b.x1 - b.x0) * sc, (b.z1 - b.z0) * sc);
+  const odds = s.phase === 'chase' && s.odds ? s.odds : null;
+  // its favourite is marked only when it really leads (a 25/25/25/25 guess has none)
+  const top = odds ? Math.max(...odds) : 0;
+  const fav = odds && odds.filter((o) => top - o < 0.04).length === 1 ? odds.indexOf(top) : -1;
   g.font = '600 9px Oswald, Arial';
   g.textAlign = 'center';
   for (const e of EXITS) {
     const blockedSeen = s.barriers.find((b) => b.exit === e.id && b.seen && !b.broken);
     const ex = X(e.gx + e.ox * 40);
     const ez = X(e.gz + e.oz * 40);
-    g.strokeStyle = blockedSeen ? '#e0313a' : '#d8dde6';
-    g.lineWidth = 2.5;
+    const hunted = e.id === fav;
+    g.strokeStyle = blockedSeen ? '#e0313a' : hunted ? '#ff3b48' : '#d8dde6';
+    g.lineWidth = hunted ? 4 : 2.5;
+    if (hunted) {
+      g.shadowColor = '#ff2a3a';
+      g.shadowBlur = 10;
+    }
     g.beginPath();
     g.moveTo(X(e.gx), X(e.gz));
     g.lineTo(ex, ez);
     g.stroke();
+    g.shadowBlur = 0;
     if (s.phase === 'chase') {
-      g.fillStyle = blockedSeen ? '#ff5a5a' : s.sent.includes(e.id) ? '#ffb070' : '#e9e3d6';
-      g.fillText(blockedSeen ? '✕ ' + e.name : e.name, Math.max(24, Math.min(W - 24, ex + e.ox * 4)), Math.max(10, Math.min(W - 4, ez + e.oz * 8 + 3)));
+      const pct = odds ? ` ${Math.round(odds[e.id]! * 100)}%` : '';
+      g.fillStyle = blockedSeen ? '#ff5a5a' : hunted ? '#ff6a72' : s.sent.includes(e.id) ? '#ffb070' : '#e9e3d6';
+      // side exits are anchored inward so the label stays inside the round map
+      g.textAlign = e.ox > 0 ? 'right' : e.ox < 0 ? 'left' : 'center';
+      const tx = e.ox > 0 ? Math.min(W - 14, ex) : e.ox < 0 ? Math.max(14, ex) : Math.max(30, Math.min(W - 30, ex));
+      // labels sit inside the round map: side exits above their line, top and bottom exits on the city side
+      const ty = e.ox !== 0 ? ez - 6 : e.oz < 0 ? ez + 22 : ez - 14;
+      const txc = e.ox === 0 ? (tx < W / 2 ? tx + 22 : tx - 22) : tx;
+      g.fillText((blockedSeen ? '✕ ' + e.name : e.name) + (hunted ? pct : ''), txc, ty);
+      g.textAlign = 'center';
     }
   }
   if (s.phase === 'drive') {
@@ -100,6 +123,8 @@ export function drawMap(cv: HTMLCanvasElement, s: MapState) {
   g.save();
   g.translate(X(p.x), X(p.z));
   g.rotate(-p.a + Math.PI);
+  g.shadowColor = 'rgba(255,255,255,0.9)';
+  g.shadowBlur = 8;
   g.fillStyle = '#ffffff';
   g.beginPath();
   g.moveTo(0, -6);

@@ -757,6 +757,8 @@ export class Heat {
   // ------------------------------------------------------------------ frame
   frame(rawDt: number) {
     this.pollPad();
+    // a phone turned upright mid-run: hold the game (the page asks to turn it back)
+    if (!this.menuOpen && (this.phase === 'drive' || this.phase === 'chase') && document.documentElement.classList.contains('touch') && innerHeight > innerWidth && innerWidth <= 600) this.openMenu('pause');
     this.touch.setActive(!this.paused && !this.menuOpen && (this.phase === 'drive' || this.phase === 'chase'));
     if (this.paused) {
       this.view.render();
@@ -1531,7 +1533,7 @@ export class Heat {
       : '';
     setTimeout(() => {
       this.panel.innerHTML = `<div class="hjob${cards ? ' hiring' : ''}"><div class="ak">JOB ${pad2(r.job)} · ESCAPED BY THE ${EXIT_NAMES[exit]}</div>
-        <div class="score">${money(payout)}</div>
+        <div class="score">${money(payout + bonus)}</div>
         <div class="row"><span>BAG <b>${money(bag)}</b></span><span>CHASED <b>${Math.round(this.chaseT)}s</b></span><span>MANHUNT <b>${ROMAN[this.stars]}</b></span>${outsmart ? '<span class="hot">SURPRISE EXIT <b>×1.5</b></span>' : ''}${baited ? `<span class="hot">FAKED THEM OUT <b>×${this.mods.bait}</b></span>` : ''}${calledIt ? `<span class="hot">CALLED IT <b>×${callMult(this.prior[exit]!)}</b></span>` : call !== -1 ? `<span>MISSED YOUR CALL <b>${EXIT_NAMES[call]}</b></span>` : ''}${finished.map((o) => `<span class="hot">ORDER DONE <b>+${money(o.reward)}</b></span>`).join('')}</div>
         ${r.job < JOBS ? `<div class="garage">GARAGE · CAR <b>${hpNow}%</b> → <b>${hpNext}%</b>${hpNext < 60 ? ' · <em>DRIVE CAREFULLY: DAMAGE CARRIES OVER</em>' : ''}</div>` : ''}
         <div class="learned"><div class="lh">WHERE THE POLICE THOUGHT YOU'D GO</div>${bars}
@@ -2334,6 +2336,7 @@ export class Heat {
       known: this.phase === 'chase' && this.lostT > this.mods.sightLost ? this.known : null,
       calmLights: this.acc.calmLights,
       now: performance.now(),
+      odds: this.phase === 'chase' ? this.live : null,
     });
   }
 }

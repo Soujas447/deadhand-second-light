@@ -39,7 +39,7 @@ Four panels of 25 invented critics each read the code, the README and real scree
 
 **Done in a follow-up (30 Dec):** one owner for screen keys in `heat.ts` (`panelKey`: a new screen replaces the old one, so two screens can never act on one key press); a roadblock always at a confident call (`planRoadblocks`); a live *IT READ YOU n OF m TONIGHT* counter; a name per bank; 7 voice lines that follow its mood.
 
-**Not done:** analog touch steering; stopping every timer on pause.
+**Done later (30 Dec):** analog touch steering; every gameplay timer stops on pause; a phone layout (landscape HUD, portrait pause); the lane arcade's 2D overlay is cached (13–17 → 34–38 fps headless).
 
 ## 100 SIMULATED personas
 

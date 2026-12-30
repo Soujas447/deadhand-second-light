@@ -373,7 +373,7 @@ export class HeatScene {
           // lumpy edge so puffs read as smoke, not discs
           float a = atan(d.y, d.x);
           float edge = 0.78 + 0.12 * sin(a * 5.0 + vAge * 3.0) + 0.08 * sin(a * 9.0 - vAge * 5.0);
-          float m = 1.0 - smoothstep(edge * 0.45, edge, r);
+          float m = (1.0 - smoothstep(edge * 0.2, edge, r)) * 0.85;
           gl_FragColor = vec4(vC.rgb * (0.85 + 0.3 * (1.0 - r)), vC.a * m);
         }`,
       transparent: true,
@@ -2836,9 +2836,10 @@ export class HeatScene {
   engineSmoke(x: number, y: number, z: number, dark: number) {
     const i = this.sootNext;
     this.sootNext = (this.sootNext + 1) % this.sootLife.length;
-    this.sootPos.set([x + (Math.random() - 0.5) * 0.4, y, z + (Math.random() - 0.5) * 0.4], i * 3);
-    const g = 0.34 * (1 - dark) + 0.06;
-    this.sootCol.set([g * 1.05, g, g * 0.96, 0.5 + dark * 0.3], i * 4);
+    // spread so a car standing still does not stack puffs into one bright cloud; dim so exposure and bloom keep it grey
+    this.sootPos.set([x + (Math.random() - 0.5) * 0.9, y, z + (Math.random() - 0.5) * 0.9], i * 3);
+    const g = 0.17 * (1 - dark) + 0.04;
+    this.sootCol.set([g * 1.05, g, g * 0.96, 0.3 + dark * 0.4], i * 4);
     this.sootLife[i] = 1.8 + dark;
     this.sootAge[i] = 0;
   }
@@ -3002,7 +3003,7 @@ export class HeatScene {
       const o = i * 3;
       this.sootPos[o + 1] += dt * 2.1;
       this.sootPos[o] += dt * 0.6; // a light wind
-      this.sootCol[i * 4 + 3] *= 1 - dt * 0.4;
+      this.sootCol[i * 4 + 3] *= 1 - dt * 0.85;
       if (this.sootLife[i]! <= 0) this.sootPos[o + 1] = -999;
     }
     this.soot.geometry.attributes.position!.needsUpdate = true;

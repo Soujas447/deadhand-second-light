@@ -540,7 +540,14 @@ body.arcade-on { cursor: crosshair; }
 .heat-panel .nb { font-family: var(--cine); font-size: 15px; letter-spacing: 0.6em; color: var(--gold); text-shadow: 0 0 20px rgba(217,183,121,0.6); }
 .heat-panel .row { font-family: var(--cond); font-weight: 300; letter-spacing: 0.3em; font-size: 11.5px; color: var(--steel); gap: 32px; }
 .heat-panel .row b { font-weight: 500; font-size: 15px; color: #f4efe4; letter-spacing: 0.08em; }
-.heat-panel .hot, .heat-panel .hot b { color: var(--crimson) !important; }
+.heat-panel .hot, .heat-panel .hot b { color: #ffcf7a !important; text-shadow: 0 0 14px rgba(255,170,60,0.45); }
+.heat-panel:has(.hjob) { background: radial-gradient(ellipse at center, rgba(3,4,6,0.78), rgba(0,0,0,0.9)); }
+.heat-panel .bar .t-blk { color: #ff5a64 !important; }
+/* one right-hand panel at a time: the file panel leaves fast, the live read waits for it */
+.heat-hud .h-file:not(.show) { transition-duration: 0.15s; }
+.heat-hud .h-read.show { transition-delay: 0.2s; }
+/* the bank name card never sits under the alarm slam */
+.heat-hud.chase .h-card { opacity: 0 !important; transition: opacity 0.2s; }
 .heat-panel .learned { margin-top: 1.8em; border-top: 1px solid rgba(233,227,214,0.14); padding-top: 1.3em; text-align: left; min-width: min(560px, 80vw); }
 .heat-panel .learned .lh { font-family: var(--cine); font-size: 11px; letter-spacing: 0.5em; color: var(--crimson); text-align: center; margin-bottom: 1em; }
 .heat-panel .learned .lf { text-align: center; font-family: var(--serif); font-style: italic; color: var(--bone); margin-top: 1em; font-size: 15px; }
@@ -608,7 +615,7 @@ body.arcade-on { cursor: crosshair; }
 
 /* ---------- HEAT accessibility: pause menu, settings, buttons, text size, calm lights ---------- */
 .heat-hud > :not(canvas), .heat-panel > div, .heat-menu > div { zoom: var(--dh-text, 1); }
-.heat-hud .h-pause { position: absolute; top: 24px; right: 150px; pointer-events: auto; display: flex; align-items: center; gap: 4px; min-width: 44px; min-height: 44px; padding: 0 12px; background: rgba(5,6,8,0.55); border: 1px solid rgba(233,227,214,0.25); color: var(--bone); cursor: pointer; }
+.heat-hud .h-pause { position: absolute; top: 24px; right: 250px; pointer-events: auto; display: flex; align-items: center; gap: 4px; min-width: 44px; min-height: 44px; padding: 0 12px; background: rgba(5,6,8,0.55); border: 1px solid rgba(233,227,214,0.25); color: var(--bone); cursor: pointer; }
 .heat-hud .h-pause i { width: 4px; height: 14px; background: var(--bone); }
 .heat-hud .h-pause span { margin-left: 8px; font-family: var(--cine); font-size: 10px; letter-spacing: 0.3em; }
 .heat-hud .h-pause:hover, .heat-hud .h-pause:focus-visible { border-color: var(--gold); outline: none; }
@@ -792,3 +799,45 @@ body.dh-calm-lights .heat-menu .mkeys button.kb.wait { animation: none; }
 .heat-hud .h-tally { margin-top: 8px; font-family: var(--cond); font-size: 12px; letter-spacing: 0.14em; color: var(--steel); text-shadow: 0 1px 4px #000; }
 .heat-hud .h-tally b { color: #ff6a72; }
 .heat-hud .h-tally i { font-style: normal; color: var(--gold); }
+
+/* ---- phones held sideways (checked on an 844x390 touch screen): a compact HUD where nothing sits on anything else ---- */
+@media (max-height: 520px) {
+  .touch .heat-hud .h-tl { top: 10px; left: 14px; transform: scale(0.6); transform-origin: left top; }
+  .touch .heat-hud .h-tr { top: 10px; right: 14px; transform: scale(0.66); transform-origin: right top; }
+  .touch .heat-hud .h-pause { top: 8px; right: 150px; min-height: 38px; min-width: 42px; padding: 0 10px; }
+  .touch .heat-hud .h-pause span { display: none; }
+  .touch .heat-hud .h-radio { top: 8px; max-width: 34vw; padding: 5px 10px 6px; font-size: 11px; line-height: 1.35; }
+  .touch .heat-hud .h-radio b { font-size: 8.5px; letter-spacing: 0.3em; margin-bottom: 2px; }
+  /* the AI's live guess: one line under the radio instead of a panel over the map */
+  .touch .heat-hud .h-read { left: 50%; right: auto; top: 62px; width: auto; scale: 1; padding: 3px 16px 4px; border-right: none; border-bottom: 2px solid rgba(212,32,46,0.6); background: rgba(5,6,8,0.62); transform: translateX(-50%) translateY(-6px); }
+  .touch .heat-hud .h-read.show { transform: translateX(-50%); }
+  .touch .heat-hud .h-read.fooled { border-bottom-color: var(--gold); }
+  .touch .heat-hud .h-read .rh, .touch .heat-hud .h-read .rr, .touch .heat-hud .h-read .rf { display: none; }
+  .touch .heat-hud .h-read .rbig { margin: 0; gap: 14px; }
+  .touch .heat-hud .h-read .rx { font-size: 17px; }
+  .touch .heat-hud .h-read .rp { font-size: 16px; }
+  .touch .heat-hud .h-read .rc { display: none; }
+  .touch .heat-hud .h-file { display: none; }
+  /* the bet: one row of four big targets */
+  .touch .heat-hud .h-call { top: 100px; font-size: 11px; white-space: nowrap; }
+  .touch .heat-hud .h-call.open { padding: 6px 10px 4px; }
+  .touch .heat-hud .h-call .ch { font-size: 10px; letter-spacing: 0.22em; margin-bottom: 2px; }
+  .touch .heat-hud .h-call span { margin: 0 2px; letter-spacing: 0.1em; }
+  .touch .heat-hud .h-slam { top: 52%; font-size: 28px; letter-spacing: 0.16em; }
+  .touch .heat-hud .h-slam small { font-size: 11px; letter-spacing: 0.22em; }
+  .touch .heat-hud .h-slam.sm { font-size: 16px; top: 56%; }
+  .touch .heat-hud .h-card { font-size: 26px; }
+  .touch .heat-hud .h-obj { bottom: 8px; font-size: 10px; letter-spacing: 0.3em; }
+  .touch .heat-hud .h-obj.alert { font-size: 13px; bottom: 30%; }
+  .touch .heat-hud .h-seal { display: none; }
+  /* screens: smaller and scrollable, with the HUD dimmed behind them */
+  .touch .heat-panel { overflow-y: auto; align-items: safe center; }
+  .touch .atitle .keys, .touch .atitle .keys + .small, .touch .heat-panel .go kbd { display: none; }
+  .touch .heat-hud .h-vis { top: 58px; right: 14px; transform: scale(0.8); transform-origin: right top; }
+  .touch .heat-panel > div { zoom: 0.62; padding: 24px 0; }
+  .touch body:has(.heat-panel.show) .heat-hud, html.touch:has(.heat-panel.show) .heat-hud { opacity: 0.12; transition: opacity 0.3s; }
+}
+/* phones held upright: the city needs the width. The game pauses itself until the phone turns. */
+@media (orientation: portrait) and (max-width: 600px) {
+  html.touch body::after { content: 'TURN YOUR PHONE SIDEWAYS\A\A HEAT is played in landscape'; white-space: pre-wrap; position: fixed; inset: 0; z-index: 1000; display: flex; align-items: center; justify-content: center; text-align: center; padding: 0 12vw; background: #050608; color: #e9e3d6; font-family: 'Cinzel', Georgia, serif; font-size: 18px; letter-spacing: 0.3em; line-height: 1.6; }
+}

@@ -101,7 +101,7 @@ export class Arcade {
   }
 
   private resize() {
-    const dpr = Math.min(2, devicePixelRatio || 1);
+    const dpr = Math.min(1.5, devicePixelRatio || 1);
     this.canvas.width = innerWidth * dpr;
     this.canvas.height = innerHeight * dpr;
     this.g.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -421,6 +421,75 @@ export class Arcade {
     return innerHeight * 0.8;
   }
 
+  /** one soft ember, drawn once and stamped for every smoke particle */
+  private static readonly ember = (() => {
+    const c = document.createElement('canvas');
+    c.width = c.height = 64;
+    const g = c.getContext('2d')!;
+    const sg = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+    sg.addColorStop(0, 'rgba(255,90,40,0.16)');
+    sg.addColorStop(1, 'rgba(255,90,40,0)');
+    g.fillStyle = sg;
+    g.fillRect(0, 0, 64, 64);
+    return c;
+  })();
+
+  private layerCache: { key: string; wash: HTMLCanvasElement; red: HTMLCanvasElement; lanes: HTMLCanvasElement } | null = null;
+
+  /** The parts of the picture that only change with the screen size, drawn once (blurs are the costly part of 2D canvas). */
+  private layers(W: number, H: number) {
+    const key = `${W}x${H}x${this.canvas.width}`;
+    if (this.layerCache?.key === key) return this.layerCache;
+    const k = this.canvas.width / W;
+    const make = (paint: (g: CanvasRenderingContext2D) => void) => {
+      const c = document.createElement('canvas');
+      c.width = this.canvas.width;
+      c.height = this.canvas.height;
+      const g = c.getContext('2d')!;
+      g.setTransform(k, 0, 0, k, 0, 0);
+      paint(g);
+      return c;
+    };
+    const vignette = (g: CanvasRenderingContext2D, edge: string) => {
+      const vg = g.createRadialGradient(W / 2, H / 2, H * 0.3, W / 2, H / 2, H * 0.95);
+      vg.addColorStop(0, 'rgba(0,0,0,0)');
+      vg.addColorStop(1, edge);
+      g.fillStyle = vg;
+      g.fillRect(0, 0, W, H);
+    };
+    const top = this.top(), bottom = this.bottom(), lw = this.laneW();
+    this.layerCache = {
+      key,
+      wash: make((g) => {
+        g.fillStyle = 'rgba(4,3,3,0.66)';
+        g.fillRect(0, 0, W, H);
+        vignette(g, 'rgba(0,0,0,0.6)');
+      }),
+      red: make((g) => vignette(g, 'rgba(120,10,0,1)')),
+      lanes: make((g) => {
+        for (const l of [0, 1, 2] as Lane[]) {
+          const x = this.laneX(l);
+          const grad = g.createLinearGradient(0, top, 0, bottom);
+          grad.addColorStop(0, 'rgba(255,181,74,0.0)');
+          grad.addColorStop(1, 'rgba(255,181,74,0.06)');
+          g.fillStyle = grad;
+          g.fillRect(x - lw / 2 + 8, top, lw - 16, bottom - top);
+          g.shadowColor = C.amber;
+          g.shadowBlur = 14;
+          g.strokeStyle = 'rgba(255,181,74,0.28)';
+          g.lineWidth = 1.5;
+          g.beginPath();
+          g.moveTo(x - lw / 2 + 8, top);
+          g.lineTo(x - lw / 2 + 8, bottom);
+          g.moveTo(x + lw / 2 - 8, top);
+          g.lineTo(x + lw / 2 - 8, bottom);
+          g.stroke();
+        }
+      }),
+    };
+    return this.layerCache;
+  }
+
   private draw() {
     const g = this.g;
     const W = innerWidth, H = innerHeight;
@@ -439,40 +508,42 @@ export class Arcade {
     for (const l of [0, 1, 2] as Lane[]) this.lanePulse[l] = Math.max(0, this.lanePulse[l] - rawDt * 2.5);
     this.shownScore += (this.s.score - this.shownScore) * Math.min(1, rawDt * 10);
 
-    // dark wash + vignette (red when your last cities are at stake)
-    g.fillStyle = 'rgba(4,3,3,0.66)';
-    g.fillRect(0, 0, W, H);
+    // dark wash + vignette (red when your last cities are at stake): drawn once per screen size, then reused
+    const L = this.layers(W, H);
     const danger = this.s.you <= 3 && this.v.phase !== 'OVER';
-    const vg = g.createRadialGradient(W / 2, H / 2, H * 0.3, W / 2, H / 2, H * 0.95);
-    vg.addColorStop(0, 'rgba(0,0,0,0)');
-    vg.addColorStop(1, danger ? `rgba(120,10,0,${0.45 + 0.25 * Math.sin(now / 160)})` : 'rgba(0,0,0,0.6)');
-    g.fillStyle = vg;
-    g.fillRect(0, 0, W, H);
+    if (danger) {
+      g.fillStyle = 'rgba(4,3,3,0.66)';
+      g.fillRect(0, 0, W, H);
+      g.globalAlpha = 0.45 + 0.25 * Math.sin(now / 160);
+      g.drawImage(L.red, 0, 0, W, H);
+      g.globalAlpha = 1;
+    } else g.drawImage(L.wash, 0, 0, W, H);
 
     g.save();
     if (this.shake > 0) g.translate((Math.random() - 0.5) * 22 * this.shake, (Math.random() - 0.5) * 16 * this.shake);
     const top = this.top(), bottom = this.bottom(), lw = this.laneW();
 
-    // neon lanes
+    // neon lanes: the resting glow is cached; a pulse adds cheap strokes on top (no per-frame blur)
     g.globalCompositeOperation = 'lighter';
+    g.drawImage(L.lanes, 0, 0, W, H);
     for (const l of [0, 1, 2] as Lane[]) {
       const x = this.laneX(l), p = this.lanePulse[l];
+      if (p < 0.01) continue;
       const grad = g.createLinearGradient(0, top, 0, bottom);
       grad.addColorStop(0, 'rgba(255,181,74,0.0)');
-      grad.addColorStop(1, `rgba(255,181,74,${0.06 + p * 0.2})`);
+      grad.addColorStop(1, `rgba(255,181,74,${p * 0.2})`);
       g.fillStyle = grad;
       g.fillRect(x - lw / 2 + 8, top, lw - 16, bottom - top);
-      g.shadowColor = C.amber;
-      g.shadowBlur = 14 + p * 20;
-      g.strokeStyle = `rgba(255,181,74,${0.28 + p * 0.6})`;
-      g.lineWidth = 1.5;
-      g.beginPath();
-      g.moveTo(x - lw / 2 + 8, top);
-      g.lineTo(x - lw / 2 + 8, bottom);
-      g.moveTo(x + lw / 2 - 8, top);
-      g.lineTo(x + lw / 2 - 8, bottom);
-      g.stroke();
-      g.shadowBlur = 0;
+      for (const [w, a] of [[9, 0.12], [4, 0.25], [1.5, 0.6]] as const) {
+        g.strokeStyle = `rgba(255,181,74,${a * p})`;
+        g.lineWidth = w;
+        g.beginPath();
+        g.moveTo(x - lw / 2 + 8, top);
+        g.lineTo(x - lw / 2 + 8, bottom);
+        g.moveTo(x + lw / 2 - 8, top);
+        g.lineTo(x + lw / 2 - 8, bottom);
+        g.stroke();
+      }
     }
     g.globalCompositeOperation = 'source-over';
 
@@ -560,11 +631,9 @@ export class Arcade {
       if (p.color === 'smoke') {
         // embers, not soot: a soft warm glow that rises and fades
         const r = p.size * (1.6 - a);
-        const sg = g.createRadialGradient(p.x, p.y, 0, p.x, p.y, r);
-        sg.addColorStop(0, `rgba(255,90,40,${0.16 * a})`);
-        sg.addColorStop(1, 'rgba(255,90,40,0)');
-        g.fillStyle = sg;
-        g.fillRect(p.x - r, p.y - r, r * 2, r * 2);
+        g.globalAlpha = a;
+        g.drawImage(Arcade.ember, p.x - r, p.y - r, r * 2, r * 2);
+        g.globalAlpha = 1;
       } else {
         g.globalAlpha = a;
         g.fillStyle = p.color;
