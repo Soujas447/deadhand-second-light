@@ -3,6 +3,32 @@ import { Director } from './director/director';
 import { Heat } from './heat/heat';
 import { World, pickQuality } from './render/world';
 import { UI } from './ui/ui';
+import { DefaultLoadingManager } from 'three';
+
+// the loading screen in index.html: real progress from every model, texture and sky the game loads
+const boot = document.getElementById('boot');
+const bootBar = boot?.querySelector('i') as HTMLElement | null;
+const bootText = boot?.querySelector('.bs') as HTMLElement | null;
+let assetsDone = false;
+DefaultLoadingManager.onLoad = () => (assetsDone = true);
+DefaultLoadingManager.onProgress = (_url, loaded, total) => {
+  assetsDone = loaded >= total;
+  if (bootBar) bootBar.style.width = `${Math.max(4, Math.round((loaded / Math.max(1, total)) * 100))}%`;
+  if (bootText) bootText.textContent = `Loading the city · ${loaded} of ${total}`;
+};
+const hideBoot = () => {
+  if (!boot || boot.classList.contains('gone')) return;
+  boot.classList.add('gone');
+  setTimeout(() => boot.remove(), 700);
+};
+// gone when the first screen is up (HEAT's title, or any other mode's UI), and never later than 45 s
+const bootWatch = setInterval(() => {
+  if (document.querySelector('#ui .atitle, #ui > *:not(:empty)') && assetsDone) {
+    clearInterval(bootWatch);
+    hideBoot();
+  }
+}, 150);
+setTimeout(hideBoot, 45000);
 
 /**
  * Boot: WebGL2 check → world → UI → director. Owns the frame loop and a
@@ -36,6 +62,7 @@ if (!supportsWebGL2()) {
       const w = new World(canvas, pickQuality());
       world = w;
       director = classic ? new Director(w, ui) : new Arcade(w, uiRoot);
+      hideBoot(); // these modes draw their own first screen at once
     } else {
       const heat = new Heat(canvas, uiRoot);
       world = heat;

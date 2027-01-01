@@ -3,14 +3,36 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="description" content="DEADHAND: SECOND LIGHT — a three-minute cinematic psychological thriller against an adaptive AI adversary." />
+    <meta name="description" content="A police AI studies every getaway you make, predicts your exit and blocks it. Fake it out, break its line of sight, make it wrong. Free in the browser." />
+    <meta name="theme-color" content="#07070a" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="DEADHAND: HEAT · make the police AI wrong" />
+    <meta property="og:description" content="A police AI studies every getaway you make, predicts your exit and blocks it. Fake it out, break its line of sight, make it wrong. Free in the browser." />
+    <meta property="og:url" content="https://soujas447.github.io/deadhand-second-light/" />
+    <meta property="og:image" content="https://soujas447.github.io/deadhand-second-light/og.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:image" content="https://soujas447.github.io/deadhand-second-light/og.png" />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%2307070a'/%3E%3Ctext x='32' y='45' font-family='Georgia,serif' font-size='38' font-weight='700' text-anchor='middle' fill='%23e8322f'%3EH%3C/text%3E%3C/svg%3E" />
     <title>DEADHAND: SECOND LIGHT</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;600;800&family=Oswald:wght@200;300;500;700&display=swap" />
     <link rel="stylesheet" href="/src/ui/styles.css" />
+    <style>
+      /* shown before any script or stylesheet has loaded, so the page is never a black screen */
+      #boot { position: fixed; inset: 0; z-index: 99; display: flex; flex-direction: column; align-items: center; justify-content: center; background: #050507; color: #ece6da; font-family: Georgia, serif; transition: opacity 0.6s; }
+      #boot.gone { opacity: 0; pointer-events: none; }
+      #boot .bk { font-size: 12px; letter-spacing: 0.5em; color: #c9a96a; }
+      #boot .bt { font-size: clamp(56px, 12vw, 120px); letter-spacing: 0.2em; margin: 8px 0 28px 0.2em; }
+      #boot .bb { width: min(320px, 70vw); height: 2px; background: rgba(255,255,255,0.12); }
+      #boot .bb i { display: block; height: 100%; width: 4%; background: #e8322f; box-shadow: 0 0 10px #e8322f; transition: width 0.25s; }
+      #boot .bs { margin-top: 14px; font: 12px/1.4 Arial, sans-serif; letter-spacing: 0.25em; color: #8d8a84; text-transform: uppercase; }
+    </style>
   </head>
   <body>
+    <div id="boot" role="status" aria-live="polite"><div class="bk">A DEADHAND STORY</div><div class="bt">HEAT</div><div class="bb"><i></i></div><div class="bs">Loading the city</div></div>
     <canvas id="view" aria-hidden="true"></canvas>
     <div id="ui" aria-live="polite"></div>
     <noscript>DEADHAND: SECOND LIGHT requires JavaScript and WebGL2.</noscript>
