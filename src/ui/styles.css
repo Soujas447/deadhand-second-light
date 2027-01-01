@@ -855,3 +855,5 @@ body.dh-calm-lights .heat-menu .mkeys button.kb.wait { animation: none; }
 @media (max-width: 1100px) { .heat-panel .learned .lcols { grid-template-columns: 1fr; justify-items: center; } }
 .heat-panel .learned.caught { max-width: 470px; margin: 14px auto 0; text-align: center; background: rgba(6,6,9,0.86); padding: 12px 18px; border: 1px solid rgba(255,255,255,0.06); }
 .heat-panel .learned.caught .rp canvas { margin: 0 auto; }
+.heat-panel .ctip { margin-top: 12px; padding: 9px 14px; border-left: 2px solid #ffc870; background: rgba(255,200,112,0.07); font-size: 14px; color: #f4efe4; text-align: left; }
+.heat-panel .ctip b { display: block; font-family: var(--cond); font-size: 11px; letter-spacing: 0.22em; color: #ffc870; margin-bottom: 3px; }

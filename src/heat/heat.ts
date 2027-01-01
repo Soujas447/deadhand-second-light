@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { bluffRate, CONFIDENT, emptyMemory, explain, habitLines, isMemory, learn, learnFeint, planRoadblocks, predict, type Dist4, type HeatMemory } from './brain';
 import { PoliceMind } from './mind';
 import { MISS_X, callMult, escapePay } from './payout';
-import { habitTaunt, moodLine, tonightScore } from './banter';
+import { counterTip, habitTaunt, moodLine, tonightScore } from './banter';
 import { ChaseRecorder, caughtLine, drawReplay, summary, summaryLine } from './replay';
 import { CREW, mods, offer, type Crew, type CrewId, type Mods } from './crew';
 import { collideBoxes, collideCars, forwardSpeed, makeCar, speed, stepCar, type Car, type Drive } from './car';
@@ -40,6 +40,8 @@ const BANKS = ['FIRST HARBOR BANK', 'IRONGATE SAVINGS', 'LANTERN STREET TRUST', 
 /** calling your exit pays ×2 where its sealed plan gave that exit under 35%, ×1.5 where it expected you (a bet on where you were going anyway was a free ×2) */
 /** the bag grows this much per second per heat star while they chase you */
 const HOT_RATE = 120;
+/** share of the bag lost when you smash a roadblock it placed */
+const ROADBLOCK_SPILL = 0.2;
 /** a new heat star every this many seconds of chase */
 const STAR_EVERY = 20;
 
@@ -129,6 +131,8 @@ interface Run {
   copsDown: number;
   pits: number;
   smashed: number;
+  /** cash lost to roadblocks tonight */
+  spilled: number;
   nearMisses: number;
   outsmarted: number;
   baited: number;
@@ -429,7 +433,7 @@ export class Heat {
   }
 
   private freshRun(): Run {
-    return { job: 1, score: 0, bag: 0, copsDown: 0, pits: 0, smashed: 0, nearMisses: 0, outsmarted: 0, baited: 0, drifts: 0, calls: 0, hurt: { wall: 0, cop: 0, civ: 0, block: 0 }, log: [], orders: [], facts: [] };
+    return { job: 1, score: 0, bag: 0, copsDown: 0, pits: 0, smashed: 0, spilled: 0, nearMisses: 0, outsmarted: 0, baited: 0, drifts: 0, calls: 0, hurt: { wall: 0, cop: 0, civ: 0, block: 0 }, log: [], orders: [], facts: [] };
   }
 
   setResolutionScale(s: number) {
@@ -859,7 +863,12 @@ export class Heat {
         this.view.dent(this.view.player, -Math.sin(p.a), -Math.cos(p.a), 0.75);
         this.r.smashed++;
         this.view.burst(p.x, 1.2, p.z, 80, new THREE.Color(3, 1.6, 0.4), 1.5);
-        this.stunt(2000, 'SMASHED THROUGH', 'o', false);
+        // its read cost you: a roadblock it placed where you went spills a fifth of the bag
+        const spill = Math.round(this.r.bag * ROADBLOCK_SPILL);
+        this.r.bag -= spill;
+        this.r.spilled += spill;
+        this.breakChain();
+        this.slam(`SMASHED THROUGH<small>IT READ YOU · THE BAG SPILLED · −${money(spill)}</small>`, 'r');
         this.shake = 1.2;
         this.slowT = 0.4;
         this.sound.fx.boom();
@@ -1531,7 +1540,7 @@ export class Heat {
         <div class="row"><span>BAG <b>${money(bag)}</b></span><span>CHASED <b>${Math.round(this.chaseT)}s</b></span><span>MANHUNT <b>${ROMAN[this.stars]}</b></span>${outsmart ? '<span class="hot">SURPRISE EXIT <b>×1.5</b></span>' : ''}${baited ? `<span class="hot">FAKED THEM OUT <b>×${this.mods.bait}</b></span>` : ''}${calledIt ? `<span class="hot">CALLED IT <b>×${callMult(this.prior[exit]!)}</b></span>` : call !== -1 ? `<span class="cold">BET LOST · YOU CALLED THE ${EXIT_NAMES[call]} <b>×${MISS_X}</b></span>` : ''}${finished.map((o) => `<span class="hot">ORDER DONE <b>+${money(o.reward)}</b></span>`).join('')}</div>
         ${r.job < JOBS ? `<div class="garage">GARAGE · CAR <b>${hpNow}%</b> → <b>${hpNext}%</b>${hpNext < 60 ? ' · <em>DRIVE CAREFULLY: DAMAGE CARRIES OVER</em>' : ''}</div>` : ''}
         <div class="learned"><div class="lcols"><div><div class="lh">WHERE IT THOUGHT YOU'D GO</div>${bars}</div><div class="rp"><div class="lh">HOW IT READ THIS CHASE</div><canvas class="rpc" role="img" aria-label="${summaryLine(read, exit)}"></canvas></div></div>
-        <div class="lf">${verdict}</div><div class="rps">${summaryLine(read, exit)}</div>
+        <div class="lf">${verdict}</div><div class="rps">${summaryLine(read, exit)}</div>${r.job < JOBS && counterTip(this.mem) ? `<div class="ctip"><b>TO BEAT IT NEXT BANK</b>${counterTip(this.mem)}</div>` : ''}
         ${sealed.hash ? `<div class="sealv">${sealed.ok ? '✓ PLAN CHECKED' : 'PLAN'} · locked before you moved · “${sealed.text.split('|').slice(0, 2).join(' · ')}” · SHA-256 ${sealed.hash.slice(0, 12)}…${sealed.ok ? ' matches' : ''}</div>` : ''}</div>
         ${cards || `<button class="go" data-key="Enter">${r.job >= JOBS ? 'ENTER · FINISH THE NIGHT' : `ENTER · BANK ${r.job + 1} OF ${JOBS}`}</button>`}</div>`;
       this.panel.classList.add('show');
@@ -1596,7 +1605,7 @@ export class Heat {
       walls: `${pct(h.wall)}% of your damage came from walls. Brake into turns and slide with <b>${this.kl('drift')}</b>.`,
       cops: `${pct(h.cop)}% of your damage came from ramming police. A full nitro bar + tap <b>${this.kl('nitro')}</b> wrecks them for free.`,
       traffic: `${pct(h.civ)}% of your damage came from traffic. Close calls pay cash; crashes don't.`,
-      roadblocks: 'Each roadblock you smash costs 28% of your car. The guess panel shows which exits are BLOCKED.',
+      roadblocks: 'Each roadblock you smash costs 28% of your car and a fifth of the bag. The guess panel shows which exits are BLOCKED.',
     };
     return tips[this.cause] ?? (why === 'BUSTED' ? tips.stopped! : tips.walls!);
   }

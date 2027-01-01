@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { habitTaunt, moodLine, tonightScore } from '../src/heat/banter';
+import { counterTip, habitTaunt, moodLine, tonightScore } from '../src/heat/banter';
 import { emptyMemory, learn } from '../src/heat/brain';
 import { RADIO } from '../src/heat/radio';
 
@@ -31,5 +31,20 @@ describe('police banter', () => {
     for (let i = 0; i < 8; i++) learn(m, [3, 1, 0, 2], 2);
     const line = habitTaunt(m);
     expect(line === RADIO.habitExit[2] || line === RADIO.habitRepeat).toBe(true);
+  });
+});
+
+describe('counter tip', () => {
+  it('says nothing before two escapes', () => {
+    expect(counterTip(emptyMemory())).toBeNull();
+  });
+  it('names the counter to the habit it trusts most', () => {
+    const m = emptyMemory();
+    for (let i = 0; i < 6; i++) learn(m, [0, 1, 2, 3], 2);
+    expect(counterTip(m)).toMatch(/DOCKS/);
+  });
+  it('tells a habitual faker to go straight', () => {
+    const m = { ...emptyMemory(), getaways: 4, feintChances: 4, feints: 3.5 };
+    expect(counterTip(m)).toMatch(/Drive straight/);
   });
 });

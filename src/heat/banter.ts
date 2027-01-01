@@ -4,6 +4,25 @@
  */
 import { bluffRate, leadingIdea, type HeatMemory } from './brain';
 import { RADIO } from './radio';
+import { EXIT_NAMES } from './city';
+
+/**
+ * How to beat it at the next bank: the counter to the idea it trusts most, in one
+ * plain sentence. Only once that idea has real weight (the same file the police use).
+ */
+export function counterTip(m: HeatMemory): string | null {
+  if (m.getaways < 2) return null;
+  const lead = leadingIdea(m);
+  const fav = m.exits.indexOf(Math.max(...m.exits));
+  const b = bluffRate(m);
+  if ((m.feintChances ?? 0) >= 2.5 && b >= 0.5) return 'It expects you to fake now. Drive straight for the exit you want: that is the one move it will not believe.';
+  if (lead === 1) return `It bets on your favourite, the ${EXIT_NAMES[fav]}. Drive toward the ${EXIT_NAMES[fav]} until it sends a car there, then take another exit.`;
+  const last = m.last;
+  if (lead === 2 && last !== -1) return `It expects you to repeat the ${EXIT_NAMES[last]}. Any other exit surprises it, and a fake toward the ${EXIT_NAMES[last]} pulls its car there.`;
+  if (lead === 3) return m.ranks.indexOf(Math.max(...m.ranks)) === 0 ? 'It expects the exit nearest the bank. Go the long way round.' : 'It has learned how far from the bank you like to run. Pick a different distance.';
+  if (lead === 4) return 'It has spotted the order you take exits in. Break the pattern this bank.';
+  return null;
+}
 
 /** One chase tonight: the exit you took (-1 if caught) and the sealed prediction. */
 export interface ChaseLog { exit: number; prior: readonly number[] }

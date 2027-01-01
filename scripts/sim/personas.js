@@ -95,11 +95,15 @@ for (let i = FROM; i < TO; i++) {
       const fake = pr() < P.fake ? (real + 1 + Math.floor(pr() * 3)) % 4 : -1;
       if (P.call && pr() < P.call && H.callOpen) H.called = real;
       const prior = [...H.prior];
+      const called = H.called;
+      const before = H.r.score;
       const c = chase(real, fake);
-      if (H.blocked.includes(c.exit)) H.player.hp = Math.max(1, H.player.hp - 28);
+      // a roadblock on the exit it took: the game's own costs (28% car, a fifth of the bag)
+      if (H.blocked.includes(c.exit)) { H.player.hp = Math.max(1, H.player.hp - 28); H.r.bag = Math.round(H.r.bag * 0.8); }
+      const hp = Math.round(H.player.hp);
       try { H.escape(c.exit); } catch (e) { night.errors.push('escape ' + String(e).slice(0, 80)); }
       driving = false;
-      night.jobs.push({ job: j, real, fake, exit: c.exit, said: prior.indexOf(Math.max(...prior)), top: +Math.max(...prior).toFixed(2), pExit: +prior[c.exit].toFixed(2), t: Math.round(c.t), ev: c.events, blocked: [...H.blocked], fact: H.r.facts.at(-1) });
+      night.jobs.push({ job: j, real, fake, exit: c.exit, said: prior.indexOf(Math.max(...prior)), top: +Math.max(...prior).toFixed(2), pExit: +prior[c.exit].toFixed(2), t: Math.round(c.t), ev: c.events, called, paid: H.r.score - before, hp, sent: [...(H.sent ?? [])], blocked: [...H.blocked], fact: H.r.facts.at(-1) });
       // hire the persona's pick (the autopilot presses Enter on the focused card)
       await until(() => !!document.querySelector('.heat-panel.show .hjob'), 8000);
       const cards = [...document.querySelectorAll('.heat-panel.show [data-pick]')];
