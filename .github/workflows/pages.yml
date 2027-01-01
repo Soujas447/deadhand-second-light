@@ -40,3 +40,26 @@ jobs:
     steps:
       - id: deployment
         uses: actions/deploy-pages@v4
+  # After each deploy: prove the live site serves THIS commit and its key files, or fail the run (red on GitHub).
+  verify:
+    needs: deploy
+    runs-on: ubuntu-latest
+    steps:
+      - name: Live site serves this build
+        env:
+          URL: https://soujas447.github.io/deadhand-second-light/
+        run: |
+          sha=${GITHUB_SHA::7}
+          for i in $(seq 1 18); do
+            js=$(curl -fsS "${URL}?v=${GITHUB_RUN_ID}-$i" | grep -oE 'assets/index-[^"]+\.js' | head -1) || true
+            if [ -n "$js" ] && curl -fsS "${URL}${js}" | grep -q "$sha"; then
+              echo "live: $js has build $sha"
+              curl -fsS -o /dev/null "${URL}og.png"
+              curl -fsS -o /dev/null "${URL}models/goblin.glb"
+              code=$(curl -s -o /dev/null -w '%{http_code}' "${URL}no-such-page")
+              grep -q "WRONG TURN" <(curl -s "${URL}no-such-page") && echo "404 page ok ($code)"
+              exit 0
+            fi
+            echo "waiting for the CDN ($i)"; sleep 10
+          done
+          echo "live site is not serving $sha"; exit 1

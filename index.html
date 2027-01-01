@@ -37,5 +37,12 @@
     <div id="ui" aria-live="polite"></div>
     <noscript>DEADHAND: SECOND LIGHT requires JavaScript and WebGL2.</noscript>
     <script type="module" src="/src/main.ts"></script>
+    <script>
+      setTimeout(function () {
+        if (window.__booted) return;
+        var s = document.querySelector('#boot .bs');
+        if (s) s.innerHTML = 'Still starting. On a slow connection, give it a moment.<br>If nothing happens, open it in a current Chrome, Edge, Firefox or Safari on a computer.';
+      }, 45000);
+    </script>
   </body>
 </html>

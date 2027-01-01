@@ -5,6 +5,11 @@ import { World, pickQuality } from './render/world';
 import { UI } from './ui/ui';
 import { DefaultLoadingManager } from 'three';
 
+declare const __BUILD__: string;
+(window as unknown as { __booted: boolean }).__booted = true;
+document.documentElement.dataset.build = __BUILD__;
+console.info(`[deadhand] build ${__BUILD__}`);
+
 // the loading screen in index.html: real progress from every model, texture and sky the game loads
 const boot = document.getElementById('boot');
 const bootBar = boot?.querySelector('i') as HTMLElement | null;
