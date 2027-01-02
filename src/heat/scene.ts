@@ -241,9 +241,8 @@ export class HeatScene {
     this.heli = h.g;
     this.rotor = h.rotor;
     this.heliSpot = new THREE.SpotLight(0xe8f0ff, 1600, 160, 0.16, 0.5, 1.2);
-    this.heliSpot.position.set(0, -1.2, 0.6);
-    this.heli.add(this.heliSpot);
-    sc.add(this.heliSpot.target);
+    // in the scene, not on the helicopter: hiding a light changes the light count, and that recompiles every shader in one frame
+    sc.add(this.heliSpot, this.heliSpot.target);
     const coneGeo = new THREE.CylinderGeometry(0.15, 1, 1, 28, 1, true);
     coneGeo.translate(0, -0.5, 0);
     // volumetric beam: soft at the edges, fading out toward the ground, so it never shows a hard rim
@@ -1869,6 +1868,9 @@ export class HeatScene {
     const g = this.player.group;
     for (const ch of g.children) if (ch.userData.body) ch.visible = false;
     g.add(hero);
+    this.heroGroup = hero;
+    for (const cm of this.selves) this.scene.remove(cm.group);
+    this.selves = [];
     this.player.wheels = wheels;
     this.heroModel = model;
     this.heroPaint = mats.clearcoat as THREE.MeshPhysicalMaterial;
@@ -1896,6 +1898,35 @@ export class HeatScene {
     }
     return this.chase[i]!;
   }
+  /** THE CROWD: cars exactly like yours (the same model and paint, so only the camera tells you apart) */
+  private selves: CarMesh[] = [];
+  selfMesh(i: number): CarMesh {
+    while (this.selves.length <= i) {
+      const cm = this.makeCar(0x8a0f1c, 'player');
+      cm.flame!.visible = false;
+      if (this.heroGroup) {
+        for (const ch of cm.group.children) if (ch.userData.body) ch.visible = false;
+        cm.group.add(this.heroGroup.clone(true));
+        cm.wheels = [];
+      }
+      this.scene.add(cm.group);
+      this.selves.push(cm);
+    }
+    return this.selves[i]!;
+  }
+  /** Draw the crowd's cars once while nothing is happening, so their first real frame does not stall. */
+  warmSelves(n: number) {
+    for (let i = 0; i < n; i++) {
+      const g = this.selfMesh(i).group;
+      g.visible = true;
+      g.position.set(this.player.group.position.x, -40, this.player.group.position.z);
+      g.traverse((o) => (o.frustumCulled = false));
+    }
+  }
+  hideSelves(from = 0) {
+    for (let i = from; i < this.selves.length; i++) this.selves[i]!.group.visible = false;
+  }
+  private heroGroup: THREE.Group | null = null;
   hideCops(from: number) {
     for (let i = from; i < this.chase.length; i++) this.chase[i]!.group.visible = false;
   }
@@ -2770,6 +2801,7 @@ export class HeatScene {
     const L = dir.length();
     dir.normalize();
     this.heliCone.position.copy(from);
+    this.heliSpot.position.copy(from);
     this.heliCone.quaternion.setFromUnitVectors(new THREE.Vector3(0, -1, 0), dir);
     const R = Math.tan(0.16) * L;
     this.heliCone.scale.set(R, L, R);

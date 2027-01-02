@@ -118,7 +118,8 @@ export class MirrorRound {
     const l = this.legs[0]!;
     this.twin.goal = { x: l.x, z: l.z };
     const ahead: [number, number] = dir ? [Math.floor(c.x / S) + (dir > 0 ? 1 : 0), Math.round(c.z / S)] : this.twin.wp;
-    this.twin.prev = [-1, -1];
+    // it remembers the street it came from: a U-turn in a narrow street left it grinding on a wall
+    if (dir) this.twin.prev = [-1, -1];
     this.twin.wp = ahead;
   }
 

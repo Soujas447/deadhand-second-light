@@ -891,3 +891,27 @@ body.dh-calm-lights .heat-menu .mkeys button.kb.wait { animation: none; }
 .touch .heat-hud .h-mir.run { top: 72px; }
 .heat-panel .darep .mres { font-size: clamp(26px, 4vw, 48px); }
 .heat-hud.free .h-score, .heat-hud.free .h-crew { display: none; }
+
+/* THE CROWD: every you on the road at once */
+.heat-hud .h-crowd { display: none; position: absolute; right: 20px; top: 46%; transform: translateY(-50%); width: 310px; padding: 14px 16px; background: linear-gradient(90deg, rgba(5,6,8,0.35), rgba(5,6,8,0.8) 30%); border-right: 2px solid #ffc870; font-family: var(--cond); text-shadow: 0 1px 6px #000; }
+.heat-hud.crowd.chase .h-crowd { display: block; }
+.heat-hud.crowd .h-read, .heat-hud.crowd .h-vis, .heat-hud.crowd .h-seal, .heat-hud.crowd .h-orders, .heat-hud.crowd .h-tally { display: none; }
+.heat-hud .h-crowd.wanted { border-color: #ff3a4a; }
+.heat-hud .h-crowd .ck { margin-bottom: 9px; font-size: 13px; letter-spacing: 0.12em; color: #ffc870; }
+.heat-hud .h-crowd .ck i { float: right; font-style: normal; font-size: 10.5px; line-height: 19px; letter-spacing: 0.04em; color: #c9c2b3; }
+.heat-hud .h-crowd .cr { display: grid; grid-template-columns: 138px 1fr 48px; gap: 8px; align-items: center; margin: 5px 0; font-size: 12px; letter-spacing: 0.05em; color: #c9c2b3; }
+.heat-hud .h-crowd .cr i { height: 3px; background: rgba(233,227,214,0.16); }
+.heat-hud .h-crowd .cr u { display: block; height: 100%; background: #c9c2b3; }
+.heat-hud .h-crowd .cr b { text-align: right; font-weight: 400; }
+.heat-hud .h-crowd .cr.me { color: #fff; font-size: 14px; }
+.heat-hud .h-crowd .cr.top { color: #ff6a72; }
+.heat-hud .h-crowd .cr.top u { background: #ff3a4a; }
+.heat-hud .h-crowd .cr.out { opacity: 0.45; }
+.heat-hud .h-crowd .cw { margin-top: 11px; font-size: 14px; font-weight: 600; letter-spacing: 0.08em; color: #9fe8b0; }
+.heat-hud .h-crowd.wanted .cw { color: #ff6a72; }
+.heat-hud .h-crowd .cn { margin-top: 6px; font-size: 11px; line-height: 1.4; letter-spacing: 0.05em; color: #c9c2b3; }
+.touch .heat-hud .h-crowd { top: 48px; right: 12px; transform: none; width: 224px; padding: 4px 10px; }
+.touch .heat-hud .h-crowd .cr:not(.me):not(.top), .touch .heat-hud .h-crowd .cn, .touch .heat-hud .h-crowd .ck { display: none; }
+.touch .heat-hud .h-crowd .cr { margin: 2px 0; white-space: nowrap; }
+.touch .heat-hud .h-crowd .cw { margin-top: 3px; font-size: 11px; line-height: 1.25; }
+.touch .heat-hud .h-crowd .cr { grid-template-columns: 110px 1fr 36px; }

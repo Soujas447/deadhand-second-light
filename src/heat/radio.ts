@@ -52,6 +52,11 @@ export const RADIO = {
   mirrorIn: 'Tonight I drive. I will run the way you run. Stop me, if you know yourself.',
   mirrorCaught: 'You arrested your own habit. I have lost that part of you.',
   mirrorOut: 'I got away as you. I know you better than you do.',
+  /** THE CROWD: every getaway you drove is on the road at once */
+  crowdIn: 'Every you I have on file is on the road tonight. One of them is real. I will find it.',
+  crowdWrong: 'Wrong one. That was only a memory of you.',
+  crowdFound: 'There. That one does not drive like you. So that one is you.',
+  crowdOut: 'Which one got away? Which one was it?',
   escDoubleBluff: 'You went where you were looking. I expected a lie.',
 } as const;
 

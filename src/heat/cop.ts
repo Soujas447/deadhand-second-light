@@ -87,7 +87,14 @@ function nextNode(cop: Cop, ti: number, tj: number): [number, number] {
     if (di) opts.push([ci + di, cj]);
   }
   const ok = opts.filter(([i, j]) => !(i === cop.prev[0] && j === cop.prev[1]) && i >= 0 && j >= 0 && i <= G && j <= G);
-  return ok[0] ?? opts[0] ?? [ci, cj];
+  if (ok[0]) return ok[0];
+  if (cop.goal && opts[0]) {
+    // the only way there is straight back: go round the block, a U-turn in a street ends on a wall
+    const side: [number, number][] = opts[0][0] === ci ? [[ci + 1, cj], [ci - 1, cj]] : [[ci, cj + 1], [ci, cj - 1]];
+    const mid = (n: [number, number]) => Math.hypot(n[0] - G / 2, n[1] - G / 2);
+    return side.filter(([i, j]) => i >= 0 && j >= 0 && i <= G && j <= G).sort((p, q) => mid(p) - mid(q))[0] ?? opts[0];
+  }
+  return opts[0] ?? [ci, cj];
 }
 
 /**

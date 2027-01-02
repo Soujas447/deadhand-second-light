@@ -25,6 +25,9 @@ export interface MapState {
   odds?: readonly number[] | null;
   /** THE MIRROR: the car that drives as you */
   twin?: Pos | null;
+  /** THE CROWD: the roads you have driven, the other yous, and which one the police are after */
+  roads?: readonly (readonly number[])[];
+  selves?: readonly (Pos & { prime: boolean })[];
 }
 
 const diamond = (g: CanvasRenderingContext2D, x: number, y: number, r: number) => {
@@ -53,6 +56,13 @@ export function drawMap(cv: HTMLCanvasElement, s: MapState) {
   g.fillRect(X(0), X(0), SIZE * sc, SIZE * sc);
   g.fillStyle = 'rgba(12,14,18,0.96)';
   for (const b of (blockCache ??= blocks())) g.fillRect(X(b.x0), X(b.z0), (b.x1 - b.x0) * sc, (b.z1 - b.z0) * sc);
+  for (const r of s.roads ?? []) {
+    g.strokeStyle = 'rgba(255,200,112,0.55)';
+    g.lineWidth = 3;
+    g.beginPath();
+    for (let i = 0; i < r.length; i += 4) g.lineTo(X(r[i]!), X(r[i + 1]!));
+    g.stroke();
+  }
   const odds = s.phase === 'chase' && s.odds ? s.odds : null;
   // its favourite is marked only when it really leads (a 25/25/25/25 guess has none)
   const top = odds ? Math.max(...odds) : 0;
@@ -108,6 +118,12 @@ export function drawMap(cv: HTMLCanvasElement, s: MapState) {
       g.lineWidth = 1.2;
       g.stroke();
     }
+  }
+  for (const o of s.selves ?? []) {
+    g.fillStyle = o.prime ? '#ff3a4a' : '#ffffff';
+    g.beginPath();
+    g.arc(X(o.x), X(o.z), o.prime ? 4.5 : 3.2, 0, Math.PI * 2);
+    g.fill();
   }
   if (s.twin) {
     g.fillStyle = '#ffc870';
