@@ -3,11 +3,15 @@ import type { HeatMemory } from './brain';
 import { MirrorRound, planTwin } from './mirror';
 
 /**
- * THE CROWD. Bank 4: every getaway you have really driven is on the road again, at once, in a car
+ * THE CROWD. Bank 3: every getaway you have really driven is on the road again, at once, in a car
  * exactly like yours. The police know one of them is you, and not which. The rule of the night turns over:
  * until now a habit got you caught, and now your habits are your disguise. Drive roads you have driven,
  * the way you drove them, close to another you, and you are one more memory. Race, slide, crash or take a
  * street you never took, and you are the one that is real.
+ *
+ * THE LIGHT. A recording cannot react, so the police test for that: every few seconds the helicopter puts its
+ * light on you. Brake, use nitro, slide or crash in it and they know. Hold your line and they believe you, for a
+ * payment that grows each time while the tests get longer and closer together. So: leave now, or stay for one more?
  *
  * The other cars are recordings of your own escapes (Recorder). If there are too few, the rest are drives
  * the police model makes up from your file, and the screen says so. No rendering here.
@@ -95,6 +99,7 @@ export interface YouNow {
   speed: number;
   nitro: boolean;
   sliding: boolean;
+  braking: boolean;
   /** you hit something this step */
   crashed: boolean;
 }
@@ -102,6 +107,12 @@ export interface YouNow {
 const FAMILIAR = 15; // metres from a road you drove
 const CLOSE = 24; // metres at which two of you blur together
 const ARREST = 1.5;
+const COMING = 1.8; // seconds of warning before the light is on you
+/** Seconds the light stays, and seconds until the next one, after you have held your line n times. */
+export const lightLen = (n: number) => Math.min(5, 2.4 + n * 0.45);
+export const lightGap = (n: number) => Math.max(4, 7 - n * 0.6);
+/** What holding your line for the nth time pays. */
+export const heldPay = (n: number) => Math.min(10000, 2500 * n);
 const AGAIN = 6; // seconds before a self that got away sets off again
 
 export class Crowd {
@@ -117,6 +128,13 @@ export class Crowd {
   close = false;
   wrong = 0;
   t = 0;
+  light: '' | 'coming' | 'on' = '';
+  /** seconds left of this state of the light */
+  lightT = 6;
+  /** times you held your line in the light */
+  held = 0;
+  /** what the light did in this step */
+  event: '' | 'coming' | 'held' | 'flinched' = '';
 
   constructor(routes: readonly Route[], mem: HeatMemory, bank: { x: number; z: number }, solid: readonly Box[], rng: () => number) {
     const real = [...routes].reverse().slice(0, 4);
@@ -177,6 +195,7 @@ export class Crowd {
     this.heat += (up || (this.close ? -0.8 : 0.14)) * dt;
     this.heat = Math.max(-0.6, Math.min(3, this.heat));
     this.why = why.sort((a, b) => b[0] - a[0])[0]?.[1] ?? (this.close ? 'BLENDING IN' : 'ALONE · GET NEAR ANOTHER YOU');
+    this.shine(dt, you);
     this.judge();
     const s = this.selves[this.prime];
     if (s) {
@@ -190,6 +209,42 @@ export class Crowd {
       }
     }
     return null;
+  }
+
+  private shine(dt: number, you: YouNow) {
+    this.event = '';
+    if (!this.left) {
+      this.light = '';
+      return;
+    }
+    this.lightT -= dt;
+    if (this.light === 'on') {
+      const flinch = you.braking ? 'YOU BRAKED' : you.nitro ? 'YOU USED NITRO' : you.sliding ? 'YOU SLID' : you.crashed ? 'YOU CRASHED' : you.speed < 8 ? 'YOU STOPPED' : '';
+      if (flinch) {
+        this.heat = Math.max(1.7, this.heat + 0.8);
+        this.prime = -1;
+        this.why = flinch;
+        this.event = 'flinched';
+      } else if (this.lightT <= 0) {
+        this.held++;
+        this.heat = -0.6;
+        this.event = 'held';
+        // the next best suspect takes the blame
+        const o = this.selves.filter((s) => s.state === 'driving').sort((a, b) => b.heat - a.heat)[0];
+        if (o) o.heat = Math.min(1.6, o.heat + 0.9);
+      } else return;
+      this.light = '';
+      this.lightT = lightGap(this.held);
+    } else if (this.lightT <= 0) {
+      if (this.light === 'coming') {
+        this.light = 'on';
+        this.lightT = lightLen(this.held);
+      } else if (!atGate(you.x, you.z)) {
+        this.light = 'coming';
+        this.lightT = COMING;
+        this.event = 'coming';
+      }
+    }
   }
 
   private drive(s: Self, i: number, dt: number) {

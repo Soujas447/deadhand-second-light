@@ -12,7 +12,7 @@ The main mode is **DEADHAND: HEAT**. You rob five banks in one night. After each
 
 ### The Mirror: catch yourself
 
-Two banks into the night, the game turns round. **The police AI takes your car and makes your getaway, driven only by its file on you**: your favourite exits, your patterns, your fakes. Now you are the police. You get one roadblock and one question: *where would you run?*
+One bank into the night, the game turns round. **The police AI takes your car and makes your getaway, driven only by its file on you**: your favourite exits, your patterns, your fakes. Now you are the police. You get one roadblock and one question: *where would you run?*
 
 - Your twin's exit, its fake and its reason come from the same file and the same functions the police use against you ([src/heat/mirror.ts](src/heat/mirror.ts)). Nothing is scripted, and the result screen shows the odds and the evidence it used.
 - **Catch it and you arrest that habit.** The police file really loses what it knew about that exit, so the next banks read you worse there. Predict yourself (your roadblock is at its exit) for $20,000, or stop it by hand for $10,000. If it gets away, the habit stays in your file.
@@ -24,14 +24,15 @@ Measured with SIMULATED players (`npx tsx scripts/mirror-eval.ts`): with the pur
 
 ### The Crowd: hide among yourselves
 
-Bank 4. **Your own past getaways are on the road with you, all at once, in cars identical to yours.** The police know one of the eight is real, and not which. The rule of the night turns over: until now a habit got you caught, and now your habits are your disguise.
+Bank 3. **Your own past getaways are on the road with you, all at once, in cars identical to yours.** The police know one of the eight is real, and not which. The rule of the night turns over: until now a habit got you caught, and now your habits are your disguise.
 
 - The game records every getaway you drive. Up to four of those recordings come back, street by street, and the screen says which cars are *your drives* and which are *its guesses* (made up by the police model from your file to fill the seven places) ([src/heat/crowd.ts](src/heat/crowd.ts)).
 - **Act like your past self.** Take streets you have taken (gold on the map), stay close to another you, and you blur in. Nitro, sliding, crashing, stopping or a street you never drove makes you stand out. The panel shows how likely the police think it is that each car is the real one, and why.
+- **The light.** A recording cannot react, so the police test for that. Every few seconds the helicopter puts its light on you, with a warning first. Brake, use nitro, slide, crash or stop in it and they know. Hold your line and they believe you: $2,500, then $5,000, up to $10,000 a time, while the tests get longer and closer together and more police arrive. Leave now, or stay for one more? You lose the bag if they catch you.
 - They chase whoever they suspect most. While that is you, all four gates are shut. While it is another you, the gates are open, and **every wrong arrest pays you $5,000**. Arrest all seven and they think they have you.
 - The drive you just made joins the crowd next time. After three recorded getaways you can play it straight from the title (**H**).
 
-Measured with SIMULATED players (`npx tsx scripts/crowd-eval.ts`, 50 drives each): following an old route calmly reached an open gate 94% of the time, a new route driven just as calmly 8%, and nitro all the way 0% on either. No real players have been measured yet, and for someone who copies an old drive carefully it may turn out too easy.
+Measured with SIMULATED players (`npx tsx scripts/crowd-eval.ts`, 50 drives each): on an old route, a driver who keeps braking for corners in the light reached an open gate 56% of the time, one who holds half of the lights 86%, and one who never flinches 98%. A calm driver on a new route got 20%, and nitro all the way 0%. Before the light was added, copying an old route was enough on its own (94%). No real players have been measured yet.
 
 **How a bank job works:**
 
@@ -67,7 +68,7 @@ Measured with SIMULATED players (`npx tsx scripts/crowd-eval.ts`, 50 drives each
 - **Screen readers, part 2.** Screens that have faded out and the hidden HUD are removed from what screen readers see, and menus take keyboard focus when they open and give it back when they close.
 - **Colour-blind check.** We simulated deuteranopia and protanopia on real screenshots. Key information never relies on colour alone: the prediction has names and percentages, and the seen/hidden status has words and an icon. Police on the minimap were hard to see, so they are now outlined diamonds that stand out by shape and brightness (and stop blinking with calm lights). Big red messages use a brighter red on a dark band.
 
-**The voice.** The police AI talks on a filtered radio: 60 lines pre-rendered with ElevenLabs. Its mood follows the night's real score: smug while it keeps reading you (*"Three for three. I know this route better than you do."*), rattled when it never does (*"Three banks and I still cannot read you. Rewriting your file."*). It names your habits (*"You always run for the Docks."*), calls your bluff (*"That run at the Tunnel is a fake. I have seen it before."*), reacts when you fool it (*"Not the Docks... Recalculating. All units, turn around!"*) and calls the bust.
+**The voice.** The police AI talks on a filtered radio: 62 lines pre-rendered with ElevenLabs. Its mood follows the night's real score: smug while it keeps reading you (*"Three for three. I know this route better than you do."*), rattled when it never does (*"Three banks and I still cannot read you. Rewriting your file."*). It names your habits (*"You always run for the Docks."*), calls your bluff (*"That run at the Tunnel is a fake. I have seen it before."*), reacts when you fool it (*"Not the Docks... Recalculating. All units, turn around!"*) and calls the bust.
 
 **Daily heist.** Press **D** on the title screen: the same city for everyone that day, against a police AI with a fresh file, so scores can be compared. It never touches your own police file.
 
@@ -96,7 +97,7 @@ Built for the **Starfield Labs Ultimate AI Game Hackathon** (deadline 31 Jan 202
 | Where | Tool / model | What it did |
 |---|---|---|
 | Pipeline: engineering | **Claude Code** (Claude Opus 5.5 and 5.6) | Designed and wrote the game logic, police AI, renderer, shaders, audio, UI, tests, simulation harness and docs, and iterated on visuals by inspecting rendered screenshots. |
-| Pipeline: voice | **ElevenLabs** text-to-speech (`scripts/render-voice.ts`) | Pre-rendered every line the game can say: **60 police-radio lines for HEAT** (46 on 28 Dec, 7 mood lines on 30 Dec 2026, 3 for The Mirror and 4 for The Crowd on 2 Jan 2027, `--heat`) and **292 lines for the classic duel** (23 Dec 2026). Voice *River*, model `eleven_v4_turbo`, about 8,000 credits in total. Judges hear it with no key and no calls to ElevenLabs. |
+| Pipeline: voice | **ElevenLabs** text-to-speech (`scripts/render-voice.ts`) | Pre-rendered every line the game can say: **62 police-radio lines for HEAT** (46 on 28 Dec, 7 mood lines on 30 Dec 2026, 3 for The Mirror and 6 for The Crowd on 2 Jan 2027, `--heat`) and **292 lines for the classic duel** (23 Dec 2026). Voice *River*, model `eleven_v4_turbo`, about 8,000 credits in total. Judges hear it with no key and no calls to ElevenLabs. |
 | In the game: the police AI (HEAT) | Original probabilistic model, no runtime LLM (`src/heat/brain.ts`) | Before each chase it weighs five ideas about you (unpredictable, favourite exit, same as last time, nearest exit, a pattern), each scored by how well it predicted you before it saw the answer. It blocks the most likely exits, seals that plan with SHA-256, then reads the direction you drive and sends units live. A second level of reasoning models **bluffing**: it remembers which exit you seemed to head for and which one you really took, learns how often you fake and where you double back to, and once you look committed it weighs "this is a fake" by that rate (it can call your bluff on screen and on the radio, and a double bluff beats it). Before each bank it shows its file on you: the idea it trusts most, the evidence in plain words, where it leans for this bank, and your bluff rate. After every escape a **replay of its mind** (`src/heat/replay.ts`) shows your route coloured by the exit it believed you were heading for at each moment, its odds for all four exits over the chase (with the moment it sent a car, called your bluff or bit), and one plain sentence: how long its best guess was right, how often it changed its mind, and its surest moment. The end screen shows how it read you, bank by bank. All live decisions live in `src/heat/mind.ts`, which has no graphics or sound in it and is tested headless. Units only know what they can see (line of sight). When they lose you, the AI's prediction decides where they search. Its memory is kept between visits (localStorage). |
 | In the game: the adversary (classic) | Original probabilistic AI, no runtime LLM (`src/ai/`) | A 6-model Bayesian belief system, an expected-utility strategy and dialogue built from what you actually did. Details below. |
 
@@ -273,7 +274,7 @@ Libraries: three.js (MIT), Vite, TypeScript, Vitest and tsx. Assets: the CC0 tex
 ## Tests
 
 ```bash
-npm test          # 188 tests: HEAT police brain and scoring, The Mirror, The Crowd, streak and dare links, classic rules, fairness, beliefs, determinism, adaptation, ladder, daily, orders, rivalry
+npm test          # 191 tests: HEAT police brain and scoring, The Mirror, The Crowd, streak and dare links, classic rules, fairness, beliefs, determinism, adaptation, ladder, daily, orders, rivalry
 npm run typecheck
 npx tsx scripts/heat-eval.ts   # regenerates docs/HEAT_EVAL.md
 npx tsx scripts/bluff-eval.ts  # regenerates docs/bluff-eval.md

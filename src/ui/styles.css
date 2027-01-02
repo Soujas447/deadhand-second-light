@@ -915,3 +915,11 @@ body.dh-calm-lights .heat-menu .mkeys button.kb.wait { animation: none; }
 .touch .heat-hud .h-crowd .cr { margin: 2px 0; white-space: nowrap; }
 .touch .heat-hud .h-crowd .cw { margin-top: 3px; font-size: 11px; line-height: 1.25; }
 .touch .heat-hud .h-crowd .cr { grid-template-columns: 110px 1fr 36px; }
+
+/* the light test in THE CROWD */
+.heat-hud .h-obj.light { white-space: nowrap; bottom: 34%; font-size: 24px; font-weight: 700; letter-spacing: 0.25em; color: #fff; text-shadow: 0 0 22px rgba(200,225,255,0.9), 0 1px 3px #000; }
+.touch .heat-hud .h-obj.light { font-size: 16px; bottom: 30%; }
+/* one obvious way in */
+.heat-panel .atitle .gos .go:not(.sec) { animation: none; opacity: 1; background: #f0c67c; border-color: #f0c67c; color: #0b0a09; font-weight: 700; padding-left: 46px; padding-right: 46px; }
+.heat-panel .atitle .gos .go:not(.sec) kbd { color: #0b0a09; border-color: rgba(11,10,9,0.5); }
+.heat-panel .atitle .gos .go.sec { animation: none; opacity: 0.85; }

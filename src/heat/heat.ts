@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { bluffRate, CONFIDENT, emptyMemory, explain, habitLines, isMemory, learn, learnFeint, planRoadblocks, predict, type Dist4, type HeatMemory } from './brain';
 import { PoliceMind } from './mind';
 import { DARE_ROUNDS, dareHash, readDare } from './dare';
-import { CROWD_SIZE, Crowd, Recorder, atGate, isRoutes, keepRoute, type Route } from './crowd';
+import { CROWD_SIZE, Crowd, heldPay, Recorder, atGate, isRoutes, keepRoute, type Route } from './crowd';
 import { PAINTS, READS_FROM, cyclePaint, earned, isStreakSave, nextPaint, type StreakSave } from './streak';
 import { MirrorRound, arrestHabit, mirrorLine, planTwin } from './mirror';
 import { MISS_X, callMult, escapePay } from './payout';
@@ -51,13 +51,15 @@ const ROADBLOCK_SPILL = 0.2;
 /** THE MIRROR: cash for catching your twin with your roadblock (you predicted yourself) or by hand */
 const MIRROR_PAY = { roadblock: 20000, rammed: 10000 };
 /** it comes before this bank, when the file holds at least this many escapes */
-const MIRROR_BANK = 3;
+const MIRROR_BANK = 2;
 /** THE CROWD is this bank; each car the police stop by mistake adds this to your bag */
-const CROWD_BANK = 4;
+const CROWD_BANK = 3;
 const CROWD_WRONG = 5000;
 /** drives on file before it can be played from the title */
 const CROWD_FILE = 3;
 const MIRROR_FILE = 2;
+/** the biggest bag taken out of the crowd */
+const CROWD_KEY = 'deadhand.heat.crowd';
 /** a new heat star every this many seconds of chase */
 const STAR_EVERY = 20;
 
@@ -339,6 +341,7 @@ export class Heat {
   private crowdGate = false;
   private crowdT = 0;
   private crashed = false;
+  private braking = false;
   /** the crowd on its own, started from the title */
   private solo = false;
   private streak = { n: 0, blocks: [] as (Exit | -1)[] };
@@ -537,9 +540,9 @@ export class Heat {
     const dailyBest = db.day === dayNo() && db.best > 0 ? `<div class="ab">DAILY HEIST #${dayNo()} · YOUR BEST TODAY <b>${money(db.best)}</b></div>` : '';
     this.panel.innerHTML = `<div class="atitle cine"><div class="ak">A DEADHAND STORY</div><h1>HEAT</h1>
       <p class="tag">First it learns you. Then it becomes you.<br><b>Then every car on the road is you.</b></p>
-      <div class="rules"><div><b>1 · ROB</b><span>Follow the arrow to a bank. The alarm goes off.</span></div><div><b>2 · IT PREDICTS</b><span>The AI names the exit it thinks you will take and blocks it. Its guess is live on your screen. It learns your habits, run after run.</span></div><div><b>3 · MAKE IT WRONG</b><span>Head for one exit until it commits, then escape by another. Break its line of sight and it has to guess.</span></div></div>
-      <div class="small">Bet on your exit with 1–4 when the alarm sounds: ×2 where the AI does not expect you, ×1.5 where it does, but leave by another exit and you lose a quarter of the bag. The longer they chase, the bigger the bag. 5 banks make a night. Get caught once and you get a second chance. Twice and the night is over. Before bank 3 comes THE MIRROR: the AI drives as you, and you hunt it. Bank 4 is THE CROWD: every getaway you drove is on the road at once, and you hide among yourselves.</div>
-      <div class="keys"><span>${[this.kl('up'), this.kl('left'), this.kl('down'), this.kl('right')].join(' ')}</span><span>${this.kl('drift')}</span><span>${this.kl('nitro')}</span><span>${this.kl('ghost')}</span></div><div class="small">drive · drift · nitro (full bar: tap for a shockwave) · GHOST: drive through anything for 3 s, once per job · R reset · M mute · ESC pause · controllers work too</div>
+      <div class="rules"><div><b>1 · IT LEARNS YOU</b><span>Rob the bank, then leave the city. The AI blocks the exit it expects. Take another.</span></div><div><b>2 · IT BECOMES YOU</b><span>It drives your car the way you drive. Predict yourself to catch it.</span></div><div><b>3 · THEY ARE ALL YOU</b><span>Your old getaways fill the road. Hide among them, and do not flinch.</span></div></div>
+      <div class="small">5 banks a night · caught twice and it is over</div>
+      <div class="keys"><span>${[this.kl('up'), this.kl('left'), this.kl('down'), this.kl('right')].join(' ')}</span><span>${this.kl('drift')}</span><span>${this.kl('nitro')}</span><span>${this.kl('ghost')}</span></div><div class="small">drive · drift · nitro · ghost: through anything for 3 s</div>
       ${studied}${dailyBest}<div class="gos"><button class="go" data-key="Enter">PLAY <kbd>ENTER</kbd></button>${canMirror ? '<button class="go sec mir" data-key="KeyC">CATCH YOURSELF <kbd>C</kbd></button>' : ''}${canCrowd ? '<button class="go sec mir" data-key="KeyH">HIDE AMONG YOURSELVES <kbd>H</kbd></button>' : ''}<button class="go sec" data-key="KeyD">DAILY HEIST #${dayNo()} <kbd>D</kbd></button><button class="go sec" data-act="settings">SETTINGS <kbd>O</kbd></button>${canMirror ? '<button class="go sec" data-act="dare">DARE A FRIEND <kbd>F</kbd></button>' : ''}${earned(this.streakSave.best).length > 1 ? `<button class="go sec" data-key="KeyV">PAINT · ${PAINTS[this.streakSave.paint]!.name} <kbd>V</kbd></button>` : ''}</div>
       ${canMirror ? `<div class="ab">CATCH YOURSELF · BEST STREAK <b>${this.streakSave.best}</b>${np ? `<span class="sep">·</span>STREAK OF <b>${np.need}</b> EARNS <b>${np.name}</b> PAINT` : ''}</div>` : ''}
       <div class="small warn">Flashing lights and camera shake. Both can be calmed in SETTINGS, along with game speed, text size and volume.</div><div class="alt"><a href="?lanes">lane arcade</a> · <a href="?classic">classic duel</a></div>
@@ -1008,6 +1011,7 @@ export class Heat {
     const hit = collideBoxes(p, ghosting ? this.solid : [...this.solid, ...activeBarriers.map((b) => b.box)]);
     this.hitCool -= dt;
     this.crashed = !!hit && hit.speed > 9;
+    this.braking = ctl.brake > 0.1;
     if (hit) {
       const bar = activeBarriers.find((b) => b.box === hit.box);
       if (bar && hit.speed > 19) {
@@ -1321,7 +1325,7 @@ export class Heat {
           collideCars(body, civ.car);
         }
     }
-    const taken = c.step(dt, { x: p.x, z: p.z, speed: speed(p), nitro: this.boosting, sliding: this.slip > 6, crashed: this.crashed }, this.cops.filter((k) => k.wrecked <= 0).map((k) => k.car));
+    const taken = c.step(dt, { x: p.x, z: p.z, speed: speed(p), nitro: this.boosting, sliding: this.slip > 6, braking: this.braking, crashed: this.crashed }, this.cops.filter((k) => k.wrecked <= 0).map((k) => k.car));
     this.tape.sample(this.chaseT, p.x, p.z);
     if (taken) {
       this.r.bag += CROWD_WRONG;
@@ -1329,7 +1333,25 @@ export class Heat {
       this.radio(RADIO.crowdWrong, true);
       this.view.burst(taken.x, 1.2, taken.z, 50, new THREE.Color(3, 1.6, 0.4), 1.2);
       this.sound.fx.success(3);
-    } else if (c.t < 4) {
+    } else if (c.event === 'coming') {
+      this.slam('THE LIGHT IS COMING<small>HOLD YOUR LINE · NO BRAKES · NO NITRO · NO SLIDING</small>', 'r', false, 2000);
+      if (c.held === 0) this.radio(RADIO.crowdLight, true);
+      this.sound.fx.glitch();
+    } else if (c.event === 'held') {
+      const pay = heldPay(c.held);
+      this.r.bag += pay;
+      this.slam(`THEY BELIEVE YOU<small>+${money(pay)} · GATES OPEN · LEAVE NOW, OR STAY FOR ${money(heldPay(c.held + 1))} MORE</small>`, 'g', false, 2400);
+      this.sound.fx.success(Math.min(5, c.held + 1));
+      if (c.held % 2 === 0 && this.stars < 5) {
+        this.stars++;
+        this.spawnCop(42, 90, 190);
+      }
+    } else if (c.event === 'flinched') {
+      this.slam(`YOU FLINCHED<small>${c.why} · GATES SHUT · GET NEAR ANOTHER YOU, OR HOLD THE NEXT LIGHT</small>`, 'r', false, 2400);
+      this.radio(RADIO.crowdFlinch, true);
+      this.crowdT = this.chaseT;
+      this.shake = Math.min(1.2, this.shake + 0.5);
+    } else if (c.t < 4 || c.light) {
       // let the opening line be read
     } else if (c.prime !== was && c.wanted) {
       this.slam(`THEY THINK IT IS YOU<small>${c.why} · GATES SHUT · GET NEAR ANOTHER YOU</small>`, 'r');
@@ -1358,6 +1380,10 @@ export class Heat {
       (row.querySelector('u') as HTMLElement).style.width = `${q}%`;
       (row.querySelector('b') as HTMLElement).textContent = !o || o.state === 'driving' ? `${q}%` : o.state === 'waiting' ? 'SOON' : o.state === 'gone' ? 'AWAY' : 'CAUGHT';
     });
+    const ob = this.hud.querySelector('.h-obj') as HTMLElement;
+    ob.classList.toggle('light', c.light === 'on');
+    if (c.light === 'on') ob.textContent = `HOLD YOUR LINE · ${Math.max(0, c.lightT).toFixed(1)}`;
+    else if (c.event && c.event !== 'coming') ob.textContent = 'BLEND IN · FOLLOW THE ARROW · LEAVE';
     (el.querySelector('.cw') as HTMLElement).textContent = `${c.wanted ? 'GATES SHUT' : 'GATES OPEN'} · ${c.why}`;
     const out = escapedVia(p.x, p.z);
     if (out !== -1) this.escapeCrowd(out);
@@ -1367,6 +1393,8 @@ export class Heat {
     const c = this.crowd!;
     const r = this.r;
     const bag = Math.round(r.bag);
+    const top = load<number>(CROWD_KEY, 0, (v) => typeof v === 'number' && Number.isFinite(v));
+    if (bag > top && !this.daily) save(CROWD_KEY, bag);
     r.bag = 0;
     r.score += bag;
     learn(this.mem, this.order, exit);
@@ -1391,7 +1419,8 @@ export class Heat {
       this.panel.innerHTML = `<div class="hjob mirr"><div class="ak">THE CROWD · ESCAPED BY THE ${EXIT_NAMES[exit]}</div>
         <div class="mres win">${clean ? 'ONE OF MANY' : 'THE REAL ONE'}</div>
         <div class="mline">${clean ? `As you left, they gave you a ${q}% chance of being the real one. They were chasing a memory.` : 'They had picked you out, but not fast enough.'}</div>
-        <div class="row"><span>BAG <b>${money(bag)}</b></span><span>CHASED <b>${Math.round(c.t)}s</b></span><span class="${c.wrong ? 'hot' : ''}">WRONG ARRESTS <b>${c.wrong}</b></span></div>
+        <div class="row"><span>BAG <b>${money(bag)}</b></span><span>CHASED <b>${Math.round(c.t)}s</b></span><span class="${c.held ? 'hot' : ''}">LIGHTS HELD <b>${c.held}</b></span><span class="${c.wrong ? 'hot' : ''}">WRONG ARRESTS <b>${c.wrong}</b></span></div>
+        <div class="mline">${bag > top ? `Your biggest bag from the crowd${top ? `. It was ${money(top)}` : ''}.` : `${money(top - bag)} short of your biggest.`} One more light would have paid ${money(heldPay(c.held + 1))}.</div>
         <div class="ctip"><b>THIS DRIVE IS NOW ONE OF YOU</b>It joins the crowd next time. The ${EXIT_NAMES[exit]} also goes in the police file, so at the next bank the habit is a danger again.</div>
         <button class="go" data-key="Enter">${solo ? 'ENTER · GO AGAIN' : `ENTER · BANK ${r.job + 1} OF ${JOBS}`}</button>${solo ? '<button class="go sec" data-key="KeyT">TITLE <kbd>T</kbd></button>' : ''}</div>`;
       this.panel.classList.add('show');
@@ -1422,6 +1451,7 @@ export class Heat {
     this.barriers = [];
     this.view.hideSelves();
     this.hud.classList.remove('crowd');
+    this.hud.querySelector('.h-obj')!.classList.remove('light');
   }
 
   // ------------------------------------------------------------------ THE MIRROR (rules in mirror.ts)
@@ -2066,9 +2096,10 @@ export class Heat {
       ax = tw.twin.car.x;
       az = tw.twin.car.z;
     } else if (this.crowd) {
-      // the light is on whoever they believe is real
-      ax = this.known.x;
-      az = this.known.z;
+      // the light is on whoever they believe is real, and on you when they test you
+      const you = !!this.crowd.light;
+      ax = you ? p.x : this.known.x;
+      az = you ? p.z : this.known.z;
     } else if (this.lostT > this.mods.sightLost) {
       // searching: the beam hunts up the road from where you were last seen toward
       // the exit the AI now believes in, sweeping side to side. Its guess is visible
@@ -2212,7 +2243,7 @@ export class Heat {
         r.job++;
         this.player.hp = Math.min(100, this.player.hp + this.mods.repair);
         this.view.player.dmg?.repair(0.45); // the garage knocks the worst of it out
-        if (r.job === MIRROR_BANK && !this.mirrorDone && this.mem.getaways >= MIRROR_FILE) this.startMirror('night');
+        if (r.job === MIRROR_BANK && !this.mirrorDone && this.mem.getaways) this.startMirror('night');
         else this.startJob();
       };
       this.panelKey = go;
@@ -2314,7 +2345,27 @@ export class Heat {
       this.view.sat = 0.05;
       this.slam(`${TITLE[why]}<small>${this.crowd && this.crowd.wanted ? 'THEY FOUND THE REAL YOU' : 'THE CAR IS GONE'}</small>`, 'r', false, 2600);
       this.radio(why === 'WRECKED' ? RADIO.wrecked : RADIO.busted);
-      this.later(3.2, () => this.phase === 'over' && this.solo && this.quitToTitle());
+      const c = this.crowd;
+      const lost = Math.round(this.r.bag);
+      this.later(1.6, () => {
+        if (this.phase !== 'over' || !this.solo) return;
+        this.panel.innerHTML = `<div class="hjob mirr"><div class="ak">THE CROWD · ${why === 'WRECKED' ? 'THE CAR IS GONE' : 'THEY FOUND THE REAL YOU'}</div>
+          <div class="mres">${TITLE[why]}</div>
+          <div class="mline">You had ${money(lost)} in the bag${c?.held ? ` after holding ${c.held} ${c.held === 1 ? 'light' : 'lights'}. You could have left with it` : ''}.</div>
+          <div class="ctip"><b>NEXT TIME</b>${why === 'WRECKED' ? 'Give traffic room, and brake before the light is on you, not in it.' : 'When the gates shut, get close to another you, or hold your line in the next light. Both make them look away.'}</div>
+          <button class="go" data-key="Enter">ENTER · GO AGAIN</button><button class="go sec" data-key="KeyT">TITLE <kbd>T</kbd></button></div>`;
+        this.panel.classList.add('show');
+        this.focusPanel();
+        this.sound.silence();
+        const go = (e: KeyboardEvent) => {
+          if (this.panelKey !== go || !['KeyT', 'Enter', 'Space'].includes(e.code)) return;
+          this.panelKey = null;
+          this.panel.classList.remove('show');
+          if (e.code === 'KeyT') this.quitToTitle();
+          else this.startRun(false, true);
+        };
+        this.panelKey = go;
+      });
       return;
     }
     if (why !== 'CLEAN' && this.bail > 0) {

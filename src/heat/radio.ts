@@ -56,6 +56,8 @@ export const RADIO = {
   crowdIn: 'Every you I have on file is on the road tonight. One of them is real. I will find it.',
   crowdWrong: 'Wrong one. That was only a memory of you.',
   crowdFound: 'There. That one does not drive like you. So that one is you.',
+  crowdLight: 'Light on them. Only the real one will flinch.',
+  crowdFlinch: 'It flinched. A memory does not flinch.',
   crowdOut: 'Which one got away? Which one was it?',
   escDoubleBluff: 'You went where you were looking. I expected a lie.',
 } as const;

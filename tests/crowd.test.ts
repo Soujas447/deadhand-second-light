@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { emptyMemory, learn } from '../src/heat/brain';
 import { bankSpots, blocks, exitOrder, walls } from '../src/heat/city';
-import { CROWD_SIZE, Crowd, Recorder, STEP, atGate, imagineRoute, isRoutes, keepRoute, type Route, type YouNow } from '../src/heat/crowd';
+import { CROWD_SIZE, Crowd, Recorder, STEP, atGate, heldPay, imagineRoute, isRoutes, keepRoute, lightGap, lightLen, type Route, type YouNow } from '../src/heat/crowd';
 
 const solid = [...blocks(), ...walls()];
 let s = 5;
@@ -14,7 +14,7 @@ const routes: Route[] = [0, 7, 12].map((i) => {
   return r;
 });
 const crowd = () => new Crowd(routes, mem, routes[2]!.bank, solid, rng);
-const you = (o: Partial<YouNow> = {}): YouNow => ({ x: routes[2]!.pts[0]!, z: routes[2]!.pts[1]!, speed: 30, nitro: false, sliding: false, crashed: false, ...o });
+const you = (o: Partial<YouNow> = {}): YouNow => ({ x: routes[2]!.pts[0]!, z: routes[2]!.pts[1]!, speed: 30, nitro: false, sliding: false, braking: false, crashed: false, ...o });
 const run = (c: Crowd, y: YouNow, sec: number, cops: { x: number; z: number }[] = []) => {
   for (let t = 0; t < sec; t += 0.05) c.step(0.05, y, cops);
 };
@@ -74,7 +74,7 @@ describe('the crowd', () => {
 
 describe('nobody gets stuck in the crowd', () => {
   const rng = () => 0.4;
-  const you = { x: 190, z: 190, speed: 20, nitro: false, sliding: false, crashed: false };
+  const you = { x: 190, z: 190, speed: 20, nitro: false, sliding: false, braking: false, crashed: false };
   it('a self that got away sets off again, so there is another you on the road minutes later', () => {
     const c = new Crowd([], emptyMemory(), bankSpots()[0]!, solid, rng);
     let alone = 0;
@@ -90,5 +90,36 @@ describe('nobody gets stuck in the crowd', () => {
     c.step(0.05, { ...you, nitro: true }, []);
     expect(c.left).toBe(0);
     expect(c.wanted).toBe(false);
+  });
+});
+
+describe('the light', () => {
+  const upTo = (c: Crowd, y: YouNow, what: string) => {
+    for (let t = 0; t < 30; t += 0.05) {
+      c.step(0.05, y, []);
+      if (c.event === what || c.light === what) return true;
+    }
+    return false;
+  };
+  it('warns first, and braking during the warning is allowed', () => {
+    const c = crowd();
+    expect(upTo(c, you(), 'coming')).toBe(true);
+    run(c, you({ braking: true }), 1);
+    expect(c.light).toBe('coming');
+    expect(c.wanted).toBe(false);
+  });
+  it('a flinch in the light names you; holding the next one clears you', () => {
+    const c = crowd();
+    upTo(c, you(), 'on');
+    c.step(0.05, you({ braking: true }), []);
+    expect(c.event).toBe('flinched');
+    expect(c.wanted).toBe(true);
+    expect(upTo(c, you(), 'held')).toBe(true);
+    expect(c.wanted).toBe(false);
+  });
+  it('pays more and tests harder each time', () => {
+    expect(heldPay(2)).toBeGreaterThan(heldPay(1));
+    expect(lightLen(4)).toBeGreaterThan(lightLen(0));
+    expect(lightGap(4)).toBeLessThan(lightGap(0));
   });
 });
