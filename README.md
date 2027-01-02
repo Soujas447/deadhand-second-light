@@ -16,10 +16,11 @@ Two banks into the night, the game turns round. **The police AI takes your car a
 
 - Your twin's exit, its fake and its reason come from the same file and the same functions the police use against you ([src/heat/mirror.ts](src/heat/mirror.ts)). Nothing is scripted, and the result screen shows the odds and the evidence it used.
 - **Catch it and you arrest that habit.** The police file really loses what it knew about that exit, so the next banks read you worse there. Predict yourself (your roadblock is at its exit) for $20,000, or stop it by hand for $10,000. If it gets away, the habit stays in your file.
-- After two escapes you can also practise it from the title screen (**C**, CATCH YOURSELF). Practice pays nothing and never changes your file.
+- **CATCH YOURSELF, the streak** (press **C** on the title, after two escapes). Twin after twin until one gets away. Each is faster and harder to stop. From the third on **the twin also reads your roadblocks** and leans away from where you keep putting them, so you have to know where you run *and* where you think you run. Streaks of 2, 4, 7 and 10 earn new paint for your car. It never changes your police file.
+- **DARE A FRIEND** (press **F**). Copies a link that carries your police file. Whoever opens it hunts *your* twin for three rounds and finds out how well they know you. There is no server: the file is in the part of the link after the `#`, which browsers do not send, and it holds driving counts only, no name. Links are checked strictly and anything malformed is ignored ([src/heat/dare.ts](src/heat/dare.ts)).
 - What is new here and what is not: fighting a copy of yourself is not new (fighting and racing games have trained ghosts on players before). What we did not find in a short search, or in the 39 public entries for this hackathon we looked at, is a copy you beat by *predicting yourself*, where winning deletes that habit from the AI that hunts you.
 
-Measured with SIMULATED players (`npx tsx scripts/mirror-eval.ts`): with the pursuer parked, so that only the roadblock can work, a player who knows their own habit caught the twin 76% (favourite exit) and 96% (nearest exit) of the time after 8 escapes, against 26% for a random player. Arresting the habit cut the file's odds on that exit from 62% to 20% and from 74% to 20%. No real players have been measured yet.
+Measured with SIMULATED players (`npx tsx scripts/mirror-eval.ts`): with the pursuer parked, so that only the roadblock can work, a player who knows their own habit caught the twin 76% (favourite exit) and 96% (nearest exit) of the time after 8 escapes, against 26% for a random player. Arresting the habit cut the file's odds on that exit from 62% to 20% and from 74% to 20%. In the streak, a hunter who always blocks the habit had the roadblock in the right place 63% of the time against a twin that does not read them, and 18% against the real one; a hunter who expects to be read got 45%. No real players have been measured yet.
 
 **How a bank job works:**
 
@@ -261,7 +262,7 @@ Libraries: three.js (MIT), Vite, TypeScript, Vitest and tsx. Assets: the CC0 tex
 ## Tests
 
 ```bash
-npm test          # 175 tests: HEAT police brain and scoring, The Mirror, classic rules, fairness, beliefs, determinism, adaptation, ladder, daily, orders, rivalry
+npm test          # 180 tests: HEAT police brain and scoring, The Mirror, streak and dare links, classic rules, fairness, beliefs, determinism, adaptation, ladder, daily, orders, rivalry
 npm run typecheck
 npx tsx scripts/heat-eval.ts   # regenerates docs/HEAT_EVAL.md
 npx tsx scripts/bluff-eval.ts  # regenerates docs/bluff-eval.md

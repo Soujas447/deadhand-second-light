@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 import { bluffRate, CONFIDENT, emptyMemory, explain, habitLines, isMemory, learn, learnFeint, planRoadblocks, predict, type Dist4, type HeatMemory } from './brain';
 import { PoliceMind } from './mind';
-import { HOLD_TIME, MirrorRound, arrestHabit, mirrorLine, planTwin } from './mirror';
+import { DARE_ROUNDS, dareHash, readDare } from './dare';
+import { PAINTS, READS_FROM, cyclePaint, earned, isStreakSave, nextPaint, type StreakSave } from './streak';
+import { MirrorRound, arrestHabit, mirrorLine, planTwin } from './mirror';
 import { MISS_X, callMult, escapePay } from './payout';
 import { counterTip, habitTaunt, moodLine, tonightScore } from './banter';
 import { ChaseRecorder, caughtLine, drawReplay, summary, summaryLine } from './replay';
@@ -33,6 +35,7 @@ import { done as orderDone, newlyDone, order, pickOrders, progress, type EscapeF
 const MEM_KEY = 'deadhand.heat.v1';
 const SCORES_KEY = 'deadhand.heat.scores';
 const DAILY_KEY = 'deadhand.heat.daily';
+const STREAK_KEY = 'deadhand.heat.streak';
 const GHOST_TIME = 3;
 /** a night is 5 banks */
 const JOBS = 5;
@@ -316,11 +319,16 @@ export class Heat {
   /** dev/testing: drive itself */
   auto = false;
   autoExit: Exit = 0;
-  /** THE MIRROR: the round in progress, and whether it is a practice round from the title (no cash, the file is not touched) */
+  /** THE MIRROR: the round in progress, and its kind */
   private mirror: MirrorRound | null = null;
   private mirrorPick = false;
   private mirrorT = 0;
-  private mirrorPractice = false;
+  /** night: once a night, for cash, changes the file. streak: from the title, until a twin gets away. dare: a friend's file, three rounds */
+  private mirrorMode: 'night' | 'streak' | 'dare' = 'night';
+  private streak = { n: 0, blocks: [] as (Exit | -1)[] };
+  private streakSave = load<StreakSave>(STREAK_KEY, { best: 0, paint: 0 }, isStreakSave);
+  /** a friend's police file from a dare link, and how you are doing against it */
+  private dare: { mem: HeatMemory; round: number; read: number; caught: number } | null = null;
   /** it runs once a night */
   private mirrorDone = false;
   private homeHp = 100;
@@ -375,6 +383,7 @@ export class Heat {
       const b = (e.target as HTMLElement).closest<HTMLElement>('[data-key],[data-act]');
       if (!b || e.detail === 0) return;
       if (b.dataset.act === 'settings') this.openMenu('settings');
+      else if (b.dataset.act === 'dare') void this.copyDare(b);
       else if (b.dataset.key) dispatchEvent(new KeyboardEvent('keydown', { code: b.dataset.key }));
     });
     this.hud.addEventListener('click', (e) => {
@@ -481,6 +490,10 @@ export class Heat {
   }
 
   async run(): Promise<void> {
+    const file = readDare(location.hash);
+    if (file) this.dare = { mem: file, round: 0, read: 0, caught: 0 };
+    addEventListener('hashchange', () => readDare(location.hash) && location.reload());
+    this.view.setPaint(PAINTS[this.streakSave.paint]!.color);
     this.title();
   }
 
@@ -495,6 +508,9 @@ export class Heat {
     this.view.letterbox = 1;
     this.view.sat = 0.75;
     this.hud.classList.remove('show');
+    if (this.dare) return this.dareTitle();
+    const canMirror = this.mem.getaways >= MIRROR_FILE;
+    const np = nextPaint(this.streakSave.best);
     const studied = this.mem.getaways
       ? `<div class="ab">BEST <b>${money(this.mem.best)}</b><span class="sep">·</span>THE POLICE HAVE STUDIED <b>${this.mem.getaways}</b> OF YOUR ESCAPES</div><div class="ab tbet">TONIGHT <b>${nextNight(this.mem).bet}</b></div>`
       : `<div class="ab">THE POLICE HAVE NO FILE ON YOU. YET.</div>`;
@@ -505,7 +521,8 @@ export class Heat {
       <div class="rules"><div><b>1 · ROB</b><span>Follow the arrow to a bank. The alarm goes off.</span></div><div><b>2 · IT PREDICTS</b><span>The AI names the exit it thinks you will take and blocks it. Its guess is live on your screen. It learns your habits, run after run.</span></div><div><b>3 · MAKE IT WRONG</b><span>Head for one exit until it commits, then escape by another. Break its line of sight and it has to guess.</span></div></div>
       <div class="small">Bet on your exit with 1–4 when the alarm sounds: ×2 where the AI does not expect you, ×1.5 where it does, but leave by another exit and you lose a quarter of the bag. The longer they chase, the bigger the bag. 5 banks make a night. Get caught once and you get a second chance. Twice and the night is over. Before bank 3 comes THE MIRROR: the AI drives as you, and you hunt it.</div>
       <div class="keys"><span>${[this.kl('up'), this.kl('left'), this.kl('down'), this.kl('right')].join(' ')}</span><span>${this.kl('drift')}</span><span>${this.kl('nitro')}</span><span>${this.kl('ghost')}</span></div><div class="small">drive · drift · nitro (full bar: tap for a shockwave) · GHOST: drive through anything for 3 s, once per job · R reset · M mute · ESC pause · controllers work too</div>
-      ${studied}${dailyBest}<div class="gos"><button class="go" data-key="Enter">PLAY <kbd>ENTER</kbd></button>${this.mem.getaways >= MIRROR_FILE ? '<button class="go sec mir" data-key="KeyC">CATCH YOURSELF <kbd>C</kbd></button>' : ''}<button class="go sec" data-key="KeyD">DAILY HEIST #${dayNo()} <kbd>D</kbd></button><button class="go sec" data-act="settings">SETTINGS <kbd>O</kbd></button></div>
+      ${studied}${dailyBest}<div class="gos"><button class="go" data-key="Enter">PLAY <kbd>ENTER</kbd></button>${canMirror ? '<button class="go sec mir" data-key="KeyC">CATCH YOURSELF <kbd>C</kbd></button>' : ''}<button class="go sec" data-key="KeyD">DAILY HEIST #${dayNo()} <kbd>D</kbd></button><button class="go sec" data-act="settings">SETTINGS <kbd>O</kbd></button>${canMirror ? '<button class="go sec" data-act="dare">DARE A FRIEND <kbd>F</kbd></button>' : ''}${earned(this.streakSave.best).length > 1 ? `<button class="go sec" data-key="KeyV">PAINT · ${PAINTS[this.streakSave.paint]!.name} <kbd>V</kbd></button>` : ''}</div>
+      ${canMirror ? `<div class="ab">CATCH YOURSELF · BEST STREAK <b>${this.streakSave.best}</b>${np ? `<span class="sep">·</span>STREAK OF <b>${np.need}</b> EARNS <b>${np.name}</b> PAINT` : ''}</div>` : ''}
       <div class="small warn">Flashing lights and camera shake. Both can be calmed in SETTINGS, along with game speed, text size and volume.</div><div class="alt"><a href="?lanes">lane arcade</a> · <a href="?classic">classic duel</a></div>
       <div class="credit">Hero car: <a href="https://sketchfab.com/3d-models/fictional-supercar-v12-goblin-0a20e49ad5774d778567cb5c3f345786" target="_blank" rel="noopener">“Fictional supercar - V12 Goblin”</a> by ollitei (repainted) · Police and traffic cars: “Negotiator '80”, “Negotiator '80 Cop Cruiser”, “Fairheaven LT '80” and its Taxi by <a href="https://sketchfab.com/DanielZhabotinsky" target="_blank" rel="noopener">Daniel Zhabotinsky</a> · all <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a></div></div>`;
     this.panel.classList.add('show');
@@ -513,21 +530,88 @@ export class Heat {
     const go = (e: KeyboardEvent) => {
       if (this.panelKey !== go) return;
       if (this.menuOpen) return;
-      if (e.code !== 'Enter' && e.code !== 'Space' && e.code !== 'KeyD' && e.code !== 'KeyC') return;
-      if (e.code === 'KeyC' && this.mem.getaways < MIRROR_FILE) return;
+      if (e.code !== 'Enter' && e.code !== 'Space' && e.code !== 'KeyD' && !'KeyC KeyF KeyV'.includes(e.code)) return;
+      if ((e.code === 'KeyC' || e.code === 'KeyF') && !canMirror) return;
+      if (e.code === 'KeyF') return void this.copyDare(this.panel.querySelector<HTMLElement>('[data-act="dare"]')!);
+      if (e.code === 'KeyV') {
+        this.streakSave.paint = cyclePaint(this.streakSave.paint, this.streakSave.best);
+        save(STREAK_KEY, this.streakSave);
+        this.view.setPaint(PAINTS[this.streakSave.paint]!.color);
+        const b = this.panel.querySelector<HTMLElement>('[data-key="KeyV"]');
+        if (b) b.firstChild!.textContent = `PAINT · ${PAINTS[this.streakSave.paint]!.name} `;
+        this.announce(`Paint: ${PAINTS[this.streakSave.paint]!.name}`);
+        return;
+      }
       this.panelKey = null;
-      void this.sound.init().then(() => {
-        this.sound.fx.start(1);
-        void this.sound.loadVoice(allRadioLines(), lineId).then(() => {
-          // a line shown while the voice was still loading is spoken now
-          if (performance.now() - this.lastLine < 3000) this.sound.speak(this.lastText);
-        });
-      });
+      this.wakeSound();
       this.panel.classList.remove('show');
-      if (e.code === 'KeyC') this.startMirror(true);
+      if (e.code === 'KeyC') this.startStreak();
       else this.startRun(e.code === 'KeyD');
     };
     this.panelKey = go;
+  }
+
+  private wakeSound() {
+    void this.sound.init().then(() => {
+      this.sound.fx.start(1);
+      void this.sound.loadVoice(allRadioLines(), lineId).then(() => {
+        // a line shown while the voice was still loading is spoken now
+        if (performance.now() - this.lastLine < 3000) this.sound.speak(this.lastText);
+      });
+    });
+  }
+
+  /** The title for someone who opened a dare link: a friend's file is waiting. */
+  private dareTitle() {
+    const d = Object.assign(this.dare!, { round: 0, read: 0, caught: 0 });
+    this.panel.innerHTML = `<div class="atitle cine darep"><div class="ak">SOMEONE SENT YOU THEIR POLICE FILE</div>
+      <div class="mres win">HOW WELL DO YOU KNOW THEM?</div>
+      <p class="mline">A police AI watched them escape <b>${d.mem.getaways}</b> times. It learned to drive like them.<br>You are the police. Say where they will run, put your one roadblock there, and stop their twin.</p>
+      <div class="small">${DARE_ROUNDS} rounds · ${[this.kl('up'), this.kl('left'), this.kl('down'), this.kl('right')].join(' ')} to drive · ${this.kl('nitro')} nitro · stay on its bumper to stop it by hand</div>
+      <div class="gos"><button class="go" data-key="Enter">HUNT THEM <kbd>ENTER</kbd></button><button class="go sec" data-key="KeyT">PLAY MY OWN NIGHT <kbd>T</kbd></button><button class="go sec" data-act="settings">SETTINGS <kbd>O</kbd></button></div>
+      <div class="small warn">Flashing lights and camera shake. Both can be calmed in SETTINGS.</div></div>`;
+    this.panel.classList.add('show');
+    this.focusPanel();
+    const go = (e: KeyboardEvent) => {
+      if (this.panelKey !== go || this.menuOpen) return;
+      if (e.code === 'KeyT') return this.endDare();
+      if (e.code !== 'Enter' && e.code !== 'Space') return;
+      this.panelKey = null;
+      this.wakeSound();
+      this.panel.classList.remove('show');
+      this.startMirror('dare');
+    };
+    this.panelKey = go;
+  }
+
+  private endDare() {
+    this.dare = null;
+    this.panelKey = null;
+    history.replaceState(null, '', location.pathname + location.search);
+    this.quitToTitle();
+  }
+
+  private async copyText(b: HTMLElement, txt: string) {
+    try {
+      await navigator.clipboard.writeText(txt);
+      b.textContent = 'COPIED · NOW SEND IT';
+      this.announce('Copied. Now send it.');
+    } catch {
+      // no clipboard (an embedded or old browser): show it to copy by hand
+      prompt('Copy this:', txt);
+    }
+  }
+
+  /** A link that carries your police file, so a friend can hunt your twin. */
+  private copyDare(b: HTMLElement) {
+    const mem = this.daily ? load(MEM_KEY, emptyMemory(), isMemory) : this.mem;
+    if (mem.getaways < MIRROR_FILE) return Promise.resolve();
+    return this.copyText(b, `A police AI learned to drive like me. Think you know me? Catch my twin: ${location.origin}${location.pathname}${dareHash(mem)}`);
+  }
+
+  private startStreak() {
+    this.streak = { n: 0, blocks: [] };
+    this.startMirror('streak');
   }
 
   private startRun(daily = this.daily) {
@@ -1130,10 +1214,14 @@ export class Heat {
 
   // ------------------------------------------------------------------ THE MIRROR (rules in mirror.ts)
   /** The game turns round: the police model drives your car as you, and you hunt it. */
-  private startMirror(practice: boolean) {
-    this.mirrorPractice = practice;
+  private startMirror(mode: 'night' | 'streak' | 'dare') {
+    this.clearMirror();
+    this.mirrorMode = mode;
     this.mirrorDone = true;
-    if (practice) {
+    const level = mode === 'streak' ? this.streak.n : 0;
+    const file = mode === 'dare' ? this.dare!.mem : this.mem;
+    const reads = mode === 'streak' && this.streak.blocks.length >= READS_FROM;
+    if (mode !== 'night') {
       this.r = this.freshRun();
       this.rng = Math.random;
       this.player.hp = 100;
@@ -1143,7 +1231,7 @@ export class Heat {
     const spots = bankSpots();
     const bank = spots[Math.floor(this.rng() * spots.length)]!;
     this.homeHp = this.player.hp;
-    this.mirror = new MirrorRound(planTwin(this.mem, bank, this.rng), bank, this.solid);
+    this.mirror = new MirrorRound(planTwin(file, bank, this.rng, mode === 'streak' ? this.streak.blocks : []), bank, this.solid, level);
     this.player = this.mirror.me;
     this.camYaw = this.player.a;
     this.cops = [];
@@ -1164,21 +1252,29 @@ export class Heat {
     this.mirrorPick = true;
     this.mirrorT = 18;
     this.hud.classList.add('show', 'mirror', 'mpick');
+    this.hud.classList.toggle('free', mode !== 'night');
     (this.hud.querySelector('.h-seal') as HTMLElement).textContent = '';
-    (this.hud.querySelector('.h-job') as HTMLElement).textContent = practice ? 'THE MIRROR · PRACTICE' : 'THE MIRROR · CASH BANKED';
+    (this.hud.querySelector('.h-job') as HTMLElement).textContent = mode === 'night' ? 'THE MIRROR · CASH BANKED' : mode === 'streak' ? 'CATCH YOURSELF · STREAK' : `THEIR TWIN · ROUND ${this.dare!.round + 1} OF ${DARE_ROUNDS}`;
     this.objective('');
     this.sound.fx.glitch();
-    this.radio(RADIO.mirrorIn);
+    // the line is about you, and once is enough in a streak
+    if (mode === 'night' || (mode === 'streak' && level === 0)) this.radio(RADIO.mirrorIn);
     const order = exitOrder(bank.x, bank.z);
     const near = ['NEAREST EXIT', '2ND NEAREST', '3RD NEAREST', 'FARTHEST'];
     const el = this.hud.querySelector('.h-mir') as HTMLElement;
     el.className = 'h-mir show pick';
-    el.innerHTML = `<div class="mk">THE MIRROR</div><div class="mt">IT TOOK YOUR CAR. IT DRIVES LIKE YOU.</div>
-      <div class="ms">The police AI is about to make <b>your</b> getaway, using only its file on you. Tonight you are the police, with one roadblock.</div>
-      <div class="mq">WHERE WOULD YOU RUN?</div>
-      <div class="mo">${EXITS.map((x) => `<button data-key="Digit${x.id + 1}"><kbd>${x.id + 1}</kbd><b>${x.name}</b><i>${near[order.indexOf(x.id)]}</i><i>YOU TOOK IT ${this.mem.tally[x.id]} OF ${this.mem.getaways}</i></button>`).join('')}</div>
-      <div class="mw">CATCH IT, AND THE POLICE LOSE THAT HABIT FROM YOUR FILE</div>`;
-    this.announce('The mirror. The police AI drives your car and makes your getaway. Press 1 to 4 to put your one roadblock where you would run.');
+    const head =
+      mode === 'dare'
+        ? ['THEIR TWIN', 'IT DRIVES LIKE THE PERSON WHO SENT YOU THIS.', 'The police AI makes <b>their</b> getaway, using only its file on them. You have one roadblock.', 'WHERE WOULD THEY RUN?', `ROUND ${this.dare!.round + 1} OF ${DARE_ROUNDS} · YOU HAVE READ THEM ${this.dare!.read} TIMES`]
+        : mode === 'night' || level === 0
+          ? ['THE MIRROR', 'IT TOOK YOUR CAR. IT DRIVES LIKE YOU.', 'The police AI is about to make <b>your</b> getaway, using only its file on you. Tonight you are the police, with one roadblock.', 'WHERE WOULD YOU RUN?', mode === 'night' ? 'CATCH IT, AND THE POLICE LOSE THAT HABIT FROM YOUR FILE' : 'CATCH AS MANY OF YOU IN A ROW AS YOU CAN']
+          : [`TWIN ${level + 1} · STREAK ${level}`, reads ? 'NOW IT READS YOUR ROADBLOCKS TOO.' : 'THIS ONE IS FASTER.', reads ? `It knows you blocked ${this.streak.blocks.slice(-3).map((x) => (x === -1 ? 'nothing' : `the <b>${EXIT_NAMES[x]}</b>`)).join(', then ')}. It leans away from there.` : 'Same file, same habits, more speed.', 'WHERE WILL YOU RUN NOW?', level >= this.streakSave.best ? 'CATCH THIS ONE FOR A NEW BEST STREAK' : `BEST STREAK ${this.streakSave.best}`];
+    el.innerHTML = `<div class="mk">${head[0]}</div><div class="mt">${head[1]}</div>
+      <div class="ms">${head[2]}</div>
+      <div class="mq">${head[3]}</div>
+      <div class="mo">${EXITS.map((x) => `<button data-key="Digit${x.id + 1}"><kbd>${x.id + 1}</kbd><b>${x.name}</b><i>${near[order.indexOf(x.id)]}</i>${mode === 'dare' ? '' : `<i>YOU TOOK IT ${this.mem.tally[x.id]} OF ${this.mem.getaways}</i>`}</button>`).join('')}</div>
+      <div class="mw">${head[4]}</div>`;
+    this.announce(`${head[0]}. ${head[1]} ${head[2]} Press 1 to 4 to place your roadblock. ${head[3]}`);
     if (this.auto) this.later(1.5, () => this.mirrorPick && this.mirrorPlace(order[0]!));
   }
 
@@ -1199,8 +1295,8 @@ export class Heat {
     const el = this.hud.querySelector('.h-mir') as HTMLElement;
     el.className = 'h-mir show run';
     el.innerHTML = `<div class="mk">${exit === -1 ? 'NO ROADBLOCK PLACED' : `YOUR ROADBLOCK · THE ${EXIT_NAMES[exit]}`}</div><div class="mb"><u></u></div><div class="mg">STAY ON ITS BUMPER TO STOP IT</div>`;
-    this.slam('CATCH YOURSELF<small>STAY ON ITS BUMPER, OR TRUST YOUR ROADBLOCK</small>', 'g');
-    this.objective('STOP YOUR TWIN');
+    this.slam(`CATCH ${this.mirrorMode === 'dare' ? 'THEM' : 'YOURSELF'}<small>STAY ON ITS BUMPER, OR TRUST YOUR ROADBLOCK</small>`, 'g');
+    this.objective(this.mirrorMode === 'dare' ? 'STOP THEIR TWIN' : 'STOP YOUR TWIN');
     this.shake = 0.7;
     this.sound.fx.wave();
   }
@@ -1229,7 +1325,7 @@ export class Heat {
     p.accel = this.boosting ? 44 : 28;
     const turned = m.turned;
     this.slip = m.step(ctl, dt);
-    if (m.turned && !turned) this.slam('IT FAKED YOU OUT<small>THAT IS WHAT YOU DO TO THEM</small>', 'r');
+    if (m.turned && !turned) this.slam(`IT FAKED YOU OUT<small>${this.mirrorMode === 'dare' ? 'THAT IS WHAT THEY DO' : 'THAT IS WHAT YOU DO TO THEM'}</small>`, 'r');
     if (m.bump > 3) {
       this.shake = Math.min(1.1, this.shake + m.bump / 25);
       this.view.burst((p.x + c.x) / 2, 1, (p.z + c.z) / 2, 10 + Math.floor(m.bump), new THREE.Color(3, 1.5, 0.5));
@@ -1253,7 +1349,7 @@ export class Heat {
       }
     }
     (el.querySelector('.mb u') as HTMLElement).style.width = `${m.grip * 100}%`;
-    const left = (1 - m.grip) * HOLD_TIME;
+    const left = (1 - m.grip) * m.hold;
     (el.querySelector('.mg') as HTMLElement).textContent = m.grip > 0.03 ? `HOLD IT · ${left.toFixed(1)}` : 'STAY ON ITS BUMPER TO STOP IT';
     if (m.end) this.endMirror();
   }
@@ -1272,49 +1368,121 @@ export class Heat {
     this.view.letterbox = 1;
     this.boosting = false;
     this.keys.clear();
-    this.slam(end === 'roadblock' ? 'YOU KNEW YOURSELF<small>IT RAN STRAIGHT INTO YOUR ROADBLOCK</small>' : caught ? 'YOU CAUGHT YOURSELF<small>YOUR TWIN IS IN CUSTODY</small>' : `YOU GOT AWAY<small>FROM YOU · BY THE ${e}</small>`, caught ? 'g' : 'r');
+    const mode = this.mirrorMode;
+    const friend = mode === 'dare';
+    this.slam(
+      end === 'roadblock'
+        ? `${friend ? 'YOU KNEW THEM' : 'YOU KNEW YOURSELF'}<small>IT RAN STRAIGHT INTO YOUR ROADBLOCK</small>`
+        : caught
+          ? `${friend ? 'YOU CAUGHT THEM' : 'YOU CAUGHT YOURSELF'}<small>THE TWIN IS IN CUSTODY</small>`
+          : `${friend ? 'THEY GOT AWAY' : 'YOU GOT AWAY'}<small>${friend ? '' : 'FROM YOU · '}BY THE ${e}</small>`,
+      caught ? 'g' : 'r',
+    );
     if (caught) {
       this.shake = 1.2;
       this.view.burst(c.x, 1.2, c.z, 70, new THREE.Color(3, 1.6, 0.4), 1.4);
       this.view.ring(c.x, c.z, 0xffc870, 16);
       this.sound.fx.boom();
     } else this.sound.fx.glitch();
-    this.radio(caught ? RADIO.mirrorCaught : RADIO.mirrorOut);
+    // it only says it lost a habit when it really did
+    if (!caught && !friend) this.radio(RADIO.mirrorOut);
+    else if (mode === 'night') this.radio(RADIO.mirrorCaught);
     const before = Math.round(plan.odds[plan.exit]! * 100);
     let after = before;
     if (caught) {
-      // practice shows what the arrest would do; only the real night changes your file
-      const mem = this.mirrorPractice ? structuredClone(this.mem) : this.mem;
-      arrestHabit(mem, plan.exit, order);
-      after = Math.round(predict(mem, order)[plan.exit]! * 100);
-      if (!this.mirrorPractice) {
+      // only the real night changes your file
+      if (mode === 'night') {
+        arrestHabit(this.mem, plan.exit, order);
+        after = Math.round(predict(this.mem, order)[plan.exit]! * 100);
         this.r.score += pay;
         this.persist();
       }
+    }
+    const was = this.streakSave.best;
+    if (mode === 'streak') {
+      this.streak.blocks.push(block);
+      if (caught) this.streak.n++;
+      if (this.streak.n > was) {
+        this.streakSave.best = this.streak.n;
+        const all = earned(this.streak.n);
+        // new paint goes straight on the car
+        if (all.length > earned(was).length) this.streakSave.paint = all.length - 1;
+        save(STREAK_KEY, this.streakSave);
+      }
+    }
+    const won = earned(this.streakSave.best).length > earned(was).length ? PAINTS[this.streakSave.paint]! : null;
+    const d = friend ? this.dare : null;
+    if (d) {
+      d.round++;
+      if (block === plan.exit) d.read++;
+      if (caught) d.caught++;
     }
     const bars = EXITS.map((x) => {
       const q = Math.round(plan.odds[x.id]! * 100);
       return `<div class="bar"><span>${x.name}</span><i><u style="width:${q}%"></u></i><b>${q}%</b><em>${[x.id === plan.exit && 'IT RAN HERE', x.id === plan.fake && 'IT FAKED HERE', x.id === block && 'YOUR ROADBLOCK'].filter(Boolean).join(' · ')}</em></div>`;
     }).join('');
     const round = m;
-    this.later(2.2, () => {
+    const why = `<b>WHY IT DROVE THAT WAY</b> ${friend ? `The AI's file on them: ${EXITS.map((x) => `${x.name} ${d!.mem.tally[x.id]}`).join(', ')}.` : `${plan.idea}. ${plan.evidence}`}${plan.fake !== -1 ? ` It also faked the ${EXIT_NAMES[plan.fake]} first, because ${friend ? 'they' : 'you'} fake.` : ''}${mode === 'streak' && this.streak.blocks.length > READS_FROM ? ' It also leaned away from your last roadblocks.' : ''}`;
+    this.later(mode === 'night' ? 2.2 : 1.4, () => {
       if (this.phase !== 'mirror' || this.mirror !== round) return;
-      this.panel.innerHTML = `<div class="hjob mirr"><div class="ak">THE MIRROR${this.mirrorPractice ? ' · PRACTICE' : ''}</div>
-        <div class="mres ${caught ? 'win' : ''}">${block === plan.exit ? 'YOU KNOW YOURSELF' : caught ? 'YOU CAUGHT YOURSELF' : 'IT KNOWS YOU BETTER'}</div>
-        <div class="mline">${mirrorLine(end, plan, block)}</div>
-        <div class="row"><span>CHASED <b>${Math.round(m.t)}s</b></span>${!caught ? '<span class="cold">TWIN ESCAPED <b>YOUR FILE STAYS</b></span>' : this.mirrorPractice ? '<span>PRACTICE <b>NO CASH, FILE UNCHANGED</b></span>' : `<span class="hot">${pay === MIRROR_PAY.roadblock ? 'PREDICTED YOURSELF' : 'STOPPED IT BY HAND'} <b>+${money(pay)}</b></span>`}</div>
-        <div class="learned"><div class="lh">WHERE ITS FILE SAID YOU WOULD RUN</div>${bars}
-        <div class="lf"><b>WHY IT DROVE THAT WAY</b> ${plan.idea}. ${plan.evidence}${plan.fake !== -1 ? ` It also faked the ${EXIT_NAMES[plan.fake]} first, because you fake.` : ''}</div></div>
-        ${caught ? `<div class="ctip"><b>${this.mirrorPractice ? 'IN A REAL NIGHT YOU WOULD HAVE ARRESTED' : 'YOU ARRESTED'} YOUR ${e} HABIT</b>Its odds on you taking the ${e} from there: ${before}% → ${after}%.${this.mirrorPractice ? '' : ' The next bank is a good time to use it again.'}</div>` : `<div class="ctip"><b>THAT HABIT IS STILL IN YOUR FILE</b>The police give you a ${before}% chance of taking the ${e} from there. Do something else.</div>`}
-        <button class="go" data-key="Enter">${this.mirrorPractice ? 'ENTER · BACK TO THE TITLE' : `ENTER · BANK ${this.r.job} OF ${JOBS}`}</button></div>`;
+      if (won) this.view.setPaint(won.color);
+      const n = this.streak.n;
+      const np = nextPaint(this.streakSave.best);
+      const last = !!d && d.round >= DARE_ROUNDS;
+      const title = last
+        ? ['YOU DO NOT KNOW THEM', 'YOU HALF KNOW THEM', 'YOU KNOW THEM WELL', 'YOU ARE THEM'][d.read]!
+        : mode === 'streak'
+          ? caught ? `STREAK ${n}` : `THE STREAK ENDS AT ${n}`
+          : friend
+            ? block === plan.exit ? 'YOU READ THEM' : caught ? 'CAUGHT BY HAND' : 'THEY GOT AWAY'
+            : block === plan.exit ? 'YOU KNOW YOURSELF' : caught ? 'YOU CAUGHT YOURSELF' : 'IT KNOWS YOU BETTER';
+      const row = last
+        ? `<span>PREDICTED <b>${d.read} OF ${DARE_ROUNDS}</b></span><span>CAUGHT <b>${d.caught} OF ${DARE_ROUNDS}</b></span>`
+        : `<span>CHASED <b>${Math.round(m.t)}s</b></span>${
+            friend
+              ? `<span>PREDICTED <b>${d!.read} OF ${d!.round}</b></span>`
+              : mode === 'streak'
+                ? `<span>${caught ? (block === plan.exit ? 'PREDICTED YOURSELF' : 'STOPPED IT BY HAND') : 'BEST STREAK'} ${caught ? '' : `<b>${this.streakSave.best}</b>`}</span>${this.streakSave.best > was ? '<span class="hot">NEW BEST <b>★</b></span>' : ''}`
+                : !caught
+                  ? '<span class="cold">TWIN ESCAPED <b>YOUR FILE STAYS</b></span>'
+                  : `<span class="hot">${pay === MIRROR_PAY.roadblock ? 'PREDICTED YOURSELF' : 'STOPPED IT BY HAND'} <b>+${money(pay)}</b></span>`
+          }`;
+      const note =
+        mode === 'streak'
+          ? won
+            ? `<div class="ctip"><b>${won.name} PAINT EARNED</b>It is on your car now. Change it on the title screen.</div>`
+            : np
+              ? `<div class="ctip"><b>NEXT PAINT · ${np.name}</b>A streak of ${np.need}${caught ? `: ${np.need - n} more in a row.` : '.'}</div>`
+              : ''
+          : friend
+            ? ''
+            : caught
+              ? `<div class="ctip"><b>YOU ARRESTED YOUR ${e} HABIT</b>Its odds on you taking the ${e} from there: ${before}% → ${after}%. The next bank is a good time to use it again.</div>`
+              : `<div class="ctip"><b>THAT HABIT IS STILL IN YOUR FILE</b>The police give you a ${before}% chance of taking the ${e} from there. Do something else.</div>`;
+      const next = last ? 'ENTER · PLAY YOUR OWN NIGHT' : friend ? `ENTER · ROUND ${d!.round + 1}` : mode === 'streak' ? (caught ? 'ENTER · NEXT TWIN, FASTER' : 'ENTER · GO AGAIN') : `ENTER · BANK ${this.r.job} OF ${JOBS}`;
+      this.panel.innerHTML = `<div class="hjob mirr"><div class="ak">${friend ? `THEIR TWIN · ROUND ${d!.round} OF ${DARE_ROUNDS}` : mode === 'streak' ? 'CATCH YOURSELF' : 'THE MIRROR'}</div>
+        <div class="mres ${(last ? d!.read > 1 : caught) ? 'win' : ''}">${title}</div>
+        <div class="mline">${mirrorLine(end, plan, block, friend)}</div>
+        <div class="row">${row}</div>
+        <div class="learned"><div class="lh">WHERE ITS FILE SAID ${friend ? 'THEY' : 'YOU'} WOULD RUN</div>${bars}
+        <div class="lf">${why}</div></div>
+        ${note}
+        <div class="gos"><button class="go" data-key="Enter">${next}</button>${last ? '<button class="go sec" data-act="result">COPY RESULT</button>' : ''}${mode !== 'night' && !last ? '<button class="go sec" data-key="KeyT">TITLE <kbd>T</kbd></button>' : ''}${!friend && (!caught || mode === 'night') ? '<button class="go sec" data-act="dare">DARE A FRIEND TO CATCH YOU</button>' : ''}</div></div>`;
+      const res = this.panel.querySelector<HTMLElement>('[data-act="result"]');
+      if (res) res.onclick = () => void this.copyText(res, `I hunted your twin. I predicted you ${d!.read} of ${DARE_ROUNDS} times and caught you ${d!.caught} of ${DARE_ROUNDS}. ${location.origin}${location.pathname}`);
       this.panel.classList.add('show');
       this.focusPanel();
       this.sound.silence();
       const go = (k: KeyboardEvent) => {
-        if (this.panelKey !== go || (k.code !== 'Enter' && k.code !== 'Space')) return;
+        if (this.panelKey !== go) return;
+        const quit = k.code === 'KeyT' && mode !== 'night';
+        if (!quit && k.code !== 'Enter' && k.code !== 'Space') return;
         this.panelKey = null;
         this.panel.classList.remove('show');
-        if (this.mirrorPractice) this.quitToTitle();
+        if (friend && (quit || last)) this.endDare();
+        else if (quit) this.quitToTitle();
+        else if (friend) this.startMirror('dare');
+        else if (mode === 'streak') caught ? this.startMirror('streak') : this.startStreak();
         else {
           this.clearMirror();
           this.startJob();
@@ -1335,7 +1503,7 @@ export class Heat {
     this.player.hp = this.homeHp;
     this.view.setMirror(false);
     this.view.setRoadblocks([]);
-    this.hud.classList.remove('mirror', 'mpick');
+    this.hud.classList.remove('mirror', 'mpick', 'free');
     this.hud.querySelector('.h-mir')!.className = 'h-mir';
     this.barriers = [];
   }
@@ -1822,7 +1990,7 @@ export class Heat {
         r.job++;
         this.player.hp = Math.min(100, this.player.hp + this.mods.repair);
         this.view.player.dmg?.repair(0.45); // the garage knocks the worst of it out
-        if (r.job === MIRROR_BANK && !this.mirrorDone && this.mem.getaways >= MIRROR_FILE) this.startMirror(false);
+        if (r.job === MIRROR_BANK && !this.mirrorDone && this.mem.getaways >= MIRROR_FILE) this.startMirror('night');
         else this.startJob();
       };
       this.panelKey = go;
@@ -1995,14 +2163,14 @@ export class Heat {
         : this.scores.map((x, i) => `<li class="${x === r.score ? 'me' : ''}"><span>${i + 1}</span>${money(x)}</li>`).join('');
       this.panel.innerHTML = `<div class="aover"><div class="ak">${this.daily ? `DAILY HEIST #${dayNo()} · ` : ''}${spotless ? `ALL ${JOBS} BANKS · NEVER CAUGHT` : clean ? `ALL ${JOBS} BANKS · CAUGHT ONCE` : KICKER[why]}</div>${bigTitle(spotless ? (calls > 0 && right / calls > 0.25 ? 'UNTOUCHABLE' : 'UNREADABLE') : clean ? 'SURVIVED' : TITLE[why], clean ? 'win' : '')}
         ${calls > 0 ? `<div class="record">THE MACHINE CALLED YOUR EXIT <b>${right} OF ${calls}</b> TIMES${right === 0 ? ' · IT NEVER ONCE READ YOU' : right === calls ? ' · IT READ YOU EVERY TIME' : ''}</div>` : ''}
-        <div class="score" data-to="${r.score}">$0</div>${isBest ? '<div class="nb">NEW BEST</div>' : `<div class="ab">BEST <b>${money(bestNow)}</b></div>`}
+        <div class="score" data-to="${r.score}">$0</div>${isBest ? '<div class="nb">NEW BEST</div>' : `<div class="ab">BEST <b>${money(bestNow)}</b><span class="sep">·</span>YOU WERE <b>${money(bestNow - r.score)}</b> SHORT</div>`}
         ${lost > 0 ? `<div class="lost">YOU LOST THE BAG · <b>${money(lost)}</b></div>` : ''}${clean ? '' : `<div class="tip"><b>WHAT HAPPENED</b>${this.tip(why as 'BUSTED' | 'WRECKED')}</div>${this.caughtReplay()}`}${spotless ? `<div class="lost win">CLEAN NIGHT BONUS · <b>${money(25000)}</b></div>` : ''}
         <div class="row"><span>BANKS <b>${escaped} / ${JOBS}</b></span>${([['FAKED OUT', r.baited], ['SURPRISES', r.outsmarted], ['COPS DOWN', r.copsDown], ['BEST CHAIN', this.chainBest]] as [string, number][]).filter(([, v]) => v > 0).map(([k, v]) => `<span>${k} <b>${v}</b></span>`).join('')}${this.acc.speed < 1 ? `<span>GAME SPEED <b>${Math.round(this.acc.speed * 100)}%</b></span>` : ''}</div>
         ${this.daily ? '' : this.rivalry()}
         <button class="go" data-key="Enter">${this.daily ? 'ENTER · RUN AGAIN' : 'ENTER · PROVE IT WRONG'}</button>
         ${night}
         <div class="learned"><div class="lh">THE POLICE FILE ON YOU</div>${lines.length ? lines.map((l) => `<div>${l}</div>`).join('') : '<div>Not enough escapes to read you yet. Every one goes in the file.</div>'}<div class="lf">${this.daily ? 'The daily heist starts every player with an empty file.' : 'They keep this file. Next run, they start where they left off.'}</div></div>
-        <div class="bottom"><ol class="board">${board}</ol><button class="copy">Copy result</button></div>
+        <div class="bottom"><ol class="board">${board}</ol><button class="copy">Copy result</button>${!this.daily && this.mem.getaways >= MIRROR_FILE ? '<button class="copy" data-act="dare">Dare a friend to catch you</button>' : ''}</div>
         <div class="alt"><a href="?lanes">lane arcade</a> · <a href="?classic">classic duel</a></div></div>`;
       this.panel.classList.add('show');
       if (!clean) this.drawCaught();
@@ -2484,7 +2652,11 @@ export class Heat {
     if (act === 'resume' || act === 'back') return this.closeMenu();
     if (act === 'restart') {
       this.closeMenu();
-      this.startRun();
+      if (this.phase === 'mirror' && this.mirrorMode === 'streak') this.startStreak();
+      else if (this.phase === 'mirror' && this.dare) {
+        Object.assign(this.dare, { round: 0, read: 0, caught: 0 });
+        this.startMirror('dare');
+      } else this.startRun();
       return;
     }
     if (act === 'quit') {

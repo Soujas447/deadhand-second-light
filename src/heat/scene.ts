@@ -1852,7 +1852,7 @@ export class HeatScene {
       car_body: new THREE.MeshPhysicalMaterial({ name: 'detail', color: 0xa8a8a8, map: bodyMap, aoMap: bodyAO, metalness: 0.35, roughness: 0.38, clearcoat: 0.5, envMapIntensity: 2.4 }),
       car_glass: new THREE.MeshPhysicalMaterial({ name: 'glass', color: 0x030607, metalness: 0.3, roughness: 0.03, clearcoat: 1, transparent: true, opacity: 0.82, envMapIntensity: 4.5 }),
       // the gloss shell is the paint: ours is deep crimson
-      clearcoat: new THREE.MeshPhysicalMaterial({ name: 'paint', color: 0x7a0a16, aoMap: bodyAO, metalness: 0.55, roughness: 0.22, clearcoat: 1, clearcoatRoughness: 0.03, envMapIntensity: 3.2 }),
+      clearcoat: new THREE.MeshPhysicalMaterial({ name: 'paint', color: this.paint, aoMap: bodyAO, metalness: 0.55, roughness: 0.22, clearcoat: 1, clearcoatRoughness: 0.03, envMapIntensity: 3.2 }),
       car_shadow: new THREE.MeshBasicMaterial({ name: 'shadow', color: 0x000000, map: shadowMap, transparent: true, depthWrite: false }),
     };
     model.traverse((o) => {
@@ -1871,11 +1871,19 @@ export class HeatScene {
     g.add(hero);
     this.player.wheels = wheels;
     this.heroModel = model;
+    this.heroPaint = mats.clearcoat as THREE.MeshPhysicalMaterial;
     const dmg = new CarDamage(g, (m) => /clearcoat|car_body_car_body|car_glass/.test(m.name), false);
     for (const m of [mats.clearcoat, mats.car_body, mats.car_glass]) scuffable(m!, dmg.unitsPerMetre);
     this.player.dmg = dmg;
   }
   heroModel: THREE.Object3D | null = null;
+  private paint = 0x7a0a16;
+  private heroPaint: THREE.MeshPhysicalMaterial | null = null;
+  /** the car's paint; also works before the model has arrived */
+  setPaint(color: number) {
+    this.paint = color;
+    this.heroPaint?.color.setHex(color);
+  }
 
   // ------------------------------------------------------------------ runtime
   copMesh(i: number): CarMesh {

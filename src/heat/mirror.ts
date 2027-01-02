@@ -1,6 +1,7 @@
 import { bluffRate, doubleBack, explain, predict, type Dist4, type HeatMemory } from './brain';
 import { ESCAPE_DIST, EXITS, EXIT_NAMES, G, S, barrierBox, escapedVia, exitOrder, type Box, type Exit } from './city';
 import { collideBoxes, collideCars, makeCar, speed, stepCar, wrapAngle, type Car, type Drive } from './car';
+import { dodge, holdTime, twinTop } from './streak';
 import { copDrive, makeCop, type Cop } from './cop';
 
 /**
@@ -37,9 +38,9 @@ const draw = (p: readonly number[], r: number): Exit => {
 };
 
 /** Always three draws, so a seeded night stays in step whatever the twin does. */
-export function planTwin(mem: HeatMemory, bank: { x: number; z: number }, rng: () => number): TwinPlan {
+export function planTwin(mem: HeatMemory, bank: { x: number; z: number }, rng: () => number, blocks: readonly (Exit | -1)[] = []): TwinPlan {
   const r = [rng(), rng(), rng()] as const;
-  const odds = predict(mem, exitOrder(bank.x, bank.z));
+  const odds = dodge(predict(mem, exitOrder(bank.x, bank.z)), blocks);
   const exit = draw(odds.map((o) => o ** (1 / TEMP)), r[0]);
   // you fake at your own measured rate; the exit it fakes is the one you would double back from to this one
   const from = EXITS.map((e) => (e.id === exit ? 0 : doubleBack(mem, e.id)[exit]!));
@@ -58,9 +59,6 @@ export function arrestHabit(mem: HeatMemory, exit: Exit, order: Exit[]): void {
   mem.arrested = exit;
 }
 
-const TWIN_TOP = 43;
-/** how much holding on to the twin it takes, in seconds, to stop it */
-export const HOLD_TIME = 8;
 const HOLD_DIST = 9;
 
 function straight(c: Car, x: number, z: number): Drive {
@@ -73,6 +71,8 @@ export type MirrorEnd = '' | 'roadblock' | 'rammed' | 'escaped';
 export class MirrorRound {
   readonly twin: Cop;
   readonly me: Car;
+  /** seconds on its bumper it takes to stop it */
+  readonly hold: number;
   /** exits left to drive at, the real one last */
   private legs: { x: number; z: number; near: number }[] = [];
   block: Exit | -1 = -1;
@@ -90,7 +90,9 @@ export class MirrorRound {
     readonly plan: TwinPlan,
     readonly bank: { x: number; z: number },
     private readonly solid: readonly Box[],
+    readonly level = 0,
   ) {
+    this.hold = holdTime(level);
     const out = (e: Exit) => ({ x: EXITS[e]!.gx + EXITS[e]!.ox * (ESCAPE_DIST + 20), z: EXITS[e]!.gz + EXITS[e]!.oz * (ESCAPE_DIST + 20) });
     const real = EXITS[plan.exit]!;
     if (plan.fake !== -1) this.legs.push({ ...out(plan.fake), near: 150 });
@@ -102,7 +104,7 @@ export class MirrorRound {
     this.legs.push({ ...out(plan.exit), near: 0 });
     const dir = this.legs[0]!.x >= bank.x ? 1 : -1;
     const a = (dir * Math.PI) / 2;
-    this.twin = makeCop(0, bank.x, bank.z, a, TWIN_TOP);
+    this.twin = makeCop(0, bank.x, bank.z, a, twinTop(level));
     this.twin.car.accel = 26;
     this.aim(dir);
     this.me = makeCar(bank.x - dir * 34, bank.z + 2.4, a, 48, 28);
@@ -148,7 +150,7 @@ export class MirrorRound {
     this.bump = collideCars(this.me, c);
     if (this.bump > 3) this.grip += Math.min(0.3, this.bump * 0.012);
     const gap = Math.hypot(c.x - this.me.x, c.z - this.me.z);
-    this.grip = Math.max(0, this.grip + (gap < HOLD_DIST ? dt / HOLD_TIME : -dt * 0.06));
+    this.grip = Math.max(0, this.grip + (gap < HOLD_DIST ? dt / this.hold : -dt * 0.06));
     if (this.grip >= 1) {
       this.grip = 1;
       this.end = 'rammed';
@@ -163,8 +165,9 @@ export class MirrorRound {
 }
 
 /** What the round showed, in one plain sentence. */
-export function mirrorLine(end: MirrorEnd, plan: TwinPlan, block: Exit | -1): string {
+export function mirrorLine(end: MirrorEnd, plan: TwinPlan, block: Exit | -1, friend = false): string {
   const e = EXIT_NAMES[plan.exit];
+  if (friend) return block === plan.exit ? `You said they would run for the ${e}. So did their file.` : `${block === -1 ? 'You placed no roadblock.' : `You said the ${EXIT_NAMES[block]}.`} Their file said the ${e}.`;
   if (end === 'roadblock') return `You said you would run for the ${e}. So did it.`;
   if (block === plan.exit) return `You knew it would run for the ${e}, and stopped it before it got there.`;
   const said = block === -1 ? 'You placed no roadblock.' : `You said you would run for the ${EXIT_NAMES[block]}.`;

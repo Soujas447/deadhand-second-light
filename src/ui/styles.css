@@ -889,3 +889,5 @@ body.dh-calm-lights .heat-menu .mkeys button.kb.wait { animation: none; }
 .heat-hud.mpick .h-br { display: none; }
 .touch .heat-hud.mpick .h-map { display: none; }
 .touch .heat-hud .h-mir.run { top: 72px; }
+.heat-panel .darep .mres { font-size: clamp(26px, 4vw, 48px); }
+.heat-hud.free .h-score, .heat-hud.free .h-crew { display: none; }
