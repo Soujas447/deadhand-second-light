@@ -2720,6 +2720,11 @@ export class HeatScene {
     this.arrow.rotation.y = Math.atan2(target.x - x, target.z - z);
   }
 
+  /** THE MIRROR: you drive a police car, so your headlight rides on it and your own car drives without you */
+  setMirror(on: boolean) {
+    (on ? this.copMesh(0) : this.player).group.add(this.headlight, this.headlight.target);
+  }
+
   setExitBeams(on: boolean) {
     this.exitBeams.forEach((b) => (b.visible = on));
   }

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { bluffRate, CONFIDENT, emptyMemory, explain, habitLines, isMemory, learn, learnFeint, planRoadblocks, predict, type Dist4, type HeatMemory } from './brain';
 import { PoliceMind } from './mind';
+import { HOLD_TIME, MirrorRound, arrestHabit, mirrorLine, planTwin } from './mirror';
 import { MISS_X, callMult, escapePay } from './payout';
 import { counterTip, habitTaunt, moodLine, tonightScore } from './banter';
 import { ChaseRecorder, caughtLine, drawReplay, summary, summaryLine } from './replay';
@@ -42,6 +43,11 @@ const BANKS = ['FIRST HARBOR BANK', 'IRONGATE SAVINGS', 'LANTERN STREET TRUST', 
 const HOT_RATE = 120;
 /** share of the bag lost when you smash a roadblock it placed */
 const ROADBLOCK_SPILL = 0.2;
+/** THE MIRROR: cash for catching your twin with your roadblock (you predicted yourself) or by hand */
+const MIRROR_PAY = { roadblock: 20000, rammed: 10000 };
+/** it comes before this bank, when the file holds at least this many escapes */
+const MIRROR_BANK = 3;
+const MIRROR_FILE = 2;
 /** a new heat star every this many seconds of chase */
 const STAR_EVERY = 20;
 
@@ -110,7 +116,7 @@ const KICKER = { BUSTED: 'IT READ YOU. THE NET CLOSED.', WRECKED: 'THE CAR GAVE 
 const sure = (p: number) => (p >= 0.75 ? 'CERTAIN' : p >= 0.55 ? 'CONFIDENT' : p >= 0.38 ? 'LEANING' : 'GUESSING');
 const pad2 = (n: number) => String(n).padStart(2, '0');
 
-type Phase = 'title' | 'drive' | 'chase' | 'escaped' | 'over';
+type Phase = 'title' | 'drive' | 'chase' | 'mirror' | 'escaped' | 'over';
 
 interface JobLog {
   job: number;
@@ -310,6 +316,18 @@ export class Heat {
   /** dev/testing: drive itself */
   auto = false;
   autoExit: Exit = 0;
+  /** THE MIRROR: the round in progress, and whether it is a practice round from the title (no cash, the file is not touched) */
+  private mirror: MirrorRound | null = null;
+  private mirrorPick = false;
+  private mirrorT = 0;
+  private mirrorPractice = false;
+  /** it runs once a night */
+  private mirrorDone = false;
+  private homeHp = 100;
+  /** the player has the wheel: pausing, touch buttons and the controller's driving layout apply */
+  private get playing() {
+    return this.phase === 'drive' || this.phase === 'chase' || this.phase === 'mirror';
+  }
 
   constructor(canvas: HTMLCanvasElement, root: HTMLElement) {
     this.view = new HeatScene(canvas);
@@ -332,6 +350,7 @@ export class Heat {
         <div class="h-bust"><i></i><span>CAUGHT</span></div></div>
       <div class="h-vis"></div>
       <div class="h-call"></div>
+      <div class="h-mir"></div>
       <div class="h-seal"></div>
       <button class="h-pause" data-act="pause" aria-label="Pause and settings (Esc)"><i></i><i></i><span>ESC</span></button>`;
     // live regions live outside the HUD: the HUD is hidden on the title and end screens, and a hidden region is silent
@@ -366,7 +385,7 @@ export class Heat {
         dispatchEvent(new KeyboardEvent('keyup', { code: k }));
         return;
       }
-      if ((e.target as HTMLElement).closest('[data-act="pause"]') && (this.phase === 'drive' || this.phase === 'chase')) this.openMenu('pause');
+      if ((e.target as HTMLElement).closest('[data-act="pause"]') && this.playing) this.openMenu('pause');
     });
     this.menu.addEventListener('click', (e) => {
       const b = (e.target as HTMLElement).closest<HTMLElement>('[data-act]');
@@ -374,7 +393,7 @@ export class Heat {
     });
     // switching away mid-chase pauses: no losing a run to a notification
     const away = () => {
-      if (!this.auto && !this.menuOpen && (this.phase === 'drive' || this.phase === 'chase')) this.openMenu('pause');
+      if (!this.auto && !this.menuOpen && this.playing) this.openMenu('pause');
     };
     addEventListener('blur', away);
     document.addEventListener('visibilitychange', () => document.hidden && away());
@@ -402,8 +421,9 @@ export class Heat {
         return;
       }
       // the screen on show (title, escape, bail-out, end) gets the key first; only one screen ever owns it
+      const picking = this.mirrorPick; // the key that closes a screen must not also place the mirror's roadblock
       this.panelKey?.(e);
-      if ((e.code === 'Escape' || e.code === 'KeyP') && (this.phase === 'drive' || this.phase === 'chase')) {
+      if ((e.code === 'Escape' || e.code === 'KeyP') && this.playing) {
         this.openMenu('pause');
         return;
       }
@@ -418,6 +438,8 @@ export class Heat {
       if ((e.code === 'ShiftLeft' || e.code === 'ShiftRight') && !e.repeat && this.nitro >= 0.98 && (this.phase === 'chase' || this.phase === 'drive')) this.shockwave();
       const n = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Numpad1', 'Numpad2', 'Numpad3', 'Numpad4'].indexOf(e.code);
       if (n >= 0 && this.callOpen && this.phase === 'chase') this.callShot((n % 4) as Exit);
+      if (n >= 0 && picking && this.phase === 'mirror') this.mirrorPlace((n % 4) as Exit);
+      if (e.code === 'KeyR' && this.phase === 'mirror' && !this.mirrorPick) this.resetCar();
       if (e.code === 'KeyE' && !e.repeat && this.ghost > 0 && this.ghostT <= 0 && (this.phase === 'chase' || this.phase === 'drive')) this.goGhost();
     });
     addEventListener('keyup', (e) => this.keys.delete(e.code));
@@ -465,6 +487,11 @@ export class Heat {
   // ------------------------------------------------------------------ screens
   private title() {
     this.phase = 'title';
+    if (this.daily) {
+      // the daily heist plays against an empty file: the title, and CATCH YOURSELF, use your real one
+      this.daily = false;
+      this.mem = load(MEM_KEY, emptyMemory(), isMemory);
+    }
     this.view.letterbox = 1;
     this.view.sat = 0.75;
     this.hud.classList.remove('show');
@@ -476,9 +503,9 @@ export class Heat {
     this.panel.innerHTML = `<div class="atitle cine"><div class="ak">A DEADHAND STORY</div><h1>HEAT</h1>
       <p class="tag">It has studied every getaway in this city.<br><b>It already knows yours.</b></p>
       <div class="rules"><div><b>1 · ROB</b><span>Follow the arrow to a bank. The alarm goes off.</span></div><div><b>2 · IT PREDICTS</b><span>The AI names the exit it thinks you will take and blocks it. Its guess is live on your screen. It learns your habits, run after run.</span></div><div><b>3 · MAKE IT WRONG</b><span>Head for one exit until it commits, then escape by another. Break its line of sight and it has to guess.</span></div></div>
-      <div class="small">Bet on your exit with 1–4 when the alarm sounds: ×2 where the AI does not expect you, ×1.5 where it does, but leave by another exit and you lose a quarter of the bag. The longer they chase, the bigger the bag. 5 banks make a night. Get caught once and you get a second chance. Twice and the night is over.</div>
+      <div class="small">Bet on your exit with 1–4 when the alarm sounds: ×2 where the AI does not expect you, ×1.5 where it does, but leave by another exit and you lose a quarter of the bag. The longer they chase, the bigger the bag. 5 banks make a night. Get caught once and you get a second chance. Twice and the night is over. Before bank 3 comes THE MIRROR: the AI drives as you, and you hunt it.</div>
       <div class="keys"><span>${[this.kl('up'), this.kl('left'), this.kl('down'), this.kl('right')].join(' ')}</span><span>${this.kl('drift')}</span><span>${this.kl('nitro')}</span><span>${this.kl('ghost')}</span></div><div class="small">drive · drift · nitro (full bar: tap for a shockwave) · GHOST: drive through anything for 3 s, once per job · R reset · M mute · ESC pause · controllers work too</div>
-      ${studied}${dailyBest}<div class="gos"><button class="go" data-key="Enter">PLAY <kbd>ENTER</kbd></button><button class="go sec" data-key="KeyD">DAILY HEIST #${dayNo()} <kbd>D</kbd></button><button class="go sec" data-act="settings">SETTINGS <kbd>O</kbd></button></div>
+      ${studied}${dailyBest}<div class="gos"><button class="go" data-key="Enter">PLAY <kbd>ENTER</kbd></button>${this.mem.getaways >= MIRROR_FILE ? '<button class="go sec mir" data-key="KeyC">CATCH YOURSELF <kbd>C</kbd></button>' : ''}<button class="go sec" data-key="KeyD">DAILY HEIST #${dayNo()} <kbd>D</kbd></button><button class="go sec" data-act="settings">SETTINGS <kbd>O</kbd></button></div>
       <div class="small warn">Flashing lights and camera shake. Both can be calmed in SETTINGS, along with game speed, text size and volume.</div><div class="alt"><a href="?lanes">lane arcade</a> · <a href="?classic">classic duel</a></div>
       <div class="credit">Hero car: <a href="https://sketchfab.com/3d-models/fictional-supercar-v12-goblin-0a20e49ad5774d778567cb5c3f345786" target="_blank" rel="noopener">“Fictional supercar - V12 Goblin”</a> by ollitei (repainted) · Police and traffic cars: “Negotiator '80”, “Negotiator '80 Cop Cruiser”, “Fairheaven LT '80” and its Taxi by <a href="https://sketchfab.com/DanielZhabotinsky" target="_blank" rel="noopener">Daniel Zhabotinsky</a> · all <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a></div></div>`;
     this.panel.classList.add('show');
@@ -486,7 +513,8 @@ export class Heat {
     const go = (e: KeyboardEvent) => {
       if (this.panelKey !== go) return;
       if (this.menuOpen) return;
-      if (e.code !== 'Enter' && e.code !== 'Space' && e.code !== 'KeyD') return;
+      if (e.code !== 'Enter' && e.code !== 'Space' && e.code !== 'KeyD' && e.code !== 'KeyC') return;
+      if (e.code === 'KeyC' && this.mem.getaways < MIRROR_FILE) return;
       this.panelKey = null;
       void this.sound.init().then(() => {
         this.sound.fx.start(1);
@@ -496,12 +524,15 @@ export class Heat {
         });
       });
       this.panel.classList.remove('show');
-      this.startRun(e.code === 'KeyD');
+      if (e.code === 'KeyC') this.startMirror(true);
+      else this.startRun(e.code === 'KeyD');
     };
     this.panelKey = go;
   }
 
   private startRun(daily = this.daily) {
+    this.clearMirror();
+    this.mirrorDone = false;
     this.daily = daily;
     this.crew = [];
     this.mods = mods([]);
@@ -613,7 +644,7 @@ export class Heat {
     const then = last.prior[ex]!;
     const a = Math.round(then * 100);
     const b = Math.round(now * 100);
-    return `<div class="fk">IT LEARNED</div><div class="fi fl2">THE ${EXIT_NAMES[ex]} <span>${a}% → ${b}%</span></div><div class="fe">${b > a ? 'Last bank you took it. It now gives it more.' : 'Last bank you took it, but it thinks you will switch.'}</div>`;
+    return `<div class="fk">${this.mem.arrested === ex ? 'IT LOST THIS HABIT' : 'IT LEARNED'}</div><div class="fi fl2">THE ${EXIT_NAMES[ex]} <span>${a}% → ${b}%</span></div><div class="fe">${this.mem.arrested === ex ? 'You arrested your twin there. That evidence is gone.' : b > a ? 'Last bank you took it. It now gives it more.' : 'Last bank you took it, but it thinks you will switch.'}</div>`;
   }
 
   private tonight() {
@@ -747,8 +778,8 @@ export class Heat {
   frame(rawDt: number) {
     this.pollPad();
     // a phone turned upright mid-run: hold the game (the page asks to turn it back)
-    if (!this.menuOpen && (this.phase === 'drive' || this.phase === 'chase') && document.documentElement.classList.contains('touch') && innerHeight > innerWidth && innerWidth <= 600) this.openMenu('pause');
-    this.touch.setActive(!this.paused && !this.menuOpen && (this.phase === 'drive' || this.phase === 'chase'));
+    if (!this.menuOpen && this.playing && document.documentElement.classList.contains('touch') && innerHeight > innerWidth && innerWidth <= 600) this.openMenu('pause');
+    this.touch.setActive(!this.paused && !this.menuOpen && this.playing && !this.mirrorPick);
     if (this.paused) {
       this.view.render();
       return;
@@ -762,6 +793,7 @@ export class Heat {
     const dt = rawDt * this.timeScale;
     this.updateTraffic(dt);
     if (this.phase === 'drive' || this.phase === 'chase') this.simulate(dt);
+    else if (this.phase === 'mirror') this.mirrorTick(dt);
     else if (this.phase === 'escaped' || this.phase === 'over') this.coast(dt);
     this.updateHeli(rawDt);
     this.camera(rawDt);
@@ -1096,6 +1128,218 @@ export class Heat {
     }
   }
 
+  // ------------------------------------------------------------------ THE MIRROR (rules in mirror.ts)
+  /** The game turns round: the police model drives your car as you, and you hunt it. */
+  private startMirror(practice: boolean) {
+    this.mirrorPractice = practice;
+    this.mirrorDone = true;
+    if (practice) {
+      this.r = this.freshRun();
+      this.rng = Math.random;
+      this.player.hp = 100;
+      this.view.sat = 0.72;
+      this.view.red = this.view.fade = 0;
+    }
+    const spots = bankSpots();
+    const bank = spots[Math.floor(this.rng() * spots.length)]!;
+    this.homeHp = this.player.hp;
+    this.mirror = new MirrorRound(planTwin(this.mem, bank, this.rng), bank, this.solid);
+    this.player = this.mirror.me;
+    this.camYaw = this.player.a;
+    this.cops = [];
+    this.barriers = [];
+    this.view.setRoadblocks([]);
+    this.view.setBank(0, 0, false); // its light column would stand right on the twin
+    this.view.setExitBeams(true);
+    this.view.setMirror(true);
+    this.view.letterbox = 1;
+    this.stars = 0;
+    this.chain = 0;
+    this.nitro = 1;
+    this.boosting = false;
+    this.bust = this.slowT = 0;
+    this.timeScale = 1;
+    this.r.bag = 0;
+    this.phase = 'mirror';
+    this.mirrorPick = true;
+    this.mirrorT = 18;
+    this.hud.classList.add('show', 'mirror', 'mpick');
+    (this.hud.querySelector('.h-seal') as HTMLElement).textContent = '';
+    (this.hud.querySelector('.h-job') as HTMLElement).textContent = practice ? 'THE MIRROR · PRACTICE' : 'THE MIRROR · CASH BANKED';
+    this.objective('');
+    this.sound.fx.glitch();
+    this.radio(RADIO.mirrorIn);
+    const order = exitOrder(bank.x, bank.z);
+    const near = ['NEAREST EXIT', '2ND NEAREST', '3RD NEAREST', 'FARTHEST'];
+    const el = this.hud.querySelector('.h-mir') as HTMLElement;
+    el.className = 'h-mir show pick';
+    el.innerHTML = `<div class="mk">THE MIRROR</div><div class="mt">IT TOOK YOUR CAR. IT DRIVES LIKE YOU.</div>
+      <div class="ms">The police AI is about to make <b>your</b> getaway, using only its file on you. Tonight you are the police, with one roadblock.</div>
+      <div class="mq">WHERE WOULD YOU RUN?</div>
+      <div class="mo">${EXITS.map((x) => `<button data-key="Digit${x.id + 1}"><kbd>${x.id + 1}</kbd><b>${x.name}</b><i>${near[order.indexOf(x.id)]}</i><i>YOU TOOK IT ${this.mem.tally[x.id]} OF ${this.mem.getaways}</i></button>`).join('')}</div>
+      <div class="mw">CATCH IT, AND THE POLICE LOSE THAT HABIT FROM YOUR FILE</div>`;
+    this.announce('The mirror. The police AI drives your car and makes your getaway. Press 1 to 4 to put your one roadblock where you would run.');
+    if (this.auto) this.later(1.5, () => this.mirrorPick && this.mirrorPlace(order[0]!));
+  }
+
+  private mirrorPlace(exit: Exit | -1) {
+    const m = this.mirror;
+    if (!m || !this.mirrorPick) return;
+    this.mirrorPick = false;
+    this.hud.classList.remove('mpick');
+    m.place(exit);
+    if (exit !== -1) {
+      this.barriers = [{ exit, box: barrierBox(EXITS[exit]!), broken: false, seen: true }];
+      this.view.setRoadblocks([exit]);
+    }
+    const p = this.player;
+    this.view.camera.position.set(p.x - Math.sin(p.a) * 11, 4.5, p.z - Math.cos(p.a) * 11);
+    this.view.setBank(0, 0, false);
+    this.view.letterbox = 0;
+    const el = this.hud.querySelector('.h-mir') as HTMLElement;
+    el.className = 'h-mir show run';
+    el.innerHTML = `<div class="mk">${exit === -1 ? 'NO ROADBLOCK PLACED' : `YOUR ROADBLOCK · THE ${EXIT_NAMES[exit]}`}</div><div class="mb"><u></u></div><div class="mg">STAY ON ITS BUMPER TO STOP IT</div>`;
+    this.slam('CATCH YOURSELF<small>STAY ON ITS BUMPER, OR TRUST YOUR ROADBLOCK</small>', 'g');
+    this.objective('STOP YOUR TWIN');
+    this.shake = 0.7;
+    this.sound.fx.wave();
+  }
+
+  private mirrorTick(dt: number) {
+    const m = this.mirror;
+    if (!m || m.end) return;
+    const el = this.hud.querySelector('.h-mir') as HTMLElement;
+    if (this.mirrorPick) {
+      this.mirrorT -= dt;
+      el.style.setProperty('--left', String(Math.max(0, this.mirrorT / 18)));
+      if (this.mirrorT <= 0) this.mirrorPlace(-1);
+      return;
+    }
+    const p = this.player;
+    const c = m.twin.car;
+    let ctl: Drive;
+    if (this.auto) {
+      this.mirrorBot ??= makeCop(-2, p.x, p.z, p.a, p.maxSpeed);
+      this.mirrorBot.car = p;
+      ctl = copDrive(this.mirrorBot, c.x, c.z, c.vx, c.vz, dt);
+    } else ctl = this.controls();
+    this.boosting = (this.keys.has('ShiftLeft') || this.keys.has('ShiftRight')) && ctl.throttle > 0 && this.nitro > 0.02;
+    this.nitro = this.boosting ? Math.max(0, this.nitro - dt * 0.38) : Math.min(1, this.nitro + dt * 0.05);
+    p.maxSpeed = this.boosting ? 60 : 48;
+    p.accel = this.boosting ? 44 : 28;
+    const turned = m.turned;
+    this.slip = m.step(ctl, dt);
+    if (m.turned && !turned) this.slam('IT FAKED YOU OUT<small>THAT IS WHAT YOU DO TO THEM</small>', 'r');
+    if (m.bump > 3) {
+      this.shake = Math.min(1.1, this.shake + m.bump / 25);
+      this.view.burst((p.x + c.x) / 2, 1, (p.z + c.z) / 2, 10 + Math.floor(m.bump), new THREE.Color(3, 1.5, 0.5));
+      if (this.hitCool <= 0) {
+        this.hitCool = 0.25;
+        this.sound.fx.clang();
+      }
+    }
+    this.hitCool -= dt;
+    for (const civ of this.civs)
+      for (const car of [p, c])
+        if (Math.hypot(civ.car.x - car.x, civ.car.z - car.z) < 4) {
+          if (!civ.loose) civ.loose = 6;
+          collideCars(car, civ.car);
+        }
+    if (this.slip > 4.2 && speed(p) > 6) {
+      this.puffT -= dt;
+      if (this.puffT <= 0) {
+        this.puffT = 0.04;
+        this.view.puff(p.x - Math.sin(p.a) * 1.8, p.z - Math.cos(p.a) * 1.8, Math.min(1.6, this.slip / 8));
+      }
+    }
+    (el.querySelector('.mb u') as HTMLElement).style.width = `${m.grip * 100}%`;
+    const left = (1 - m.grip) * HOLD_TIME;
+    (el.querySelector('.mg') as HTMLElement).textContent = m.grip > 0.03 ? `HOLD IT · ${left.toFixed(1)}` : 'STAY ON ITS BUMPER TO STOP IT';
+    if (m.end) this.endMirror();
+  }
+  private mirrorBot: Cop | null = null;
+
+  private endMirror() {
+    const m = this.mirror!;
+    const { plan, block, end } = m;
+    const c = m.twin.car;
+    const e = EXIT_NAMES[plan.exit];
+    const caught = end !== 'escaped';
+    const order = exitOrder(m.bank.x, m.bank.z);
+    const pay = end === 'roadblock' || (caught && block === plan.exit) ? MIRROR_PAY.roadblock : caught ? MIRROR_PAY.rammed : 0;
+    this.hud.querySelector('.h-mir')!.className = 'h-mir';
+    this.objective('');
+    this.view.letterbox = 1;
+    this.boosting = false;
+    this.keys.clear();
+    this.slam(end === 'roadblock' ? 'YOU KNEW YOURSELF<small>IT RAN STRAIGHT INTO YOUR ROADBLOCK</small>' : caught ? 'YOU CAUGHT YOURSELF<small>YOUR TWIN IS IN CUSTODY</small>' : `YOU GOT AWAY<small>FROM YOU · BY THE ${e}</small>`, caught ? 'g' : 'r');
+    if (caught) {
+      this.shake = 1.2;
+      this.view.burst(c.x, 1.2, c.z, 70, new THREE.Color(3, 1.6, 0.4), 1.4);
+      this.view.ring(c.x, c.z, 0xffc870, 16);
+      this.sound.fx.boom();
+    } else this.sound.fx.glitch();
+    this.radio(caught ? RADIO.mirrorCaught : RADIO.mirrorOut);
+    const before = Math.round(plan.odds[plan.exit]! * 100);
+    let after = before;
+    if (caught) {
+      // practice shows what the arrest would do; only the real night changes your file
+      const mem = this.mirrorPractice ? structuredClone(this.mem) : this.mem;
+      arrestHabit(mem, plan.exit, order);
+      after = Math.round(predict(mem, order)[plan.exit]! * 100);
+      if (!this.mirrorPractice) {
+        this.r.score += pay;
+        this.persist();
+      }
+    }
+    const bars = EXITS.map((x) => {
+      const q = Math.round(plan.odds[x.id]! * 100);
+      return `<div class="bar"><span>${x.name}</span><i><u style="width:${q}%"></u></i><b>${q}%</b><em>${[x.id === plan.exit && 'IT RAN HERE', x.id === plan.fake && 'IT FAKED HERE', x.id === block && 'YOUR ROADBLOCK'].filter(Boolean).join(' · ')}</em></div>`;
+    }).join('');
+    const round = m;
+    this.later(2.2, () => {
+      if (this.phase !== 'mirror' || this.mirror !== round) return;
+      this.panel.innerHTML = `<div class="hjob mirr"><div class="ak">THE MIRROR${this.mirrorPractice ? ' · PRACTICE' : ''}</div>
+        <div class="mres ${caught ? 'win' : ''}">${block === plan.exit ? 'YOU KNOW YOURSELF' : caught ? 'YOU CAUGHT YOURSELF' : 'IT KNOWS YOU BETTER'}</div>
+        <div class="mline">${mirrorLine(end, plan, block)}</div>
+        <div class="row"><span>CHASED <b>${Math.round(m.t)}s</b></span>${!caught ? '<span class="cold">TWIN ESCAPED <b>YOUR FILE STAYS</b></span>' : this.mirrorPractice ? '<span>PRACTICE <b>NO CASH, FILE UNCHANGED</b></span>' : `<span class="hot">${pay === MIRROR_PAY.roadblock ? 'PREDICTED YOURSELF' : 'STOPPED IT BY HAND'} <b>+${money(pay)}</b></span>`}</div>
+        <div class="learned"><div class="lh">WHERE ITS FILE SAID YOU WOULD RUN</div>${bars}
+        <div class="lf"><b>WHY IT DROVE THAT WAY</b> ${plan.idea}. ${plan.evidence}${plan.fake !== -1 ? ` It also faked the ${EXIT_NAMES[plan.fake]} first, because you fake.` : ''}</div></div>
+        ${caught ? `<div class="ctip"><b>${this.mirrorPractice ? 'IN A REAL NIGHT YOU WOULD HAVE ARRESTED' : 'YOU ARRESTED'} YOUR ${e} HABIT</b>Its odds on you taking the ${e} from there: ${before}% → ${after}%.${this.mirrorPractice ? '' : ' The next bank is a good time to use it again.'}</div>` : `<div class="ctip"><b>THAT HABIT IS STILL IN YOUR FILE</b>The police give you a ${before}% chance of taking the ${e} from there. Do something else.</div>`}
+        <button class="go" data-key="Enter">${this.mirrorPractice ? 'ENTER · BACK TO THE TITLE' : `ENTER · BANK ${this.r.job} OF ${JOBS}`}</button></div>`;
+      this.panel.classList.add('show');
+      this.focusPanel();
+      this.sound.silence();
+      const go = (k: KeyboardEvent) => {
+        if (this.panelKey !== go || (k.code !== 'Enter' && k.code !== 'Space')) return;
+        this.panelKey = null;
+        this.panel.classList.remove('show');
+        if (this.mirrorPractice) this.quitToTitle();
+        else {
+          this.clearMirror();
+          this.startJob();
+        }
+      };
+      this.panelKey = go;
+      if (this.auto) setTimeout(() => go(new KeyboardEvent('keydown', { code: 'Enter' })), 1500);
+    });
+  }
+
+  /** Give you your own car back. Safe to call when no round is on. */
+  private clearMirror() {
+    if (!this.mirror) return;
+    const p = this.mirror.me;
+    this.mirror = this.mirrorBot = null;
+    this.mirrorPick = false;
+    this.player = makeCar(p.x, p.z, p.a, BASE_SPEED, BASE_ACCEL);
+    this.player.hp = this.homeHp;
+    this.view.setMirror(false);
+    this.view.setRoadblocks([]);
+    this.hud.classList.remove('mirror', 'mpick');
+    this.hud.querySelector('.h-mir')!.className = 'h-mir';
+    this.barriers = [];
+  }
+
   private updateTraffic(dt: number) {
     const p = this.player;
     this.civs.forEach((c, i) => {
@@ -1426,12 +1670,17 @@ export class Heat {
   }
 
   private updateHeli(dt: number) {
-    const on = this.phase === 'chase' && this.stars >= 2;
+    const tw = this.phase === 'mirror' && !this.mirrorPick ? this.mirror : null;
+    const on = !!tw || (this.phase === 'chase' && this.stars >= 2);
     const p = this.player;
     const lag = 0.25;
     let ax = p.x - p.vx * lag;
     let az = p.z - p.vz * lag;
-    if (this.lostT > this.mods.sightLost) {
+    if (tw) {
+      // tonight the helicopter is yours: it holds its light on the twin
+      ax = tw.twin.car.x;
+      az = tw.twin.car.z;
+    } else if (this.lostT > this.mods.sightLost) {
       // searching: the beam hunts up the road from where you were last seen toward
       // the exit the AI now believes in, sweeping side to side. Its guess is visible
       // in the world, so you can watch it commit and slip out another way.
@@ -1573,7 +1822,8 @@ export class Heat {
         r.job++;
         this.player.hp = Math.min(100, this.player.hp + this.mods.repair);
         this.view.player.dmg?.repair(0.45); // the garage knocks the worst of it out
-        this.startJob();
+        if (r.job === MIRROR_BANK && !this.mirrorDone && this.mem.getaways >= MIRROR_FILE) this.startMirror(false);
+        else this.startJob();
       };
       this.panelKey = go;
       if (this.auto) setTimeout(() => go(new KeyboardEvent('keydown', { code: 'Enter' })), 1500);
@@ -1827,7 +2077,9 @@ export class Heat {
   private camera(dt: number) {
     const cam = this.view.camera;
     const p = this.player;
-    this.view.placeCar(this.view.player, p.x, p.z, p.a, forwardSpeed(p), -Math.max(-0.08, Math.min(0.08, this.steer * speed(p) * 0.0025)));
+    const mi = this.mirror;
+    if (mi) this.view.placeCar(this.view.player, mi.twin.car.x, mi.twin.car.z, mi.twin.car.a, forwardSpeed(mi.twin.car));
+    else this.view.placeCar(this.view.player, p.x, p.z, p.a, forwardSpeed(p), -Math.max(-0.08, Math.min(0.08, this.steer * speed(p) * 0.0025)));
     // Dim the headlight when a wall is close ahead, so it does not bloom into a white disc.
     let open = 14;
     for (let d = 2; d < 14; d += 1.5) {
@@ -1838,20 +2090,25 @@ export class Heat {
     const lampWant = 130 * Math.max(0.12, Math.min(1, (open - 3) / 9));
     this.view.headlight.intensity += (lampWant - this.view.headlight.intensity) * Math.min(1, dt * 6);
     this.view.player.brake.color.setScalar(this.keys.has('KeyS') || this.keys.has('ArrowDown') ? 3.5 : 1.2).multiply(new THREE.Color(1, 0.1, 0.12));
-    this.view.setBoost(this.boosting && (this.phase === 'drive' || this.phase === 'chase'));
+    this.view.setBoost(this.boosting && !this.mirror && (this.phase === 'drive' || this.phase === 'chase'));
     this.cops.forEach((cop, i) => {
       const m = this.view.copMesh(i);
       m.group.visible = true;
       this.view.placeCar(m, cop.car.x, cop.car.z, cop.car.a, forwardSpeed(cop.car), cop.wrecked > 0 ? 0.25 : 0);
     });
-    this.view.hideCops(this.cops.length);
+    if (mi) {
+      const m = this.view.copMesh(0);
+      m.group.visible = true;
+      this.view.placeCar(m, p.x, p.z, p.a, forwardSpeed(p));
+    }
+    this.view.hideCops(mi ? 1 : this.cops.length);
     const near = [...this.cops]
       .filter((c) => c.wrecked <= 0)
       .sort((a, b) => Math.hypot(a.car.x - p.x, a.car.z - p.z) - Math.hypot(b.car.x - p.x, b.car.z - p.z))
       .slice(0, 2)
       .map((c) => ({ x: c.car.x, z: c.car.z }));
-    this.view.setCopLights(near);
-    this.view.setArrow(p.x, p.z, this.phase === 'drive' ? this.bankAt : null);
+    this.view.setCopLights(mi ? [{ x: p.x + Math.sin(p.a) * 8, z: p.z + Math.cos(p.a) * 8 }] : near);
+    this.view.setArrow(p.x, p.z, this.phase === 'drive' ? this.bankAt : mi && !this.mirrorPick && !mi.end ? mi.twin.car : null);
 
     if (this.phase === 'title') {
       const t = performance.now() / 1000;
@@ -1866,6 +2123,21 @@ export class Heat {
       cam.fov = 52;
       cam.updateProjectionMatrix();
       this.view.blur = 0;
+      return;
+    }
+    if (mi && (this.mirrorPick || mi.end)) {
+      // a slow circle round your own car, with nobody in it but the machine
+      const c = mi.twin.car;
+      const w = performance.now() / 1000;
+      const a = c.a + Math.PI - 0.6 + (this.acc.calmMotion ? 0 : Math.sin(w * 0.25) * 0.5);
+      cam.position.set(c.x + Math.sin(a) * 7.4, 1.9, c.z + Math.cos(a) * 7.4);
+      if (!onRoad(cam.position.x, cam.position.z)) cam.position.z = Math.round(c.z / S) * S + Math.sign(Math.cos(a)) * 5.5;
+      cam.lookAt(c.x, this.mirrorPick ? -0.75 : 0.9, c.z); // the car sits above the question panel
+      this.view.headlight.intensity = 8;
+      cam.fov = 48;
+      cam.updateProjectionMatrix();
+      this.view.blur = 0;
+      this.sound.update(dt, 0, 0, 0, Infinity, false);
       return;
     }
     const sp = speed(p);
@@ -1894,7 +2166,7 @@ export class Heat {
     cam.updateProjectionMatrix();
     this.view.blur = cinematic || this.acc.calmMotion ? 0 : Math.min(1, Math.max(0, (sp - 28) / 30)) * 0.55 + (this.boosting ? 0.45 : 0);
     const throttle = this.keys.has('KeyW') || this.keys.has('ArrowUp') || this.auto ? 1 : 0;
-    this.sound.update(dt, sp, throttle, this.slip, this.phase === 'chase' ? this.copDist : Infinity, this.phase === 'drive' || this.phase === 'chase');
+    this.sound.update(dt, sp, throttle, this.slip, mi ? 14 : this.phase === 'chase' ? this.copDist : Infinity, this.playing);
   }
 
   private hudJob() {
@@ -2042,7 +2314,7 @@ export class Heat {
 
     // speed lines
     const sp = speed(p);
-    drawLines(this.lines, this.acc.calmMotion ? 0 : (this.phase === 'drive' || this.phase === 'chase' ? Math.max(0, (sp - 34) / 18) : 0) + (this.boosting ? 0.7 : 0));
+    drawLines(this.lines, this.acc.calmMotion ? 0 : (this.playing ? Math.max(0, (sp - 34) / 18) : 0) + (this.boosting ? 0.7 : 0));
   }
 
   private radioT = 0;
@@ -2243,6 +2515,7 @@ export class Heat {
 
   /** Leave the night and go back to the title (the police file keeps what it learned). */
   private quitToTitle() {
+    this.clearMirror();
     this.cops = [];
     this.view.hideCops(0);
     this.barriers = [];
@@ -2278,7 +2551,7 @@ export class Heat {
     this.pad.steer = Math.abs(ax) > 0.15 ? -ax : 0;
     this.pad.throttle = gp.buttons[7]?.value ?? 0;
     this.pad.brake = gp.buttons[6]?.value ?? 0;
-    const inMenu = this.menuOpen || (this.phase !== 'drive' && this.phase !== 'chase');
+    const inMenu = this.menuOpen || !this.playing;
     gp.buttons.forEach((b, i) => {
       const held = this.padCode[i] ?? null;
       if (b.pressed === (held !== null)) return;
@@ -2304,6 +2577,7 @@ export class Heat {
   /** Where the player should drive now: the bank, then the nearest exit not known to be blocked. */
   private goal(): { x: number; z: number; name: string } | null {
     if (this.phase === 'drive') return { x: this.bankAt.x, z: this.bankAt.z, name: 'BANK' };
+    if (this.phase === 'mirror' && this.mirror && !this.mirrorPick) return { x: this.mirror.twin.car.x, z: this.mirror.twin.car.z, name: 'YOUR TWIN' };
     if (this.phase !== 'chase') return null;
     const p = this.player;
     let best: { x: number; z: number; name: string } | null = null;
@@ -2338,14 +2612,15 @@ export class Heat {
 
   private drawMarks() {
     if (!this.acc.contrast) return;
-    const on = this.phase === 'drive' || this.phase === 'chase';
+    const on = this.playing;
     drawMarks(this.marks, this.view.camera, on ? { player: this.player, cops: this.cops, barriers: this.barriers, goal: this.goal() } : null);
   }
 
   private drawMap() {
     if (this.phase === 'title') return;
     drawMap(this.map, {
-      phase: this.phase === 'drive' || this.phase === 'chase' ? this.phase : 'other',
+      phase: this.phase === 'drive' || this.phase === 'chase' ? this.phase : this.phase === 'mirror' ? 'chase' : 'other',
+      twin: this.mirror ? this.mirror.twin.car : null,
       player: this.player,
       cops: this.cops,
       civs: this.civs,

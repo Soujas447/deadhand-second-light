@@ -10,6 +10,17 @@ Desktop Chrome, Edge or Firefox, with headphones, works best. Phones: turn them 
 
 The main mode is **DEADHAND: HEAT**. You rob five banks in one night. After each job the police AI predicts which of the four exits out of the city you will use and puts roadblocks there. It learns only from your real getaways, so the way to win is to stop being predictable.
 
+### The Mirror: catch yourself
+
+Two banks into the night, the game turns round. **The police AI takes your car and makes your getaway, driven only by its file on you**: your favourite exits, your patterns, your fakes. Now you are the police. You get one roadblock and one question: *where would you run?*
+
+- Your twin's exit, its fake and its reason come from the same file and the same functions the police use against you ([src/heat/mirror.ts](src/heat/mirror.ts)). Nothing is scripted, and the result screen shows the odds and the evidence it used.
+- **Catch it and you arrest that habit.** The police file really loses what it knew about that exit, so the next banks read you worse there. Predict yourself (your roadblock is at its exit) for $20,000, or stop it by hand for $10,000. If it gets away, the habit stays in your file.
+- After two escapes you can also practise it from the title screen (**C**, CATCH YOURSELF). Practice pays nothing and never changes your file.
+- What is new here and what is not: fighting a copy of yourself is not new (fighting and racing games have trained ghosts on players before). What we did not find in a short search, or in the 39 public entries for this hackathon we looked at, is a copy you beat by *predicting yourself*, where winning deletes that habit from the AI that hunts you.
+
+Measured with SIMULATED players (`npx tsx scripts/mirror-eval.ts`): with the pursuer parked, so that only the roadblock can work, a player who knows their own habit caught the twin 76% (favourite exit) and 96% (nearest exit) of the time after 8 escapes, against 26% for a random player. Arresting the habit cut the file's odds on that exit from 62% to 20% and from 74% to 20%. No real players have been measured yet.
+
 **How a bank job works:**
 
 1. **Rob.** Drive to the bank. The alarm goes off. Over the radio the police AI says where it thinks you will go: *"Alarm. My projection: the Docks. Roadblock placed."* Its plan is sealed with SHA-256 before you move and checked when you escape.
@@ -44,7 +55,7 @@ The main mode is **DEADHAND: HEAT**. You rob five banks in one night. After each
 - **Screen readers, part 2.** Screens that have faded out and the hidden HUD are removed from what screen readers see, and menus take keyboard focus when they open and give it back when they close.
 - **Colour-blind check.** We simulated deuteranopia and protanopia on real screenshots. Key information never relies on colour alone: the prediction has names and percentages, and the seen/hidden status has words and an icon. Police on the minimap were hard to see, so they are now outlined diamonds that stand out by shape and brightness (and stop blinking with calm lights). Big red messages use a brighter red on a dark band.
 
-**The voice.** The police AI talks on a filtered radio: 53 lines pre-rendered with ElevenLabs. Its mood follows the night's real score: smug while it keeps reading you (*"Three for three. I know this route better than you do."*), rattled when it never does (*"Three banks and I still cannot read you. Rewriting your file."*). It names your habits (*"You always run for the Docks."*), calls your bluff (*"That run at the Tunnel is a fake. I have seen it before."*), reacts when you fool it (*"Not the Docks... Recalculating. All units, turn around!"*) and calls the bust.
+**The voice.** The police AI talks on a filtered radio: 56 lines pre-rendered with ElevenLabs. Its mood follows the night's real score: smug while it keeps reading you (*"Three for three. I know this route better than you do."*), rattled when it never does (*"Three banks and I still cannot read you. Rewriting your file."*). It names your habits (*"You always run for the Docks."*), calls your bluff (*"That run at the Tunnel is a fake. I have seen it before."*), reacts when you fool it (*"Not the Docks... Recalculating. All units, turn around!"*) and calls the bust.
 
 **Daily heist.** Press **D** on the title screen: the same city for everyone that day, against a police AI with a fresh file, so scores can be compared. It never touches your own police file.
 
@@ -73,7 +84,7 @@ Built for the **Starfield Labs Ultimate AI Game Hackathon** (deadline 31 Jan 202
 | Where | Tool / model | What it did |
 |---|---|---|
 | Pipeline: engineering | **Claude Code** (Claude Opus 5.5) | Designed and wrote the game logic, police AI, renderer, shaders, audio, UI, tests, simulation harness and docs, and iterated on visuals by inspecting rendered screenshots. |
-| Pipeline: voice | **ElevenLabs** text-to-speech (`scripts/render-voice.ts`) | Pre-rendered every line the game can say: **53 police-radio lines for HEAT** (46 on 28 Dec, 7 mood lines on 30 Dec 2026, `--heat`) and **292 lines for the classic duel** (23 Dec 2026). Voice *River*, model `eleven_v4_turbo`, about 8,000 credits in total. Judges hear it with no key and no calls to ElevenLabs. |
+| Pipeline: voice | **ElevenLabs** text-to-speech (`scripts/render-voice.ts`) | Pre-rendered every line the game can say: **56 police-radio lines for HEAT** (46 on 28 Dec, 7 mood lines on 30 Dec 2026, 3 for The Mirror on 2 Jan 2027, `--heat`) and **292 lines for the classic duel** (23 Dec 2026). Voice *River*, model `eleven_v4_turbo`, about 8,000 credits in total. Judges hear it with no key and no calls to ElevenLabs. |
 | In the game: the police AI (HEAT) | Original probabilistic model, no runtime LLM (`src/heat/brain.ts`) | Before each chase it weighs five ideas about you (unpredictable, favourite exit, same as last time, nearest exit, a pattern), each scored by how well it predicted you before it saw the answer. It blocks the most likely exits, seals that plan with SHA-256, then reads the direction you drive and sends units live. A second level of reasoning models **bluffing**: it remembers which exit you seemed to head for and which one you really took, learns how often you fake and where you double back to, and once you look committed it weighs "this is a fake" by that rate (it can call your bluff on screen and on the radio, and a double bluff beats it). Before each bank it shows its file on you: the idea it trusts most, the evidence in plain words, where it leans for this bank, and your bluff rate. After every escape a **replay of its mind** (`src/heat/replay.ts`) shows your route coloured by the exit it believed you were heading for at each moment, its odds for all four exits over the chase (with the moment it sent a car, called your bluff or bit), and one plain sentence: how long its best guess was right, how often it changed its mind, and its surest moment. The end screen shows how it read you, bank by bank. All live decisions live in `src/heat/mind.ts`, which has no graphics or sound in it and is tested headless. Units only know what they can see (line of sight). When they lose you, the AI's prediction decides where they search. Its memory is kept between visits (localStorage). |
 | In the game: the adversary (classic) | Original probabilistic AI, no runtime LLM (`src/ai/`) | A 6-model Bayesian belief system, an expected-utility strategy and dialogue built from what you actually did. Details below. |
 
@@ -250,9 +261,10 @@ Libraries: three.js (MIT), Vite, TypeScript, Vitest and tsx. Assets: the CC0 tex
 ## Tests
 
 ```bash
-npm test          # 170 tests: HEAT police brain and scoring, classic rules, fairness, beliefs, determinism, adaptation, ladder, daily, orders, rivalry
+npm test          # 175 tests: HEAT police brain and scoring, The Mirror, classic rules, fairness, beliefs, determinism, adaptation, ladder, daily, orders, rivalry
 npm run typecheck
 npx tsx scripts/heat-eval.ts   # regenerates docs/HEAT_EVAL.md
 npx tsx scripts/bluff-eval.ts  # regenerates docs/bluff-eval.md
+npx tsx scripts/mirror-eval.ts # The Mirror: how often a simulated player catches their twin
 npm run eval                   # regenerates docs/EVALUATION.md
 ```

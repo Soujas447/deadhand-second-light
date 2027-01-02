@@ -51,6 +51,8 @@ export interface HeatMemory {
   swap?: number[][];
   /** decayed counts of the turn, (took - looked) mod 4: 1 = next exit round, 2 = opposite, 3 = previous */
   offs?: number[];
+  /** the exit whose evidence you wiped by catching your twin (mirror.ts); cleared by your next escape */
+  arrested?: Exit;
   /** per night: how many exits it called and how many it got right (last 8 nights, see rivalry.ts) */
   nights?: { calls: number; right: number }[];
 }
@@ -75,6 +77,7 @@ export function isMemory(v: unknown): v is HeatMemory {
   if (!(m.last === -1 || [0, 1, 2, 3].includes(m.last))) return false;
   if (m.swap !== undefined && !(Array.isArray(m.swap) && m.swap.length === 4 && m.swap.every((r) => nums(r, 4)))) return false;
   if (m.offs !== undefined && !nums(m.offs, 4)) return false;
+  if (m.arrested !== undefined && ![0, 1, 2, 3].includes(m.arrested)) delete m.arrested;
   if (m.nights !== undefined && !Array.isArray(m.nights)) m.nights = [];
   return true;
 }
@@ -185,6 +188,7 @@ export function learn(mem: HeatMemory, order: Exit[], exit: Exit): void {
     if (exit === mem.last) mem.repeats++;
   }
   mem.last = exit;
+  delete mem.arrested;
   mem.tally[exit]++;
   mem.getaways++;
 }
@@ -272,6 +276,7 @@ export function explain(mem: HeatMemory): { idea: string; trust: number; evidenc
   if (n === 0) return { idea: 'NO FILE YET', trust: 0, evidence: 'It has never seen you escape. This getaway starts your file.' };
   const top = Math.max(...mem.tally);
   const fav = mem.tally.indexOf(top);
+  if (i === 0 && mem.arrested !== undefined) return { idea, trust, evidence: `You arrested your ${EXIT_NAMES[mem.arrested]} habit. It lost that evidence and is starting again.` };
   const ev = [
     // a lifetime favourite can still lose to a coin toss when your recent runs broke it: say so, so the two lines never contradict
     n >= 5 && top / n >= 0.5 ? `You took the ${EXIT_NAMES[fav]} ${top} of ${n} times, but lately you broke the habit, so it stopped betting on it.` : 'None of its ideas has beaten a coin toss on you yet.',

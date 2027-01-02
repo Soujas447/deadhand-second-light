@@ -23,6 +23,8 @@ export interface MapState {
   now: number;
   /** the police's live odds for each exit during a chase; its favourite is drawn red on the map */
   odds?: readonly number[] | null;
+  /** THE MIRROR: the car that drives as you */
+  twin?: Pos | null;
 }
 
 const diamond = (g: CanvasRenderingContext2D, x: number, y: number, r: number) => {
@@ -106,6 +108,15 @@ export function drawMap(cv: HTMLCanvasElement, s: MapState) {
       g.lineWidth = 1.2;
       g.stroke();
     }
+  }
+  if (s.twin) {
+    g.fillStyle = '#ffc870';
+    g.shadowColor = '#ffb347';
+    g.shadowBlur = 10;
+    g.beginPath();
+    g.arc(X(s.twin.x), X(s.twin.z), 5 + Math.sin(s.now / 150), 0, Math.PI * 2);
+    g.fill();
+    g.shadowBlur = 0;
   }
   if (s.phase === 'chase' && s.known) {
     // where the police think you are

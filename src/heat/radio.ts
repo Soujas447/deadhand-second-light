@@ -48,6 +48,10 @@ export const RADIO = {
   rattled: ['Two escapes and I have nothing. That will not last.', 'Three banks and I still cannot read you. Rewriting your file.', 'Four escapes. Nothing. Who taught you to drive like this?'],
   lastBank: 'Last bank of the night. Everything I learned is waiting for you.',
   /** you went straight where you looked, and it had bet on a bluff */
+  /** THE MIRROR: it drives as you, you hunt it */
+  mirrorIn: 'Tonight I drive. I will run the way you run. Stop me, if you know yourself.',
+  mirrorCaught: 'You arrested your own habit. I have lost that part of you.',
+  mirrorOut: 'I got away as you. I know you better than you do.',
   escDoubleBluff: 'You went where you were looking. I expected a lie.',
 } as const;
 
